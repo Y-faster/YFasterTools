@@ -12,7 +12,7 @@ namespace YFaster.AutoCAD.Commands
     /// <summary>Lệnh hệ thống của plugin.</summary>
     public sealed class GeneralCommands
     {
-        [CommandMethod("YF_ABOUT")]
+        [CommandMethod("YT_ABOUT")]
         [RibbonCommand(Discipline.Chung, "Giới thiệu", Glyph = "i", Order = 900, Large = false,
             Tooltip = "Thông tin phiên bản YFaster và môi trường đang chạy.")]
         public void About()
@@ -22,7 +22,7 @@ namespace YFaster.AutoCAD.Commands
             AcApp.ShowModalWindow(new AboutWindow(PluginApp.Version, host));
         }
 
-        [CommandMethod("YF_RIBBON")]
+        [CommandMethod("YT_RIBBON")]
         [RibbonCommand(Discipline.Chung, "Nạp lại Ribbon", Glyph = "↻", Order = 910, Large = false,
             Tooltip = "Dựng lại tab YFaster (dùng khi tab bị mất sau khi đổi workspace).")]
         public void ReloadRibbon()

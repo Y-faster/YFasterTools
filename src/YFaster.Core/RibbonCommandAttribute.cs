@@ -7,7 +7,7 @@ namespace YFaster.Core
     /// Tên lệnh lấy từ [CommandMethod] (một nguồn sự thật duy nhất), attribute này chỉ mô tả phần hiển thị.
     /// </summary>
     /// <example>
-    /// [CommandMethod("YF_TONGDAI")]
+    /// [CommandMethod("YT_TONGDAI")]
     /// [RibbonCommand(Discipline.Chung, "Tổng\nchiều dài", Glyph = "Σ", Tooltip = "...")]
     /// public void TongDai() { ... }
     /// </example>

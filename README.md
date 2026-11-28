@@ -35,10 +35,10 @@ YFaster.sln
 
 | Lệnh | Panel | Chức năng |
 |---|---|---|
-| `YF_TONGDAI` | Tiện ích chung | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Sao chép sang Excel, xuất CSV |
-| `YF_C3D_TUYEN` | Giao thông (chỉ Civil 3D) | Danh sách Alignment: lý trình đầu/cuối dạng `Km1+234.56`, chiều dài |
-| `YF_ABOUT` | Tiện ích chung | Thông tin phiên bản và môi trường |
-| `YF_RIBBON` | Tiện ích chung | Dựng lại tab YFaster (khi bị mất sau khi đổi workspace) |
+| `YT_TONGDAI` | Tiện ích chung | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Sao chép sang Excel, xuất CSV |
+| `YT_C3D_TUYEN` | Giao thông (chỉ Civil 3D) | Danh sách Alignment: lý trình đầu/cuối dạng `Km1+234.56`, chiều dài |
+| `YT_ABOUT` | Tiện ích chung | Thông tin phiên bản và môi trường |
+| `YT_RIBBON` | Tiện ích chung | Dựng lại tab YFaster (khi bị mất sau khi đổi workspace) |
 
 Các panel Cấp thoát nước, Điện, PCCC, Kiến trúc đã có sẵn trên Ribbon với nút "Đang phát triển".
 
@@ -51,7 +51,7 @@ Yêu cầu: .NET SDK 10 (build được cả 3 target), PowerShell 7 hoặc Wind
 ./build/build.ps1 -Uninstall    # gỡ
 ```
 
-Mở AutoCAD/Civil 3D, tab **YFaster** xuất hiện. Nếu không thấy, gõ `YF_RIBBON`. Gõ `APPAUTOLOADER` → `List`
+Mở AutoCAD/Civil 3D, tab **YFaster** xuất hiện. Nếu không thấy, gõ `YT_RIBBON`. Gõ `APPAUTOLOADER` → `List`
 để kiểm tra bundle đã được nhận.
 
 Để có nhóm lệnh Civil 3D trong bundle, máy build phải có Civil 3D cùng năm (hoặc copy DLL vào `lib/Civil3D/`, xem README trong đó).
@@ -68,13 +68,14 @@ Viết 1 phương thức với 2 attribute, Ribbon tự cập nhật, không ph�
 
 public sealed class MyCommands
 {
-    [CommandMethod("YF_DEMSO")]
+    [CommandMethod("YT_DEMSO")]
     [RibbonCommand(Discipline.Dien, "Đếm\nthiết bị", Glyph = "Đ", Order = 10,
         Tooltip = "Đếm block thiết bị điện theo tên.")]
     public void DemThietBi() { /* ... */ }
 }
 ```
 
+- **Tên lệnh bắt đầu bằng `YT_`** để gõ được khi đang bật bộ gõ tiếng Việt. Với `YF`, Telex hiểu `F` là dấu huyền và đổi thành `Ỳ`. Tránh thêm các tổ hợp sau: `S F R X J` hoặc chữ số đứng sau nguyên âm trong cùng một đoạn, chữ `W`, và các cặp `AA EE OO DD`. `CommandNameRules` trong Core kiểm tra các quy tắc này. Khi thêm lệnh mới, thêm tên vào `CommandNameRulesTests` để CI chặn tên sai. Plugin cũng cảnh báo ở dòng lệnh khi nạp phải tên vi phạm.
 - `Discipline` quyết định panel. `Large = false` cho nút nhỏ (xếp 3 hàng). `RequiresCivil3D = true` để chỉ hiện trong Civil 3D.
 - Logic tính toán đặt trong `YFaster.Core` (không gọi API AutoCAD) và viết test kèm theo.
 - Lệnh dùng API Civil 3D đặt trong `YFaster.Civil3D`.

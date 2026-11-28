@@ -112,7 +112,7 @@ namespace YFaster.AutoCAD.Ribbon
             var m = c.Meta;
             return new RibbonButton
             {
-                Id = "YF_BTN_" + c.GlobalName,
+                Id = "YT_BTN_" + c.GlobalName,
                 Text = m.Large ? m.Label : m.Label.Replace("\n", " "),
                 ShowText = true,
                 ShowImage = true,

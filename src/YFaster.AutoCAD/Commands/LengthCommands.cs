@@ -21,7 +21,7 @@ namespace YFaster.AutoCAD.Commands
     {
         private static readonly string[] Headers = { "Layer", "Số đối tượng", "Tổng chiều dài" };
 
-        [CommandMethod("YF_TONGDAI", CommandFlags.UsePickSet)]
+        [CommandMethod("YT_TONGDAI", CommandFlags.UsePickSet)]
         [RibbonCommand(Discipline.Chung, "Tổng\nchiều dài", Glyph = "Σ", Order = 10,
             TooltipTitle = "Thống kê chiều dài theo layer",
             Tooltip = "Chọn Line, Arc, Circle, Polyline, Spline, Ellipse. Kết quả nhóm theo layer, sao chép sang Excel được.")]

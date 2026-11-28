@@ -46,7 +46,7 @@ namespace YFaster.AutoCAD
                 HostInfo.ApplyThemeToUi();
                 Civil3DLoader.TryLoad();
                 RibbonBuilder.EnsureRibbon();
-                Log.Info("YFaster sẵn sàng. Gõ YF_ABOUT để xem thông tin.");
+                Log.Info("YFaster sẵn sàng. Gõ YT_ABOUT để xem thông tin.");
             }
             catch (System.Exception ex)
             {

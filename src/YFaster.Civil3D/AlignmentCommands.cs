@@ -19,7 +19,7 @@ namespace YFaster.Civil3D
     {
         private static readonly string[] Headers = { "Tên tuyến", "Lý trình đầu", "Lý trình cuối", "Chiều dài (m)", "Loại" };
 
-        [CommandMethod("YF_C3D_TUYEN")]
+        [CommandMethod("YT_C3D_TUYEN")]
         [RibbonCommand(Discipline.GiaoThong, "Danh sách\ntuyến", Glyph = "A", Order = 10, RequiresCivil3D = true,
             TooltipTitle = "Danh sách tuyến (Alignment)",
             Tooltip = "Liệt kê mọi Alignment trong bản vẽ: lý trình đầu, cuối, chiều dài. Sao chép sang Excel được.")]

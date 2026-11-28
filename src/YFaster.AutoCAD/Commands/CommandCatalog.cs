@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Autodesk.AutoCAD.Runtime;
+using YFaster.AutoCAD.Infrastructure;
 using YFaster.Core;
 
 namespace YFaster.AutoCAD.Commands
@@ -26,7 +27,12 @@ namespace YFaster.AutoCAD.Commands
                         var cmd = m.GetCustomAttribute<CommandMethodAttribute>();
                         var meta = m.GetCustomAttribute<RibbonCommandAttribute>();
                         if (cmd != null && meta != null)
+                        {
                             result.Add(new CommandDescriptor(cmd.GlobalName, meta));
+                            var issues = CommandNameRules.Check(cmd.GlobalName);
+                            if (issues.Count > 0)
+                                Log.Info("Cảnh báo tên lệnh " + cmd.GlobalName + ": " + string.Join(" ", issues));
+                        }
                     }
                 }
             }

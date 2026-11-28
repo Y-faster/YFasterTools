@@ -56,13 +56,13 @@ namespace YFaster.Core.Tests
         {
             var cmds = new[]
             {
-                new CommandDescriptor("YF_B", new RibbonCommandAttribute(Discipline.Chung, "B") { Order = 20 }),
-                new CommandDescriptor("YF_A", new RibbonCommandAttribute(Discipline.Chung, "A") { Order = 10 }),
-                new CommandDescriptor("YF_C3D", new RibbonCommandAttribute(Discipline.GiaoThong, "C") { RequiresCivil3D = true }),
+                new CommandDescriptor("YT_B", new RibbonCommandAttribute(Discipline.Chung, "B") { Order = 20 }),
+                new CommandDescriptor("YT_A", new RibbonCommandAttribute(Discipline.Chung, "A") { Order = 10 }),
+                new CommandDescriptor("YT_C3D", new RibbonCommandAttribute(Discipline.GiaoThong, "C") { RequiresCivil3D = true }),
             };
             var acad = RibbonLayout.Group(cmds, civil3DLoaded: false);
             Assert.Equal(DisciplineInfo.All.Count, acad.Count);
-            Assert.Equal(new[] { "YF_A", "YF_B" }, acad[0].Value.Select(c => c.GlobalName));
+            Assert.Equal(new[] { "YT_A", "YT_B" }, acad[0].Value.Select(c => c.GlobalName));
             Assert.Empty(acad.Single(p => p.Key.Discipline == Discipline.GiaoThong).Value);
 
             var c3d = RibbonLayout.Group(cmds, civil3DLoaded: true);
@@ -71,6 +71,33 @@ namespace YFaster.Core.Tests
 
         [Fact]
         public void Macro_UsesUnderscoreDotPrefix() =>
-            Assert.Equal("_.YF_X ", new CommandDescriptor("YF_X", new RibbonCommandAttribute(Discipline.Dien, "X")).Macro);
+            Assert.Equal("_.YT_X ", new CommandDescriptor("YT_X", new RibbonCommandAttribute(Discipline.Dien, "X")).Macro);
+    }
+}
+
+namespace YFaster.Core.Tests
+{
+    public class CommandNameRulesTests
+    {
+        // Danh sách lệnh hiện có: thêm lệnh mới thì thêm tên vào đây để CI kiểm tra.
+        [Theory]
+        [InlineData("YT_TONGDAI")]
+        [InlineData("YT_C3D_TUYEN")]
+        [InlineData("YT_ABOUT")]
+        [InlineData("YT_RIBBON")]
+        public void ExistingCommands_AreSafeForVietnameseKeyboard(string name) =>
+            Assert.True(CommandNameRules.IsValid(name), string.Join("; ", CommandNameRules.Check(name)));
+
+        [Theory]
+        [InlineData("YF_TONGDAI")]   // YF -> Ỳ, và sai tiền tố
+        [InlineData("YT_DIENS")]     // S sau nguyên âm -> dấu sắc
+        [InlineData("YT_CAX")]       // X -> dấu ngã
+        [InlineData("YT_WALL")]      // W -> Ư
+        [InlineData("YT_DDUONG")]    // DD -> Đ
+        [InlineData("YT_VEE")]       // EE -> Ê
+        [InlineData("YT_ONG2")]      // VNI: số sau nguyên âm
+        [InlineData("YT_ỐNG")]       // ký tự có dấu
+        public void Rejects_NamesBrokenByTelexOrVni(string name) =>
+            Assert.False(CommandNameRules.IsValid(name));
     }
 }
