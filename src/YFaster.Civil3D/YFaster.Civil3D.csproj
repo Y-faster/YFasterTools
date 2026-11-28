@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Nhóm lệnh riêng cho Civil 3D. Chỉ được nạp khi chạy trong Civil 3D (xem Civil3DLoader).
+    Autodesk KHÔNG phát hành NuGet cho API Civil 3D, nên tham chiếu DLL theo thứ tự ưu tiên:
+      1) lib\Civil3D\<R24|R25|R26>\  (copy từ máy có cài Civil 3D; không commit lên git)
+      2) Thư mục cài đặt mặc định C:\Program Files\Autodesk\AutoCAD <năm>\
+    Nếu không tìm thấy, project vẫn build (rỗng) kèm cảnh báo để solution không bị vỡ trên máy không có Civil 3D.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>YFaster.Civil3D</RootNamespace>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <C3DLocalDir>$(RepoRoot)lib\Civil3D\$(AcadSeries)\</C3DLocalDir>
+    <C3DInstallDir>C:\Program Files\Autodesk\AutoCAD $(AcadYear)\</C3DInstallDir>
+    <AeccDbMgdPath Condition="Exists('$(C3DLocalDir)AeccDbMgd.dll')">$(C3DLocalDir)AeccDbMgd.dll</AeccDbMgdPath>
+    <AeccDbMgdPath Condition="'$(AeccDbMgdPath)' == '' And Exists('$(C3DInstallDir)C3D\AeccDbMgd.dll')">$(C3DInstallDir)C3D\AeccDbMgd.dll</AeccDbMgdPath>
+    <AecBaseMgdPath Condition="Exists('$(C3DLocalDir)AecBaseMgd.dll')">$(C3DLocalDir)AecBaseMgd.dll</AecBaseMgdPath>
+    <AecBaseMgdPath Condition="'$(AecBaseMgdPath)' == '' And Exists('$(C3DInstallDir)ACA\AecBaseMgd.dll')">$(C3DInstallDir)ACA\AecBaseMgd.dll</AecBaseMgdPath>
+    <Civil3DRefsFound Condition="'$(AeccDbMgdPath)' != '' And '$(AecBaseMgdPath)' != ''">true</Civil3DRefsFound>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AutoCAD.NET" Version="$(AcadNuGetVersion)" ExcludeAssets="runtime" PrivateAssets="all" />
+    <ProjectReference Include="..\YFaster.Core\YFaster.Core.csproj" />
+    <ProjectReference Include="..\YFaster.UI\YFaster.UI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Civil3DRefsFound)' == 'true'">
+    <Reference Include="AeccDbMgd"><HintPath>$(AeccDbMgdPath)</HintPath><Private>false</Private></Reference>
+    <Reference Include="AecBaseMgd"><HintPath>$(AecBaseMgdPath)</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(Civil3DRefsFound)' != 'true'">
+    <!-- Không xuất DLL rỗng ra bin -> script build sẽ tự bỏ qua Civil 3D cho phiên bản này -->
+    <CopyBuildOutputToOutputDirectory>false</CopyBuildOutputToOutputDirectory>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Civil3DRefsFound)' != 'true'">
+    <Compile Remove="**\*.cs" />
+  </ItemGroup>
+
+  <Target Name="WarnMissingCivil3D" BeforeTargets="CoreCompile" Condition="'$(Civil3DRefsFound)' != 'true'">
+    <Warning Text="[$(TargetFramework)] Không tìm thấy AeccDbMgd.dll/AecBaseMgd.dll cho Civil 3D $(AcadYear). YFaster.Civil3D được build rỗng. Copy 2 DLL vào $(C3DLocalDir) hoặc cài Civil 3D $(AcadYear)." />
+  </Target>
+</Project>

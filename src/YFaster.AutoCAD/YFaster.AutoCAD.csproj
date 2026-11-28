@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Plugin chính, nạp vào AutoCAD và mọi sản phẩm dựa trên AutoCAD (Civil 3D, Map 3D...).
+    Mỗi TargetFramework = một dòng phiên bản AutoCAD (xem Directory.Build.props).
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>YFaster.AutoCAD</RootNamespace>
+    <AssemblyName>YFaster.AutoCAD</AssemblyName>
+    <!-- .NET 8/10: plugin được nạp động, không sinh .deps.json phụ thuộc runtime host -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Chỉ dùng để biên dịch; AutoCAD tự có các DLL này lúc chạy nên không copy ra output -->
+    <PackageReference Include="AutoCAD.NET" Version="$(AcadNuGetVersion)" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\YFaster.Core\YFaster.Core.csproj" />
+    <ProjectReference Include="..\YFaster.UI\YFaster.UI.csproj" />
+  </ItemGroup>
+</Project>

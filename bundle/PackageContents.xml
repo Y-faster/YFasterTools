@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Autoloader bundle: AutoCAD tự nạp plugin khi thư mục YFaster.bundle nằm trong
+    %APPDATA%\Autodesk\ApplicationPlugins\         (chỉ người dùng hiện tại)
+    %PROGRAMDATA%\Autodesk\ApplicationPlugins\     (mọi người dùng, cần quyền admin)
+  Platform="AutoCAD*" = AutoCAD và mọi sản phẩm dựa trên AutoCAD (Civil 3D, Map 3D...).
+  Mỗi Components chọn đúng DLL theo dòng phiên bản (SeriesMin/SeriesMax):
+    R24.3        -> AutoCAD 2024        (.NET Framework 4.8)
+    R25.0-R25.1  -> AutoCAD 2025, 2026  (.NET 8)
+    R26.0        -> AutoCAD 2027        (.NET 10)
+  YFaster.Civil3D.dll KHÔNG khai báo ở đây: plugin chính tự nạp khi phát hiện Civil 3D.
+-->
+<ApplicationPackage SchemaVersion="1.0"
+                    AutodeskProduct="AutoCAD"
+                    ProductType="Application"
+                    Name="YFaster Tools"
+                    Description="Bộ công cụ mã nguồn mở cho AutoCAD/Civil 3D dành cho kỹ sư hạ tầng kỹ thuật"
+                    AppVersion="0.1.0"
+                    FriendlyVersion="0.1.0"
+                    Author="Y-Faster"
+                    ProductCode="{6F1D2B7A-3C54-4E8B-9A41-2D7E5C9B8F10}"
+                    UpgradeCode="{A3E6C8D2-71B4-4F09-8D5A-6B2C1E7F4A93}">
+
+  <CompanyDetails Name="Y-Faster" Url="https://github.com/Y-faster" />
+
+  <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.3" SeriesMax="R26.0" />
+
+  <Components Description="AutoCAD 2024">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.3" SeriesMax="R24.3" />
+    <ComponentEntry AppName="YFaster" Version="0.1.0"
+                    ModuleName="./Contents/Windows/R24/YFaster.AutoCAD.dll"
+                    AppDescription="YFaster Tools cho AutoCAD 2024"
+                    LoadOnAutoCADStartup="True" />
+  </Components>
+
+  <Components Description="AutoCAD 2025-2026">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R25.0" SeriesMax="R25.1" />
+    <ComponentEntry AppName="YFaster" Version="0.1.0"
+                    ModuleName="./Contents/Windows/R25/YFaster.AutoCAD.dll"
+                    AppDescription="YFaster Tools cho AutoCAD 2025-2026"
+                    LoadOnAutoCADStartup="True" />
+  </Components>
+
+  <Components Description="AutoCAD 2027">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R26.0" SeriesMax="R26.0" />
+    <ComponentEntry AppName="YFaster" Version="0.1.0"
+                    ModuleName="./Contents/Windows/R26/YFaster.AutoCAD.dll"
+                    AppDescription="YFaster Tools cho AutoCAD 2027"
+                    LoadOnAutoCADStartup="True" />
+  </Components>
+</ApplicationPackage>

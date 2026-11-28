@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Giao diện WPF dùng chung, KHÔNG tham chiếu AutoCAD: có thể chạy/thiết kế độc lập -->
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>YFaster.UI</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\YFaster.Core\YFaster.Core.csproj" />
+  </ItemGroup>
+</Project>

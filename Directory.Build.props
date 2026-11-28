@@ -1,0 +1,40 @@
+<Project>
+  <!-- Thiết lập dùng chung cho mọi project trong solution -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Company>Y-Faster</Company>
+    <Product>YFaster Tools</Product>
+    <Copyright>Copyright (c) 2026 Y-Faster contributors. MIT License.</Copyright>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Cho phép build target Windows (WPF) cả trên máy Linux/CI -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+  </PropertyGroup>
+
+  <!--
+    Mapping phiên bản AutoCAD/Civil 3D -> .NET (đã đối chiếu với gói NuGet AutoCAD.NET):
+      net48            -> AutoCAD/Civil 3D 2024       (R24.3)
+      net8.0-windows   -> AutoCAD/Civil 3D 2025, 2026 (R25.0, R25.1)
+      net10.0-windows  -> AutoCAD/Civil 3D 2027       (R26.0)
+  -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <AcadSeries>R24</AcadSeries>
+    <AcadYear>2024</AcadYear>
+    <AcadNuGetVersion>24.3.0</AcadNuGetVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+    <AcadSeries>R25</AcadSeries>
+    <AcadYear>2025</AcadYear>
+    <AcadNuGetVersion>25.0.1</AcadNuGetVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <AcadSeries>R26</AcadSeries>
+    <AcadYear>2027</AcadYear>
+    <AcadNuGetVersion>26.0.0</AcadNuGetVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(AcadSeries)' != ''">
+    <DefineConstants>$(DefineConstants);ACAD_$(AcadSeries)</DefineConstants>
+  </PropertyGroup>
+</Project>

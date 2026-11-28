@@ -1,0 +1,9 @@
+bin/
+obj/
+dist/
+.vs/
+*.user
+*.suo
+TestResults/
+# DLL Civil 3D có bản quyền Autodesk: không commit
+lib/Civil3D/**/*.dll

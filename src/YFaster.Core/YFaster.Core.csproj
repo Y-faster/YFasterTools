@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lõi nghiệp vụ: KHÔNG phụ thuộc AutoCAD/WPF để test được độc lập và dùng chung cho mọi phiên bản -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>YFaster.Core</RootNamespace>
+  </PropertyGroup>
+</Project>
