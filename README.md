@@ -1,11 +1,13 @@
 # YFaster Tools
 
 Bộ công cụ **mã nguồn mở (MIT)** cho **AutoCAD và Civil 3D 2024 trở lên**, dành cho kỹ sư hạ tầng kỹ thuật,
-giao thông, cấp thoát nước, điện, PCCC và kiến trúc. Plugin tạo tab **YFaster** riêng trên Ribbon,
-mỗi chuyên ngành một panel, giao diện WPF hỗ trợ theme sáng/tối theo AutoCAD.
+giao thông, cấp thoát nước, điện, PCCC và kiến trúc. Plugin tạo 2 tab trên Ribbon: **YT CAD** (dùng chung,
+có cả trong AutoCAD thuần) và **YT Civil 3D** (chỉ khi chạy trong Civil 3D, đứng trước), mỗi chuyên ngành một panel.
+Giao diện **WinForms** (mở được bằng Visual Studio Designer), theme sáng/tối theo `COLORTHEME` của AutoCAD.
 
-> Trạng thái: **v0.1.0, khung nền**. Đã biên dịch được cho cả 3 dòng phiên bản và có unit test cho phần lõi;
-> **chưa chạy thử trên AutoCAD/Civil 3D thật** (xem `docs/ASSUMPTIONS.md`, mục "Cần kiểm chứng").
+> Trạng thái: **v0.2.0, GĐ0 – nền tảng**. Biên dịch được cho cả 3 dòng phiên bản, có unit test cho phần lõi.
+> Nhóm lệnh Civil 3D được biên dịch trên self-hosted runner (máy có Civil 3D). Nghiệm thu thật theo
+> `docs/CHECKLIST_GD0.md`; điểm còn phải kiểm chứng xem `docs/ASSUMPTIONS.md`.
 
 ## Phiên bản hỗ trợ
 
@@ -20,27 +22,36 @@ mỗi chuyên ngành một panel, giao diện WPF hỗ trợ theme sáng/tối t
 ```
 YFaster.sln
 ├─ src/
-│  ├─ YFaster.Core      netstandard2.0. Lõi nghiệp vụ, KHÔNG phụ thuộc AutoCAD -> unit test được
-│  ├─ YFaster.UI        WPF dùng chung: theme sáng/tối, cửa sổ About, cửa sổ bảng kết quả, icon tự sinh
-│  ├─ YFaster.AutoCAD   Plugin chính: IExtensionApplication, Ribbon, danh mục lệnh, lệnh AutoCAD
-│  └─ YFaster.Civil3D   Lệnh riêng Civil 3D, chỉ nạp khi đang chạy trong Civil 3D
+│  ├─ YFaster.Core      netstandard2.0. Lõi nghiệp vụ, KHÔNG phụ thuộc AutoCAD -> unit test được.
+│  │                    Bố cục Ribbon, JSON, lớp dịch vụ headless, danh mục lệnh, cấu hình ngưỡng tiêu chuẩn
+│  ├─ YFaster.UI        WinForms dùng chung: ThemeHelper, YTFormBase, ResultGrid, TableResultForm, AboutForm, IconFactory
+│  ├─ YFaster.AutoCAD   Plugin chính: IExtensionApplication, Ribbon 2 tab, ServiceRunner, nhật ký thao tác, lệnh AutoCAD
+│  └─ YFaster.Civil3D   Lệnh riêng Civil 3D (tham chiếu YFaster.AutoCAD), chỉ nạp khi đang chạy trong Civil 3D
 ├─ tests/YFaster.Core.Tests   xUnit
+├─ config/standards.vi.json   Ngưỡng tiêu chuẩn (TCVN/QCVN), hiện mọi giá trị = null, "ChuaDoiChieu"
 ├─ bundle/PackageContents.xml Autoloader
 ├─ build/build.ps1            Build + test + đóng gói + cài đặt
+├─ .github/workflows/         build.yml (máy GitHub, cả PR) và civil3d.yml (self-hosted, có Civil 3D)
 ├─ lib/Civil3D/               Nơi đặt DLL Civil 3D để build (không commit)
-└─ docs/ASSUMPTIONS.md        Giả định kỹ thuật và rủi ro
+└─ docs/                      ASSUMPTIONS.md, SELF_HOSTED_RUNNER.md, CHECKLIST_GD0.md, specs/
 ```
 
 ## Lệnh có sẵn
 
-| Lệnh | Panel | Chức năng |
+| Lệnh | Tab / Panel | Chức năng |
 |---|---|---|
-| `YT_TONGDAI` | Tiện ích chung | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Sao chép sang Excel, xuất CSV |
-| `YT_C3D_TUYEN` | Giao thông (chỉ Civil 3D) | Danh sách Alignment: lý trình đầu/cuối dạng `Km1+234.56`, chiều dài |
-| `YT_ABOUT` | Tiện ích chung | Thông tin phiên bản và môi trường |
-| `YT_RIBBON` | Tiện ích chung | Dựng lại tab YFaster (khi bị mất sau khi đổi workspace) |
+| `YT_C3D_TUYEN` | YT Civil 3D / Giao thông | Danh sách Alignment: lý trình đầu/cuối dạng `Km1+234.56`, chiều dài |
+| `YT_TONGDAI` | YT CAD / Thống kê | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Sao chép sang Excel, xuất CSV |
+| `YT_ABOUT` | YT CAD / Hệ thống | Thông tin phiên bản và môi trường |
+| `YT_RIBBON` | YT CAD / Hệ thống | Dựng lại các tab (khi bị mất sau khi đổi workspace) |
+| `YT_DANHMUC` | YT CAD / Hệ thống | Xuất danh mục lệnh (kèm JSON schema đầu vào/đầu ra) ra `%LOCALAPPDATA%\YFaster\catalog.json` |
 
-Các panel Cấp thoát nước, Điện, PCCC, Kiến trúc đã có sẵn trên Ribbon với nút "Đang phát triển".
+Panel không có lệnh được ẩn (không còn nút "Đang phát triển").
+
+**Lớp dịch vụ headless cho AI agent.** Lệnh có nghiệp vụ được viết thành `CommandService<TIn,TOut>` (đầu vào/đầu ra là
+DTO, tuần tự hóa JSON), chạy qua `ServiceRunner` (khóa document, transaction, `dryRun`, chỉ đọc thì không commit) và ghi
+nhật ký vào `%LOCALAPPDATA%\YFaster\journal.log`. `YT_DANHMUC` xuất danh mục để sau này một cầu nối MCP gọi được lệnh
+mà không cần giao diện.
 
 ## Build và cài đặt (Windows)
 
@@ -51,10 +62,15 @@ Yêu cầu: .NET SDK 10 (build được cả 3 target), PowerShell 7 hoặc Wind
 ./build/build.ps1 -Uninstall    # gỡ
 ```
 
-Mở AutoCAD/Civil 3D, tab **YFaster** xuất hiện. Nếu không thấy, gõ `YT_RIBBON`. Gõ `APPAUTOLOADER` → `List`
+Mở AutoCAD/Civil 3D, tab **YT CAD** (và **YT Civil 3D** trong Civil 3D) xuất hiện. Nếu không thấy, gõ `YT_RIBBON`. Gõ `APPAUTOLOADER` → `List`
 để kiểm tra bundle đã được nhận.
 
-Để có nhóm lệnh Civil 3D trong bundle, máy build phải có Civil 3D cùng năm (hoặc copy DLL vào `lib/Civil3D/`, xem README trong đó).
+Để có nhóm lệnh Civil 3D trong bundle, máy build phải có Civil 3D cùng dòng phiên bản, hoặc đặt biến môi trường
+`YT_C3D_DIR_R24`/`R25`/`R26`, hoặc copy DLL vào `lib/Civil3D/` (xem README trong đó). `-RequireCivil3D R24,R25`
+làm build báo lỗi nếu thiếu. CI có Civil 3D chạy trên máy Yan qua self-hosted runner: xem `docs/SELF_HOSTED_RUNNER.md`.
+
+Ngưỡng tiêu chuẩn đọc từ `config/standards.vi.json` (được đóng vào `Contents/Resources/` của bundle). Mọi giá trị
+hiện là `null` vì chưa đối chiếu toàn văn tiêu chuẩn; không tự điền số liệu.
 
 **Debug nhanh không cần bundle:** build `YFaster.AutoCAD`, trong AutoCAD gõ `NETLOAD` và chọn
 `src/YFaster.AutoCAD/bin/Debug/<target>/YFaster.AutoCAD.dll` đúng với phiên bản đang chạy.
@@ -69,17 +85,18 @@ Viết 1 phương thức với 2 attribute, Ribbon tự cập nhật, không ph�
 public sealed class MyCommands
 {
     [CommandMethod("YT_DEMSO")]
-    [RibbonCommand(Discipline.Dien, "Đếm\nthiết bị", Glyph = "Đ", Order = 10,
-        Tooltip = "Đếm block thiết bị điện theo tên.")]
+    [RibbonCommand(Discipline.CapDien, "Đếm\nthiết bị", Glyph = "Đ", Order = 10,
+        Description = "Đếm block thiết bị điện theo tên.")]
     public void DemThietBi() { /* ... */ }
 }
 ```
 
 - **Tên lệnh bắt đầu bằng `YT_`** để gõ được khi đang bật bộ gõ tiếng Việt. Với `YF`, Telex hiểu `F` là dấu huyền và đổi thành `Ỳ`. Tránh thêm các tổ hợp sau: `S F R X J` hoặc chữ số đứng sau nguyên âm trong cùng một đoạn, chữ `W`, và các cặp `AA EE OO DD`. `CommandNameRules` trong Core kiểm tra các quy tắc này. Khi thêm lệnh mới, thêm tên vào `CommandNameRulesTests` để CI chặn tên sai. Plugin cũng cảnh báo ở dòng lệnh khi nạp phải tên vi phạm.
-- `Discipline` quyết định panel. `Large = false` cho nút nhỏ (xếp 3 hàng). `RequiresCivil3D = true` để chỉ hiện trong Civil 3D.
+- `Discipline` quyết định panel và tab (chuyên ngành hạ tầng → tab YT Civil 3D; Thống kê, In ấn, Bảng biểu, Hệ thống → tab YT CAD). `Large = false` cho nút nhỏ.
 - Logic tính toán đặt trong `YFaster.Core` (không gọi API AutoCAD) và viết test kèm theo.
+- Lệnh có nghiệp vụ: viết `CommandService<TIn,TOut>`, khai báo `Service = typeof(...)` trong `RibbonCommand`, gọi qua `ServiceRunner.Run`.
 - Lệnh dùng API Civil 3D đặt trong `YFaster.Civil3D`.
-- Cửa sổ mới kế thừa `YFWindowBase` để tự có theme. Hiển thị bằng `Application.ShowModalWindow(...)`.
+- Form mới kế thừa `YTFormBase` (theme, DPI, Esc đóng), viết kiểu Designer (`X.cs` + `X.Designer.cs`). Hiển thị bằng `Application.ShowModalDialog(form)`.
 
 ## Giấy phép
 
