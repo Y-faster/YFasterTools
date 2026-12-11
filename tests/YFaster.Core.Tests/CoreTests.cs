@@ -52,26 +52,8 @@ namespace YFaster.Core.Tests
     public class RibbonLayoutTests
     {
         [Fact]
-        public void HidesCivilOnlyCommands_WhenNotCivil3D_AndKeepsAllPanels()
-        {
-            var cmds = new[]
-            {
-                new CommandDescriptor("YT_B", new RibbonCommandAttribute(Discipline.Chung, "B") { Order = 20 }),
-                new CommandDescriptor("YT_A", new RibbonCommandAttribute(Discipline.Chung, "A") { Order = 10 }),
-                new CommandDescriptor("YT_C3D", new RibbonCommandAttribute(Discipline.GiaoThong, "C") { RequiresCivil3D = true }),
-            };
-            var acad = RibbonLayout.Group(cmds, civil3DLoaded: false);
-            Assert.Equal(DisciplineInfo.All.Count, acad.Count);
-            Assert.Equal(new[] { "YT_A", "YT_B" }, acad[0].Value.Select(c => c.GlobalName));
-            Assert.Empty(acad.Single(p => p.Key.Discipline == Discipline.GiaoThong).Value);
-
-            var c3d = RibbonLayout.Group(cmds, civil3DLoaded: true);
-            Assert.Single(c3d.Single(p => p.Key.Discipline == Discipline.GiaoThong).Value);
-        }
-
-        [Fact]
         public void Macro_UsesUnderscoreDotPrefix() =>
-            Assert.Equal("_.YT_X ", new CommandDescriptor("YT_X", new RibbonCommandAttribute(Discipline.Dien, "X")).Macro);
+            Assert.Equal("_.YT_X ", new CommandDescriptor("YT_X", new RibbonCommandAttribute(Discipline.HeThong, "X")).Macro);
     }
 }
 

@@ -45,15 +45,19 @@ namespace YFaster.AutoCAD.Ribbon
             if (ribbon == null) return;
             try
             {
-                var old = ribbon.FindTab(TabId);
-                if (old != null) ribbon.Tabs.Remove(old);
-
-                var tab = new RibbonTab { Title = TabTitle, Id = TabId };
-                var layout = RibbonLayout.Group(CommandCatalog.Discover(), Civil3DLoader.IsLoaded);
-                foreach (var pair in layout)
-                    tab.Panels.Add(BuildPanel(pair.Key, pair.Value));
-
-                ribbon.Tabs.Add(tab);
+                // TẠM (hợp đồng GĐ0): dựng mỗi tab từ RibbonLayout.Build. Agent Lập trình AutoCAD hoàn thiện.
+                foreach (var kind in new[] { RibbonTabKind.Civil3D, RibbonTabKind.Cad })
+                {
+                    var old = ribbon.FindTab(DisciplineInfo.TabId(kind));
+                    if (old != null) ribbon.Tabs.Remove(old);
+                }
+                foreach (var layout in RibbonLayout.Build(CommandCatalog.Discover(), Civil3DLoader.IsLoaded))
+                {
+                    var tab = new RibbonTab { Title = layout.Title, Id = layout.Id };
+                    foreach (var p in layout.Panels)
+                        tab.Panels.Add(BuildPanel(p.Info, p.Commands));
+                    ribbon.Tabs.Add(tab);
+                }
             }
             catch (System.Exception ex)
             {
