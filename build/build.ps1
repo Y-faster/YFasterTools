@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Build YFaster, đóng gói bundle autoloader và (tùy chọn) cài vào máy.
 
@@ -7,6 +7,11 @@
   ./build/build.ps1 -Install        # như trên + cài cho người dùng hiện tại (%APPDATA%)
   ./build/build.ps1 -Install -AllUsers   # cài cho mọi người dùng (%PROGRAMDATA%, cần chạy PowerShell quyền Admin)
   ./build/build.ps1 -Uninstall      # gỡ bundle
+  ./build/build.ps1 -RequireCivil3D R24,R25   # bắt buộc có YFaster.Civil3D.dll cho R24 và R25, thiếu thì báo lỗi (dùng cho CI self-hosted)
+
+.PARAMETER RequireCivil3D
+  Danh sách series (R24, R25, R26) bắt buộc phải build được YFaster.Civil3D.dll.
+  Chấp nhận mảng (-RequireCivil3D R24,R25) hoặc một chuỗi ("R24,R25" / "R24 R25").
 
 .NOTES
   Đóng AutoCAD/Civil 3D trước khi -Install hoặc -Uninstall (DLL đang chạy sẽ bị khóa).
@@ -17,7 +22,8 @@ param(
     [switch] $Install,
     [switch] $Uninstall,
     [switch] $AllUsers,
-    [switch] $SkipTests
+    [switch] $SkipTests,
+    [string[]] $RequireCivil3D = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +32,13 @@ $dist = Join-Path $root 'dist'
 $bundle = Join-Path $dist 'YFaster.bundle'
 $pluginsRoot = if ($AllUsers) { Join-Path $env:ProgramData 'Autodesk\ApplicationPlugins' } else { Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins' }
 $installed = Join-Path $pluginsRoot 'YFaster.bundle'
+
+# Chuẩn hóa -RequireCivil3D: tách theo dấu phẩy/khoảng trắng, viết hoa, kiểm tra hợp lệ
+$validSeries = @('R24', 'R25', 'R26')
+$required = @($RequireCivil3D | ForEach-Object { $_ -split '[,;\s]+' } | Where-Object { $_ } | ForEach-Object { $_.Trim().ToUpperInvariant() } | Select-Object -Unique)
+foreach ($s in $required) {
+    if ($validSeries -notcontains $s) { throw "-RequireCivil3D: series '$s' không hợp lệ (chỉ nhận $($validSeries -join ', '))." }
+}
 
 function Assert-AutoCADClosed {
     $running = Get-Process -Name 'acad' -ErrorAction SilentlyContinue
@@ -55,7 +68,18 @@ New-Item -ItemType Directory -Path $bundle | Out-Null
 Copy-Item (Join-Path $root 'bundle/PackageContents.xml') $bundle
 Copy-Item (Join-Path $root 'LICENSE') $bundle
 
+# File cấu hình ngưỡng tiêu chuẩn (H5) -> Contents/Resources/standards.vi.json
+$resources = Join-Path $bundle 'Contents/Resources'
+New-Item -ItemType Directory -Path $resources -Force | Out-Null
+$standards = Join-Path $root 'config/standards.vi.json'
+if (Test-Path $standards) {
+    Copy-Item $standards (Join-Path $resources 'standards.vi.json')
+} else {
+    Write-Host "Chưa có $standards - bundle không kèm file ngưỡng tiêu chuẩn." -ForegroundColor Yellow
+}
+
 $map = [ordered]@{ 'R24' = 'net48'; 'R25' = 'net8.0-windows'; 'R26' = 'net10.0-windows' }
+$civilStatus = [ordered]@{}
 foreach ($series in $map.Keys) {
     $tfm = $map[$series]
     $target = Join-Path $bundle "Contents/Windows/$series"
@@ -67,10 +91,26 @@ foreach ($series in $map.Keys) {
     $c3dDll = Join-Path $root "src/YFaster.Civil3D/bin/$Configuration/$tfm/YFaster.Civil3D.dll"
     if (Test-Path $c3dDll) {
         Copy-Item $c3dDll $target
+        $civilStatus[$series] = $true
         Write-Host "[$series] Có nhóm lệnh Civil 3D" -ForegroundColor Green
     } else {
+        $civilStatus[$series] = $false
         Write-Host "[$series] Không có DLL Civil 3D (thiếu AeccDbMgd/AecBaseMgd lúc build) - chỉ lệnh AutoCAD" -ForegroundColor Yellow
     }
+}
+
+# Tóm tắt: series -> có/không nhóm lệnh Civil 3D
+Write-Host ''
+Write-Host 'Tóm tắt bundle:' -ForegroundColor Cyan
+foreach ($series in $civilStatus.Keys) {
+    $has = $civilStatus[$series]
+    $mark = if ($required -contains $series) { ' (bắt buộc)' } else { '' }
+    $text = if ($has) { 'có Civil 3D' } else { 'KHÔNG có Civil 3D' }
+    Write-Host ("  {0}: {1}{2}" -f $series, $text, $mark) -ForegroundColor $(if ($has) { 'Green' } elseif ($mark) { 'Red' } else { 'Yellow' })
+}
+$missing = @($required | Where-Object { -not $civilStatus[$_] })
+if ($missing.Count -gt 0) {
+    throw "Thiếu YFaster.Civil3D.dll cho: $($missing -join ', ') (yêu cầu bởi -RequireCivil3D). Kiểm tra cảnh báo 'Không tìm thấy AeccDbMgd.dll' trong log build, biến môi trường YT_C3D_DIR_<series> hoặc lib/Civil3D/<series>."
 }
 
 $zip = Join-Path $dist 'YFaster.bundle.zip'
@@ -85,5 +125,5 @@ if ($Install) {
     New-Item -ItemType Directory -Path $pluginsRoot -Force | Out-Null
     if (Test-Path $installed) { Remove-Item $installed -Recurse -Force }
     Copy-Item $bundle $installed -Recurse
-    Write-Host "Đã cài vào: $installed. Mở AutoCAD/Civil 3D, tab 'YFaster' sẽ xuất hiện trên Ribbon." -ForegroundColor Green
+    Write-Host "Đã cài vào: $installed. Mở AutoCAD/Civil 3D, Ribbon có tab "YT CAD" (Civil 3D có thêm tab "YT Civil 3D")." -ForegroundColor Green
 }
