@@ -4,7 +4,7 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
 namespace YFaster.AutoCAD.Infrastructure
 {
     /// <summary>Ghi thông báo ra dòng lệnh AutoCAD. Có thể mở rộng ghi file log sau.</summary>
-    internal static class Log
+    public static class Log
     {
         public static void Info(string message) => Write("[YFaster] " + message);
 

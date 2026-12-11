@@ -6,7 +6,8 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
 using YFaster.AutoCAD.Infrastructure;
 using YFaster.Core;
-using YFaster.UI.Windows;
+using YFaster.Core.Services;
+using YFaster.UI.Forms;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 [assembly: CommandClass(typeof(YFaster.AutoCAD.Commands.LengthCommands))]
@@ -24,7 +25,11 @@ namespace YFaster.AutoCAD.Commands
         [CommandMethod("YT_TONGDAI", CommandFlags.UsePickSet)]
         [RibbonCommand(Discipline.ThongKe, "Tổng\nchiều dài", Glyph = "Σ", Order = 10,
             TooltipTitle = "Thống kê chiều dài theo layer",
-            Tooltip = "Chọn Line, Arc, Circle, Polyline, Spline, Ellipse. Kết quả nhóm theo layer, sao chép sang Excel được.")]
+            Tooltip = "Chọn Line, Arc, Circle, Polyline, Spline, Ellipse. Kết quả nhóm theo layer, sao chép sang Excel được.",
+            Description = "Người dùng chọn Line, Arc, Circle, Polyline, Spline, Ellipse trên bản vẽ (có dùng tập chọn sẵn); "
+                + "lệnh cộng chiều dài theo layer và hiện bảng Layer / Số đối tượng / Tổng chiều dài (đơn vị bản vẽ). "
+                + "Chưa có dịch vụ headless vì đầu vào là thao tác chọn đối tượng tương tác; AI agent chưa gọi được lệnh này.",
+            Access = CommandAccess.ReadOnly)]
         public void TongChieuDai()
         {
             var doc = AcApp.DocumentManager.MdiActiveDocument;
@@ -69,10 +74,13 @@ namespace YFaster.AutoCAD.Commands
 
             var rows = groups.Select(g => (IReadOnlyList<string>)new[] { g.Layer, g.Count.ToString(CultureInfo.CurrentCulture), F(g.TotalLength) }).ToList();
             HostInfo.ApplyThemeToUi();
-            AcApp.ShowModalWindow(new TableResultWindow(
+            using (var form = new TableResultForm(
                 "Thống kê chiều dài theo layer",
                 items.Count + " đối tượng được chọn. Đơn vị theo bản vẽ (INSUNITS).",
-                Headers, rows, "Tổng cộng: " + F(total)));
+                Headers, rows, "Tổng cộng: " + F(total)))
+            {
+                AcApp.ShowModalDialog(form);
+            }
         }
     }
 }
