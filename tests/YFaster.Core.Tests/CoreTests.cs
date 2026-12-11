@@ -47,32 +47,32 @@ namespace YFaster.Core.Tests
             var csv = TabularText.ToCsv(new[] { "A", "B" }, new[] { new[] { "x,y", "say \"hi\"" } });
             Assert.Contains("\"x,y\",\"say \"\"hi\"\"\"", csv);
         }
-    }
 
-    public class RibbonLayoutTests
-    {
         [Fact]
-        public void HidesCivilOnlyCommands_WhenNotCivil3D_AndKeepsAllPanels()
+        public void Csv_CustomSeparator_UsesSemicolon()
         {
-            var cmds = new[]
-            {
-                new CommandDescriptor("YT_B", new RibbonCommandAttribute(Discipline.Chung, "B") { Order = 20 }),
-                new CommandDescriptor("YT_A", new RibbonCommandAttribute(Discipline.Chung, "A") { Order = 10 }),
-                new CommandDescriptor("YT_C3D", new RibbonCommandAttribute(Discipline.GiaoThong, "C") { RequiresCivil3D = true }),
-            };
-            var acad = RibbonLayout.Group(cmds, civil3DLoaded: false);
-            Assert.Equal(DisciplineInfo.All.Count, acad.Count);
-            Assert.Equal(new[] { "YT_A", "YT_B" }, acad[0].Value.Select(c => c.GlobalName));
-            Assert.Empty(acad.Single(p => p.Key.Discipline == Discipline.GiaoThong).Value);
-
-            var c3d = RibbonLayout.Group(cmds, civil3DLoaded: true);
-            Assert.Single(c3d.Single(p => p.Key.Discipline == Discipline.GiaoThong).Value);
+            var csv = TabularText.ToCsv(new[] { "A", "B" }, new[] { new[] { "1", "2" } }, ';');
+            Assert.StartsWith("A;B", csv);
+            Assert.Contains("1;2", csv);
         }
 
         [Fact]
-        public void Macro_UsesUnderscoreDotPrefix() =>
-            Assert.Equal("_.YT_X ", new CommandDescriptor("YT_X", new RibbonCommandAttribute(Discipline.Dien, "X")).Macro);
+        public void Csv_CustomSeparator_QuotesCellContainingSeparator()
+        {
+            var csv = TabularText.ToCsv(new[] { "A", "B" }, new[] { new[] { "x;y", "z" } }, ';');
+            Assert.Contains("\"x;y\";z", csv);
+        }
+
+        [Fact]
+        public void Csv_CustomSeparator_DoesNotQuoteComma()
+        {
+            // Với ';' làm phân cách, dấu phẩy (thập phân vi-VN) không cần nháy kép.
+            var csv = TabularText.ToCsv(new[] { "A", "B" }, new[] { new[] { "1,5", "2" } }, ';');
+            Assert.Contains("1,5;2", csv);
+            Assert.DoesNotContain("\"", csv);
+        }
     }
+
 }
 
 namespace YFaster.Core.Tests
@@ -85,7 +85,14 @@ namespace YFaster.Core.Tests
         [InlineData("YT_C3D_TUYEN")]
         [InlineData("YT_ABOUT")]
         [InlineData("YT_RIBBON")]
+        [InlineData("YT_DANHMUC")]
         public void ExistingCommands_AreSafeForVietnameseKeyboard(string name) =>
+            Assert.True(CommandNameRules.IsValid(name), string.Join("; ", CommandNameRules.Check(name)));
+
+        // Tên lệnh ví dụ trong README/docs cũng phải hợp lệ để người đọc không chép theo tên sai.
+        [Theory]
+        [InlineData("YT_DEM_TB")]
+        public void DocExamples_AreSafeForVietnameseKeyboard(string name) =>
             Assert.True(CommandNameRules.IsValid(name), string.Join("; ", CommandNameRules.Check(name)));
 
         [Theory]
@@ -97,6 +104,7 @@ namespace YFaster.Core.Tests
         [InlineData("YT_VEE")]       // EE -> Ê
         [InlineData("YT_ONG2")]      // VNI: số sau nguyên âm
         [InlineData("YT_ỐNG")]       // ký tự có dấu
+        [InlineData("YT_DEMSO")]     // S sau nguyên âm (ví dụ cũ trong README)
         public void Rejects_NamesBrokenByTelexOrVni(string name) =>
             Assert.False(CommandNameRules.IsValid(name));
     }

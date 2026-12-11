@@ -5,7 +5,9 @@
   -->
   <PropertyGroup>
     <TargetFrameworks>net48;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <!-- WPF chỉ dùng cho Ribbon (AdWindows); hộp thoại là WinForms (YFaster.UI) -->
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <PlatformTarget>x64</PlatformTarget>
     <RootNamespace>YFaster.AutoCAD</RootNamespace>
     <AssemblyName>YFaster.AutoCAD</AssemblyName>

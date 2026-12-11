@@ -1,7 +1,7 @@
 <Project>
   <!-- Thiết lập dùng chung cho mọi project trong solution -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Company>Y-Faster</Company>
     <Product>YFaster Tools</Product>
     <Copyright>Copyright (c) 2026 Y-Faster contributors. MIT License.</Copyright>

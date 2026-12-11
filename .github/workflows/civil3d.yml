@@ -1,0 +1,65 @@
+# Build có nhóm lệnh Civil 3D trên self-hosted runner (máy Windows của Yan, có cài Civil 3D 2024 + 2025/2026).
+# Hướng dẫn cài runner và các rủi ro bảo mật: docs/SELF_HOSTED_RUNNER.md
+#
+# Repo là PUBLIC, nên mọi biện pháp dưới đây nhằm một mục tiêu: KHÔNG BAO GIỜ chạy mã của người ngoài trên máy Yan.
+name: civil3d
+
+on:
+  # An toàn: chỉ người có quyền ghi vào repo mới push được; fork không push được vào repo này.
+  push:
+  # Chạy tay từ tab Actions (chỉ người có quyền ghi mới thấy nút "Run workflow").
+  workflow_dispatch:
+  # CỐ Ý KHÔNG có pull_request / pull_request_target:
+  #   PR từ fork sẽ chạy mã lạ trên máy Yan; pull_request_target còn cấp token có quyền ghi. Tuyệt đối không thêm.
+
+# An toàn: token GITHUB_TOKEN của job chỉ được đọc nội dung repo, không ghi/không tạo release/không sửa issue.
+permissions:
+  contents: read
+
+# Mỗi nhánh chỉ một job chạy; push mới hủy job cũ để máy Yan không bị xếp hàng dài.
+concurrency:
+  group: civil3d-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-civil3d:
+    # An toàn: nếu ai đó fork repo kèm workflow này và tự gắn runner, job vẫn bị bỏ qua;
+    # chỉ chạy trong repo gốc của tổ chức Y-faster.
+    if: github.event.repository.fork == false && github.repository_owner == 'Y-faster'
+    # Chỉ chạy trên runner có đủ 4 nhãn; nhãn civil3d do Yan gắn lúc cài runner.
+    runs-on: [self-hosted, windows, x64, civil3d]
+    # Giới hạn thời gian để job treo không chiếm máy mãi.
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Lấy mã nguồn
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # An toàn: không lưu token vào .git/config trên máy runner (bước sau không đọc được token).
+          persist-credentials: false
+          # Xóa sạch thư mục làm việc, không dùng lại file sót từ lần chạy trước.
+          clean: true
+
+      # Không dùng setup-dotnet: máy Yan đã cài sẵn .NET SDK 8 và 10. Chỉ in ra để dễ chẩn đoán.
+      - name: Thông tin môi trường
+        run: |
+          dotnet --list-sdks
+          $PSVersionTable.PSVersion
+          foreach ($s in 'R24', 'R25', 'R26') {
+            $v = [Environment]::GetEnvironmentVariable("YT_C3D_DIR_$s")
+            Write-Host ("YT_C3D_DIR_{0} = {1}" -f $s, $(if ($v) { $v } else { '(không đặt)' }))
+          }
+
+      # Bắt buộc có YFaster.Civil3D.dll cho R24 (2024) và R25 (2025/2026); thiếu thì job đỏ.
+      - name: Build, test, đóng gói bundle (bắt buộc Civil 3D R24, R25)
+        run: ./build/build.ps1 -Configuration Release -RequireCivil3D R24,R25
+
+      - name: Tải bundle lên artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: YFaster.bundle-civil3d
+          path: dist/YFaster.bundle
+          retention-days: 14
+          if-no-files-found: error
