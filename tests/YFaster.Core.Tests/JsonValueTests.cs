@@ -96,7 +96,7 @@ namespace YFaster.Core.Tests
         public void ToJson_ControlCharEscaped()
         {
             string json = JsonValue.From("x\u0001y").ToJson();
-            Assert.DoesNotContain("\u0001", json);
+            Assert.True(json.IndexOf('\u0001') < 0, json); // so sánh ordinal: DoesNotContain dùng culture, ICU bỏ qua ký tự điều khiển
             Assert.Equal("x\u0001y", JsonValue.Parse(json).AsString());
         }
 
