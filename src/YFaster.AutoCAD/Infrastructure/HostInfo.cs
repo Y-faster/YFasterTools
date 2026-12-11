@@ -1,12 +1,11 @@
 using System;
 using System.Linq;
-using YFaster.UI.Themes;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
 
 namespace YFaster.AutoCAD.Infrastructure
 {
     /// <summary>Thông tin môi trường AutoCAD đang chạy.</summary>
-    internal static class HostInfo
+    public static class HostInfo
     {
         /// <summary>Ví dụ "R25.0" (AutoCAD 2025). Lấy từ ACADVER, bỏ phần hậu tố "s (LMS Tech)".</summary>
         public static string Series
@@ -32,7 +31,8 @@ namespace YFaster.AutoCAD.Infrastructure
             }
         }
 
-        public static void ApplyThemeToUi() => ThemeManager.IsDark = IsDarkTheme;
+        /// <summary>Đồng bộ theme hộp thoại WinForms với theme AutoCAD; gọi trước khi mở form.</summary>
+        public static void ApplyThemeToUi() => YFaster.UI.ThemeHelper.IsDark = IsDarkTheme;
 
         public static bool IsCivil3D =>
             AppDomain.CurrentDomain.GetAssemblies()
