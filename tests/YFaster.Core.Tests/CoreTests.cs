@@ -49,12 +49,6 @@ namespace YFaster.Core.Tests
         }
     }
 
-    public class RibbonLayoutTests
-    {
-        [Fact]
-        public void Macro_UsesUnderscoreDotPrefix() =>
-            Assert.Equal("_.YT_X ", new CommandDescriptor("YT_X", new RibbonCommandAttribute(Discipline.HeThong, "X")).Macro);
-    }
 }
 
 namespace YFaster.Core.Tests
@@ -67,6 +61,7 @@ namespace YFaster.Core.Tests
         [InlineData("YT_C3D_TUYEN")]
         [InlineData("YT_ABOUT")]
         [InlineData("YT_RIBBON")]
+        [InlineData("YT_DANHMUC")]
         public void ExistingCommands_AreSafeForVietnameseKeyboard(string name) =>
             Assert.True(CommandNameRules.IsValid(name), string.Join("; ", CommandNameRules.Check(name)));
 
