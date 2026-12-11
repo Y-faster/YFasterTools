@@ -1,0 +1,175 @@
+{
+  "schemaVersion": "1",
+  "items": [
+    {
+      "id": "tn.doc_toi_thieu_d300",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D300",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "Tra bảng độ dốc tối thiểu theo đường kính; thêm mục cho đường kính khác khi cần."
+    },
+    {
+      "id": "tn.doc_toi_thieu_d400",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D400",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.doc_toi_thieu_d600",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D600",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.do_sau_chon_duoi_duong",
+      "description": "Độ sâu chôn cống tối thiểu dưới đường xe chạy (tính đến đỉnh cống)",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.do_sau_chon_via_he",
+      "description": "Độ sâu chôn cống tối thiểu dưới vỉa hè (tính đến đỉnh cống)",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.kc_gieng_tham_toi_da_d300",
+      "description": "Khoảng cách tối đa giữa hai giếng thăm trên đoạn cống thẳng, đường kính D300",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "Tiêu chuẩn cho theo nhóm đường kính; tra nhóm chứa D300."
+    },
+    {
+      "id": "tn.kc_gieng_tham_toi_da_d600",
+      "description": "Khoảng cách tối đa giữa hai giếng thăm trên đoạn cống thẳng, đường kính D600",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.kc_gieng_tham_toi_da_d1000",
+      "description": "Khoảng cách tối đa giữa hai giếng thăm trên đoạn cống thẳng, đường kính D1000",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.van_toc_toi_thieu",
+      "description": "Vận tốc dòng chảy tối thiểu (tự làm sạch) trong cống tự chảy",
+      "value": null,
+      "unit": "m/s",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "Có thể phụ thuộc đường kính và độ đầy; tách mục khi tra."
+    },
+    {
+      "id": "tn.van_toc_toi_da",
+      "description": "Vận tốc dòng chảy tối đa trong cống (cống phi kim loại)",
+      "value": null,
+      "unit": "m/s",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "Có thể khác nhau theo vật liệu cống; tách mục khi tra."
+    },
+    {
+      "id": "cn.do_sau_chon_ong_toi_thieu",
+      "description": "Độ sâu chôn ống cấp nước tối thiểu (tính đến đỉnh ống)",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 13606:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "Có thể khác nhau dưới lòng đường và vỉa hè; tách mục khi tra."
+    },
+    {
+      "id": "cn.ap_luc_tu_do_toi_thieu",
+      "description": "Áp lực tự do tối thiểu tại điểm lấy nước của mạng cấp nước sinh hoạt",
+      "value": null,
+      "unit": "m cột nước",
+      "standard": "TCVN 13606:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "cn.ban_kinh_phuc_vu_tru_cuu_hoa",
+      "description": "Bán kính phục vụ tối đa của trụ cứu hỏa ngoài nhà",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 13606:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "Đối chiếu thêm quy chuẩn an toàn cháy hiện hành."
+    },
+    {
+      "id": "gt.ban_kinh_cong_nam_toi_thieu_v40",
+      "description": "Bán kính đường cong nằm tối thiểu, tốc độ thiết kế 40 km/h",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 13592:2022",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "Phân biệt trường hợp có/không bố trí siêu cao khi tra."
+    },
+    {
+      "id": "gt.ban_kinh_cong_nam_toi_thieu_v60",
+      "description": "Bán kính đường cong nằm tối thiểu, tốc độ thiết kế 60 km/h",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 13592:2022",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "gt.doc_doc_toi_da_v40",
+      "description": "Độ dốc dọc tối đa, tốc độ thiết kế 40 km/h",
+      "value": null,
+      "unit": "%",
+      "standard": "TCVN 13592:2022",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "gt.doc_doc_toi_da_v60",
+      "description": "Độ dốc dọc tối đa, tốc độ thiết kế 60 km/h",
+      "value": null,
+      "unit": "%",
+      "standard": "TCVN 13592:2022",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "sn.doc_san_nen_toi_thieu",
+      "description": "Độ dốc san nền tối thiểu (đảm bảo thoát nước mặt)",
+      "value": null,
+      "unit": "%",
+      "standard": "QCVN 07:2023/BXD",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "Đối chiếu cả Sửa đổi 1:2025."
+    }
+  ]
+}

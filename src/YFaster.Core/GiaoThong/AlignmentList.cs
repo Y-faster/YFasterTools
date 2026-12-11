@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 
 namespace YFaster.Core.GiaoThong
 {
@@ -40,6 +41,39 @@ namespace YFaster.Core.GiaoThong
         /// sắp theo Name (StringComparer.CurrentCultureIgnoreCase), Count, TotalLength = tổng Length.
         /// Không sửa đối tượng đầu vào (tạo bản sao). raw null -> ArgumentNullException.
         /// </summary>
-        public static AlignmentListResult Build(IEnumerable<AlignmentInfo> raw, AlignmentListInput? input) => throw new NotImplementedException();
+        public static AlignmentListResult Build(IEnumerable<AlignmentInfo> raw, AlignmentListInput? input)
+        {
+            if (raw == null) throw new ArgumentNullException(nameof(raw));
+            string? filter = input?.NameContains;
+            bool useFilter = !string.IsNullOrWhiteSpace(filter);
+
+            var items = new List<AlignmentInfo>();
+            foreach (var a in raw)
+            {
+                if (a == null) continue;
+                string name = a.Name ?? string.Empty;
+                if (useFilter && name.IndexOf(filter!, StringComparison.CurrentCultureIgnoreCase) < 0) continue;
+                // Bản sao: không sửa đối tượng đầu vào
+                items.Add(new AlignmentInfo
+                {
+                    Name = name,
+                    StartStation = a.StartStation,
+                    EndStation = a.EndStation,
+                    Length = a.Length,
+                    Type = a.Type ?? string.Empty,
+                    StartStationText = StationFormatter.Format(a.StartStation),
+                    EndStationText = StationFormatter.Format(a.EndStation),
+                });
+            }
+
+            // OrderBy ổn định: tuyến cùng tên giữ thứ tự đầu vào
+            var sorted = items.OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            return new AlignmentListResult
+            {
+                Items = sorted,
+                Count = sorted.Count,
+                TotalLength = sorted.Sum(i => i.Length),
+            };
+        }
     }
 }
