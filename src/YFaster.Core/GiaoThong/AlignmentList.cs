@@ -19,7 +19,7 @@ namespace YFaster.Core.GiaoThong
         [Description("Lý trình đầu (m).")] public double StartStation { get; set; }
         [Description("Lý trình cuối (m).")] public double EndStation { get; set; }
         [Description("Chiều dài (m).")] public double Length { get; set; }
-        [Description("Loại Alignment của Civil 3D (Centerline, Offset, CurbReturn, Rail, Miscellaneous).")] public string Type { get; set; } = string.Empty;
+        [Description("Loại Alignment của Civil 3D: Centerline, Offset, CurbReturn, Utility (giao diện Civil 3D gọi là Miscellaneous), Rail.")] public string Type { get; set; } = string.Empty;
         [Description("Lý trình đầu dạng Km0+000.00.")] public string StartStationText { get; set; } = string.Empty;
         [Description("Lý trình cuối dạng Km0+000.00.")] public string EndStationText { get; set; } = string.Empty;
     }

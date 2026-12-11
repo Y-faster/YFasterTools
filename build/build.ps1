@@ -59,6 +59,12 @@ if (-not $SkipTests) {
 }
 
 # 2) Build toàn bộ solution (3 target: net48 / net8.0-windows / net10.0-windows)
+# Xóa đầu ra cũ của YFaster.Civil3D để -RequireCivil3D không đạt sai nhờ DLL còn sót từ lần build trước
+# (khi lần này thiếu AeccDbMgd.dll thì project build rỗng và không ghi đè DLL cũ).
+foreach ($stale in @("src/YFaster.Civil3D/bin/$Configuration", "src/YFaster.Civil3D/obj/$Configuration")) {
+    $stalePath = Join-Path $root $stale
+    if (Test-Path $stalePath) { Remove-Item $stalePath -Recurse -Force }
+}
 dotnet build (Join-Path $root 'YFaster.sln') -c $Configuration --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Build thất bại.' }
 
@@ -125,5 +131,5 @@ if ($Install) {
     New-Item -ItemType Directory -Path $pluginsRoot -Force | Out-Null
     if (Test-Path $installed) { Remove-Item $installed -Recurse -Force }
     Copy-Item $bundle $installed -Recurse
-    Write-Host "Đã cài vào: $installed. Mở AutoCAD/Civil 3D, Ribbon có tab "YT CAD" (Civil 3D có thêm tab "YT Civil 3D")." -ForegroundColor Green
+    Write-Host "Đã cài vào: $installed. Mở AutoCAD/Civil 3D, Ribbon có tab 'YT CAD' (Civil 3D có thêm tab 'YT Civil 3D')." -ForegroundColor Green
 }

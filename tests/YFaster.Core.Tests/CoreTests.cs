@@ -47,6 +47,30 @@ namespace YFaster.Core.Tests
             var csv = TabularText.ToCsv(new[] { "A", "B" }, new[] { new[] { "x,y", "say \"hi\"" } });
             Assert.Contains("\"x,y\",\"say \"\"hi\"\"\"", csv);
         }
+
+        [Fact]
+        public void Csv_CustomSeparator_UsesSemicolon()
+        {
+            var csv = TabularText.ToCsv(new[] { "A", "B" }, new[] { new[] { "1", "2" } }, ';');
+            Assert.StartsWith("A;B", csv);
+            Assert.Contains("1;2", csv);
+        }
+
+        [Fact]
+        public void Csv_CustomSeparator_QuotesCellContainingSeparator()
+        {
+            var csv = TabularText.ToCsv(new[] { "A", "B" }, new[] { new[] { "x;y", "z" } }, ';');
+            Assert.Contains("\"x;y\";z", csv);
+        }
+
+        [Fact]
+        public void Csv_CustomSeparator_DoesNotQuoteComma()
+        {
+            // Với ';' làm phân cách, dấu phẩy (thập phân vi-VN) không cần nháy kép.
+            var csv = TabularText.ToCsv(new[] { "A", "B" }, new[] { new[] { "1,5", "2" } }, ';');
+            Assert.Contains("1,5;2", csv);
+            Assert.DoesNotContain("\"", csv);
+        }
     }
 
 }
@@ -65,6 +89,12 @@ namespace YFaster.Core.Tests
         public void ExistingCommands_AreSafeForVietnameseKeyboard(string name) =>
             Assert.True(CommandNameRules.IsValid(name), string.Join("; ", CommandNameRules.Check(name)));
 
+        // Tên lệnh ví dụ trong README/docs cũng phải hợp lệ để người đọc không chép theo tên sai.
+        [Theory]
+        [InlineData("YT_DEM_TB")]
+        public void DocExamples_AreSafeForVietnameseKeyboard(string name) =>
+            Assert.True(CommandNameRules.IsValid(name), string.Join("; ", CommandNameRules.Check(name)));
+
         [Theory]
         [InlineData("YF_TONGDAI")]   // YF -> Ỳ, và sai tiền tố
         [InlineData("YT_DIENS")]     // S sau nguyên âm -> dấu sắc
@@ -74,6 +104,7 @@ namespace YFaster.Core.Tests
         [InlineData("YT_VEE")]       // EE -> Ê
         [InlineData("YT_ONG2")]      // VNI: số sau nguyên âm
         [InlineData("YT_ỐNG")]       // ký tự có dấu
+        [InlineData("YT_DEMSO")]     // S sau nguyên âm (ví dụ cũ trong README)
         public void Rejects_NamesBrokenByTelexOrVni(string name) =>
             Assert.False(CommandNameRules.IsValid(name));
     }

@@ -18,9 +18,13 @@ namespace YFaster.UI.Forms
         // Phần tối thiểu của form phải nằm trong màn hình thì mới khôi phục vị trí cũ.
         private const int MinVisible = 80;
 
+        // Font dùng chung cho mọi form (không tạo Font/GDI handle mới mỗi lần mở form).
+        // Sống suốt phiên AutoCAD; KHÔNG Dispose (Form.Dispose cũng không dispose Font được gán).
+        private static readonly Font SharedFont = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+
         public YTFormBase()
         {
-            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            Font = SharedFont;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;

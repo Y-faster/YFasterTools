@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
@@ -88,11 +89,21 @@ namespace YFaster.UI.Controls
             Clipboard.SetDataObject(tsv, true, 5, 100);
         }
 
-        /// <summary>Ghi bảng ra CSV, mã hóa UTF-8 có BOM để Excel đọc đúng tiếng Việt.</summary>
+        /// <summary>
+        /// Ghi bảng ra CSV, mã hóa UTF-8 có BOM để Excel đọc đúng tiếng Việt.
+        /// Dấu phân cách theo vùng của Windows (vi-VN thường là ';') để Excel nhấp đúp mở ra đúng cột.
+        /// </summary>
         public void ExportCsv(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Đường dẫn tệp rỗng.", nameof(path));
-            File.WriteAllText(path, TabularText.ToCsv(_headers, _rows), new UTF8Encoding(true));
+            File.WriteAllText(path, TabularText.ToCsv(_headers, _rows, CsvSeparator()), new UTF8Encoding(true));
+        }
+
+        /// <summary>Ký tự đầu của ListSeparator theo vùng hiện hành; rỗng thì dùng ','.</summary>
+        private static char CsvSeparator()
+        {
+            string? sep = CultureInfo.CurrentCulture.TextInfo.ListSeparator;
+            return string.IsNullOrEmpty(sep) ? ',' : sep![0];
         }
 
         /// <summary>Ctrl+C và Enter xử lý trước khi DataGridView kịp dùng phím.</summary>

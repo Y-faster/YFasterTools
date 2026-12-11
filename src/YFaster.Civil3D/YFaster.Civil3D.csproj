@@ -59,6 +59,8 @@
   <!-- 3b) Thư mục cài đặt dự phòng (R25: AutoCAD 2026) -->
   <PropertyGroup Condition="'$(C3DSource)' == '' And '$(C3DInstallDir2)' != '' And Exists('$(C3DInstallDir2)C3D\AeccDbMgd.dll')">
     <C3DSource>$(C3DInstallDir2)</C3DSource>
+    <!-- Đánh dấu: bản R25 (dành cho Civil 3D 2025) đang tham chiếu API của 2026 -->
+    <C3DUsedFallback2026>true</C3DUsedFallback2026>
     <AeccDbMgdPath>$(C3DInstallDir2)C3D\AeccDbMgd.dll</AeccDbMgdPath>
     <AecBaseMgdPath Condition="Exists('$(C3DInstallDir2)ACA\AecBaseMgd.dll')">$(C3DInstallDir2)ACA\AecBaseMgd.dll</AecBaseMgdPath>
   </PropertyGroup>
@@ -93,6 +95,11 @@
     <Message Importance="high" Text="[$(TargetFramework)/$(AcadSeries)] Civil 3D API từ $(C3DSource):" />
     <Message Importance="high" Text="    AeccDbMgd.dll  = $(AeccDbMgdPath)" />
     <Message Importance="high" Text="    AecBaseMgd.dll = $(AecBaseMgdPath)" />
+  </Target>
+
+  <!-- R25 không có Civil 3D 2025, phải dùng DLL của 2026: cảnh báo vì có thể không nạp được trên 2025 -->
+  <Target Name="WarnCivil3DFallback2026" BeforeTargets="CoreCompile" Condition="'$(Civil3DRefsFound)' == 'true' And '$(C3DUsedFallback2026)' == 'true'">
+    <Warning Text="[$(TargetFramework)/$(AcadSeries)] Không có Civil 3D 2025, đã dùng DLL dự phòng của AutoCAD 2026 ($(AeccDbMgdPath)). Bản build R25 này tham chiếu API Civil 3D 2026 nên có thể không nạp được trên Civil 3D 2025 (chưa kiểm chứng)." />
   </Target>
 
   <Target Name="WarnMissingCivil3D" BeforeTargets="CoreCompile" Condition="'$(Civil3DRefsFound)' != 'true'">

@@ -23,7 +23,8 @@ namespace YFaster.Civil3D.GiaoThong
             if (!(context is AcadServiceContext ctx))
                 throw new ServiceException("YT_C3D_TUYEN cần chạy trong AutoCAD/Civil 3D (AcadServiceContext).");
 
-            var civilDoc = CivilApplication.ActiveDocument
+            // Lấy CivilDocument theo đúng Database của ngữ cảnh lệnh (không phụ thuộc bản vẽ đang active).
+            var civilDoc = CivilDocument.GetCivilDocument(ctx.Database)
                            ?? throw new ServiceException("Bản vẽ hiện hành không phải bản vẽ Civil 3D.");
 
             var raw = new List<AlignmentInfo>();

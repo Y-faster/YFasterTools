@@ -24,7 +24,7 @@ namespace YFaster.AutoCAD.Commands
         public void About()
         {
             HostInfo.ApplyThemeToUi();
-            var host = "Môi trường: AutoCAD " + HostInfo.Series + " · Civil 3D: " + (Civil3DLoader.IsLoaded ? "đã nạp" : "không");
+            var host = "AutoCAD " + HostInfo.Series + " · Civil 3D: " + (Civil3DLoader.IsLoaded ? "đã nạp" : "không");
             using (var form = new AboutForm(PluginApp.Version, host))
                 AcApp.ShowModalDialog(form);
         }

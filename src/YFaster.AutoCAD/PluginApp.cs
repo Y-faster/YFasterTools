@@ -54,11 +54,38 @@ namespace YFaster.AutoCAD
             }
         }
 
+        // Đã gắn handler Idle chờ dựng lại Ribbon hay chưa (sự kiện chỉ bắn trên luồng UI nên không cần khóa).
+        private static bool _rebuildPending;
+
+        /// <summary>Gắn handler Idle một lần; WSCURRENT đổi nhiều lần liên tiếp cũng chỉ dựng lại một lần.</summary>
+        private static void ScheduleRibbonRebuild()
+        {
+            if (_rebuildPending) return;
+            _rebuildPending = true;
+            AcApp.Idle += OnIdleRebuildRibbon;
+        }
+
+        private static void OnIdleRebuildRibbon(object? sender, EventArgs e)
+        {
+            // Tự gỡ trước khi làm việc để không chạy lại ở các lần Idle sau.
+            AcApp.Idle -= OnIdleRebuildRibbon;
+            _rebuildPending = false;
+            try
+            {
+                RibbonBuilder.Rebuild();
+            }
+            catch (System.Exception ex)
+            {
+                Log.Error("Lỗi khi dựng lại Ribbon sau khi đổi workspace", ex);
+            }
+        }
+
         private static void OnSystemVariableChanged(object? sender, Autodesk.AutoCAD.ApplicationServices.SystemVariableChangedEventArgs e)
         {
             // Đổi workspace có thể xóa tab tùy biến -> dựng lại; đổi theme -> cập nhật màu cửa sổ.
+            // Không dựng lại ngay trong sự kiện (AutoCAD còn đang nạp workspace/CUI): hẹn đến lần Idle kế tiếp.
             if (string.Equals(e.Name, "WSCURRENT", StringComparison.OrdinalIgnoreCase))
-                RibbonBuilder.Rebuild();
+                ScheduleRibbonRebuild();
             else if (string.Equals(e.Name, "COLORTHEME", StringComparison.OrdinalIgnoreCase))
                 HostInfo.ApplyThemeToUi();
         }

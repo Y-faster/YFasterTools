@@ -60,6 +60,7 @@ v0.1:
 | 10 | Form WinForms trong tiến trình AutoCAD: theme theo `COLORTHEME`, DPI 125/150%, Designer VS | Chữ bị cắt, màu sai, Designer không mở | `docs/CHECKLIST_GD0.md` bước 8–10, 16 |
 | 11 | Bitmap → `ImageSource` cho Ribbon, 2 tab, `YT_RIBBON` sau đổi workspace | Nút không có ảnh, tab nhân đôi/mất | Checklist bước 3, 4, 15 |
 | 12 | `ServiceRunner`, `journal.log`, `YT_DANHMUC`/`catalog.json` | Không ghi được file, schema sai | Checklist bước 13, 14 |
+| 13 | Bản build R25 dùng DLL dự phòng của AutoCAD 2026 (máy build không có Civil 3D 2025) | `YFaster.Civil3D.dll` R25 tham chiếu API 2026, có thể không nạp được trên Civil 3D 2025 (chưa kiểm chứng). Build in cảnh báo `WarnCivil3DFallback2026` | Ưu tiên build R25 bằng DLL 2025 (`YT_C3D_DIR_R25` hoặc `lib/Civil3D/R25`); nếu buộc dùng 2026, chạy thử `YT_C3D_TUYEN` trên Civil 3D 2025 trước khi phát hành |
 
 ## 5. Ngoài phạm vi GĐ0 (v0.2)
 

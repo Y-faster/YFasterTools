@@ -35,7 +35,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Lấy mã nguồn
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # An toàn: không lưu token vào .git/config trên máy runner (bước sau không đọc được token).
           persist-credentials: false
@@ -57,7 +57,7 @@ jobs:
         run: ./build/build.ps1 -Configuration Release -RequireCivil3D R24,R25
 
       - name: Tải bundle lên artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: YFaster.bundle-civil3d
           path: dist/YFaster.bundle

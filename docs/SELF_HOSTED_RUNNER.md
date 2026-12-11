@@ -28,6 +28,7 @@ người lạ khiến được workflow chạy mã của họ (ví dụ qua pull
 | Runner chạy bằng tài khoản Windows cục bộ **ít quyền** (không phải Administrator, không phải tài khoản Yan) | Bước 3.2 | Nếu có mã lạ lọt vào, nó không đọc được tài liệu của Yan, không cài phần mềm, không sửa hệ thống |
 | **Không lưu bí mật** trên máy runner (không SSH key, không token GitHub, không mật khẩu trong biến môi trường) và không tạo GitHub Secrets cho workflow này | Quy ước | Không có gì để lấy cắp |
 | `concurrency` + `timeout-minutes: 30` | `civil3d.yml` | Job treo không chiếm máy mãi |
+| Ghim `actions/checkout` và `actions/upload-artifact` theo **SHA commit đầy đủ** (kèm chú thích `# v4.x.y`), không dùng tag `@v4` | `civil3d.yml` | Nếu tag của action bên thứ ba bị dời sang mã độc, máy Yan vẫn chạy đúng bản đã ghim. Khi nâng cấp: tra SHA mới (`git ls-remote https://github.com/actions/checkout refs/tags/v4`) rồi sửa cả SHA lẫn chú thích |
 
 Rủi ro còn lại (chấp nhận được):
 

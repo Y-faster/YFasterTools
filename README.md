@@ -84,7 +84,7 @@ Viết 1 phương thức với 2 attribute, Ribbon tự cập nhật, không ph�
 
 public sealed class MyCommands
 {
-    [CommandMethod("YT_DEMSO")]
+    [CommandMethod("YT_DEM_TB")]
     [RibbonCommand(Discipline.CapDien, "Đếm\nthiết bị", Glyph = "Đ", Order = 10,
         Description = "Đếm block thiết bị điện theo tên.")]
     public void DemThietBi() { /* ... */ }
