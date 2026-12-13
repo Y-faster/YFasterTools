@@ -1,27 +1,71 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Nhóm lệnh riêng cho Civil 3D. Chỉ được nạp khi chạy trong Civil 3D (xem Civil3DLoader).
-    Autodesk KHÔNG phát hành NuGet cho API Civil 3D, nên tham chiếu DLL theo thứ tự ưu tiên:
-      1) lib\Civil3D\<R24|R25|R26>\  (copy từ máy có cài Civil 3D; không commit lên git)
-      2) Thư mục cài đặt mặc định C:\Program Files\Autodesk\AutoCAD <năm>\
+    Autodesk KHÔNG phát hành NuGet cho API Civil 3D, nên dò AeccDbMgd.dll/AecBaseMgd.dll theo thứ tự ưu tiên
+    (dừng ở nguồn đầu tiên có AeccDbMgd.dll; AecBaseMgd.dll lấy từ CÙNG nguồn đó):
+      1) Biến môi trường YT_C3D_DIR_R24 / YT_C3D_DIR_R25 / YT_C3D_DIR_R26
+         = thư mục chứa AeccDbMgd.dll; AecBaseMgd.dll ở cùng thư mục hoặc ..\ACA\
+      2) lib\Civil3D\<R24|R25|R26>\  (copy từ máy có cài Civil 3D; không commit lên git)
+         AecBaseMgd.dll ở cùng thư mục hoặc ..\ACA\
+      3) Thư mục cài đặt C:\Program Files\Autodesk\AutoCAD <năm>\ (AeccDbMgd ở C3D\, AecBaseMgd ở ACA\)
+         R24 -> 2024; R25 -> 2025 rồi 2026; R26 -> 2027
     Nếu không tìm thấy, project vẫn build (rỗng) kèm cảnh báo để solution không bị vỡ trên máy không có Civil 3D.
+    Kiểm tra nhanh: dotnet msbuild src/YFaster.Civil3D/YFaster.Civil3D.csproj -getProperty:AeccDbMgdPath -p:TargetFramework=net8.0-windows
   -->
   <PropertyGroup>
     <TargetFrameworks>net48;net8.0-windows;net10.0-windows</TargetFrameworks>
-    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <PlatformTarget>x64</PlatformTarget>
     <RootNamespace>YFaster.Civil3D</RootNamespace>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <GenerateDependencyFile>false</GenerateDependencyFile>
   </PropertyGroup>
 
+  <!-- Các thư mục ứng viên theo series -->
   <PropertyGroup>
+    <C3DOverrideDir Condition="'$(AcadSeries)' == 'R24'">$(YT_C3D_DIR_R24)</C3DOverrideDir>
+    <C3DOverrideDir Condition="'$(AcadSeries)' == 'R25'">$(YT_C3D_DIR_R25)</C3DOverrideDir>
+    <C3DOverrideDir Condition="'$(AcadSeries)' == 'R26'">$(YT_C3D_DIR_R26)</C3DOverrideDir>
+    <C3DOverrideDir Condition="'$(C3DOverrideDir)' != '' And !HasTrailingSlash('$(C3DOverrideDir)')">$(C3DOverrideDir)\</C3DOverrideDir>
     <C3DLocalDir>$(RepoRoot)lib\Civil3D\$(AcadSeries)\</C3DLocalDir>
     <C3DInstallDir>C:\Program Files\Autodesk\AutoCAD $(AcadYear)\</C3DInstallDir>
-    <AeccDbMgdPath Condition="Exists('$(C3DLocalDir)AeccDbMgd.dll')">$(C3DLocalDir)AeccDbMgd.dll</AeccDbMgdPath>
-    <AeccDbMgdPath Condition="'$(AeccDbMgdPath)' == '' And Exists('$(C3DInstallDir)C3D\AeccDbMgd.dll')">$(C3DInstallDir)C3D\AeccDbMgd.dll</AeccDbMgdPath>
+    <!-- Civil 3D 2026 dùng chung dòng R25 với 2025 -->
+    <C3DInstallDir2 Condition="'$(AcadSeries)' == 'R25'">C:\Program Files\Autodesk\AutoCAD 2026\</C3DInstallDir2>
+  </PropertyGroup>
+
+  <!-- 1) Thư mục ghi đè bằng biến môi trường -->
+  <PropertyGroup Condition="'$(C3DOverrideDir)' != '' And Exists('$(C3DOverrideDir)AeccDbMgd.dll')">
+    <C3DSource>biến môi trường YT_C3D_DIR_$(AcadSeries)</C3DSource>
+    <AeccDbMgdPath>$(C3DOverrideDir)AeccDbMgd.dll</AeccDbMgdPath>
+    <AecBaseMgdPath Condition="Exists('$(C3DOverrideDir)AecBaseMgd.dll')">$(C3DOverrideDir)AecBaseMgd.dll</AecBaseMgdPath>
+    <AecBaseMgdPath Condition="'$(AecBaseMgdPath)' == '' And Exists('$(C3DOverrideDir)..\ACA\AecBaseMgd.dll')">$(C3DOverrideDir)..\ACA\AecBaseMgd.dll</AecBaseMgdPath>
+  </PropertyGroup>
+
+  <!-- 2) lib\Civil3D\<series>\ -->
+  <PropertyGroup Condition="'$(C3DSource)' == '' And Exists('$(C3DLocalDir)AeccDbMgd.dll')">
+    <C3DSource>lib\Civil3D\$(AcadSeries)</C3DSource>
+    <AeccDbMgdPath>$(C3DLocalDir)AeccDbMgd.dll</AeccDbMgdPath>
     <AecBaseMgdPath Condition="Exists('$(C3DLocalDir)AecBaseMgd.dll')">$(C3DLocalDir)AecBaseMgd.dll</AecBaseMgdPath>
-    <AecBaseMgdPath Condition="'$(AecBaseMgdPath)' == '' And Exists('$(C3DInstallDir)ACA\AecBaseMgd.dll')">$(C3DInstallDir)ACA\AecBaseMgd.dll</AecBaseMgdPath>
+    <AecBaseMgdPath Condition="'$(AecBaseMgdPath)' == '' And Exists('$(C3DLocalDir)..\ACA\AecBaseMgd.dll')">$(C3DLocalDir)..\ACA\AecBaseMgd.dll</AecBaseMgdPath>
+  </PropertyGroup>
+
+  <!-- 3) Thư mục cài đặt (năm chính của series) -->
+  <PropertyGroup Condition="'$(C3DSource)' == '' And Exists('$(C3DInstallDir)C3D\AeccDbMgd.dll')">
+    <C3DSource>$(C3DInstallDir)</C3DSource>
+    <AeccDbMgdPath>$(C3DInstallDir)C3D\AeccDbMgd.dll</AeccDbMgdPath>
+    <AecBaseMgdPath Condition="Exists('$(C3DInstallDir)ACA\AecBaseMgd.dll')">$(C3DInstallDir)ACA\AecBaseMgd.dll</AecBaseMgdPath>
+  </PropertyGroup>
+
+  <!-- 3b) Thư mục cài đặt dự phòng (R25: AutoCAD 2026) -->
+  <PropertyGroup Condition="'$(C3DSource)' == '' And '$(C3DInstallDir2)' != '' And Exists('$(C3DInstallDir2)C3D\AeccDbMgd.dll')">
+    <C3DSource>$(C3DInstallDir2)</C3DSource>
+    <!-- Đánh dấu: bản R25 (dành cho Civil 3D 2025) đang tham chiếu API của 2026 -->
+    <C3DUsedFallback2026>true</C3DUsedFallback2026>
+    <AeccDbMgdPath>$(C3DInstallDir2)C3D\AeccDbMgd.dll</AeccDbMgdPath>
+    <AecBaseMgdPath Condition="Exists('$(C3DInstallDir2)ACA\AecBaseMgd.dll')">$(C3DInstallDir2)ACA\AecBaseMgd.dll</AecBaseMgdPath>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <Civil3DRefsFound Condition="'$(AeccDbMgdPath)' != '' And '$(AecBaseMgdPath)' != ''">true</Civil3DRefsFound>
   </PropertyGroup>
 
@@ -29,6 +73,8 @@
     <PackageReference Include="AutoCAD.NET" Version="$(AcadNuGetVersion)" ExcludeAssets="runtime" PrivateAssets="all" />
     <ProjectReference Include="..\YFaster.Core\YFaster.Core.csproj" />
     <ProjectReference Include="..\YFaster.UI\YFaster.UI.csproj" />
+    <!-- Dùng lại hạ tầng của plugin chính (Log, ServiceRunner...). Private=false: plugin chính đã có trong bundle -->
+    <ProjectReference Include="..\YFaster.AutoCAD\YFaster.AutoCAD.csproj"><Private>false</Private></ProjectReference>
   </ItemGroup>
 
   <ItemGroup Condition="'$(Civil3DRefsFound)' == 'true'">
@@ -45,7 +91,22 @@
     <Compile Remove="**\*.cs" />
   </ItemGroup>
 
+  <Target Name="ReportCivil3DRefs" BeforeTargets="CoreCompile" Condition="'$(Civil3DRefsFound)' == 'true'">
+    <Message Importance="high" Text="[$(TargetFramework)/$(AcadSeries)] Civil 3D API từ $(C3DSource):" />
+    <Message Importance="high" Text="    AeccDbMgd.dll  = $(AeccDbMgdPath)" />
+    <Message Importance="high" Text="    AecBaseMgd.dll = $(AecBaseMgdPath)" />
+  </Target>
+
+  <!-- R25 không có Civil 3D 2025, phải dùng DLL của 2026: cảnh báo vì có thể không nạp được trên 2025 -->
+  <Target Name="WarnCivil3DFallback2026" BeforeTargets="CoreCompile" Condition="'$(Civil3DRefsFound)' == 'true' And '$(C3DUsedFallback2026)' == 'true'">
+    <Warning Text="[$(TargetFramework)/$(AcadSeries)] Không có Civil 3D 2025, đã dùng DLL dự phòng của AutoCAD 2026 ($(AeccDbMgdPath)). Bản build R25 này tham chiếu API Civil 3D 2026 nên có thể không nạp được trên Civil 3D 2025 (chưa kiểm chứng)." />
+  </Target>
+
   <Target Name="WarnMissingCivil3D" BeforeTargets="CoreCompile" Condition="'$(Civil3DRefsFound)' != 'true'">
-    <Warning Text="[$(TargetFramework)] Không tìm thấy AeccDbMgd.dll/AecBaseMgd.dll cho Civil 3D $(AcadYear). YFaster.Civil3D được build rỗng. Copy 2 DLL vào $(C3DLocalDir) hoặc cài Civil 3D $(AcadYear)." />
+    <Warning Condition="'$(C3DOverrideDir)' != '' And !Exists('$(C3DOverrideDir)AeccDbMgd.dll')"
+             Text="[$(TargetFramework)] YT_C3D_DIR_$(AcadSeries) = '$(C3DOverrideDir)' nhưng không có AeccDbMgd.dll trong thư mục này." />
+    <Warning Condition="'$(AeccDbMgdPath)' != ''"
+             Text="[$(TargetFramework)] Có $(AeccDbMgdPath) nhưng không thấy AecBaseMgd.dll đi kèm (cùng thư mục, ..\ACA\ hoặc &lt;cài đặt&gt;\ACA\)." />
+    <Warning Text="[$(TargetFramework)] Không tìm thấy AeccDbMgd.dll/AecBaseMgd.dll cho Civil 3D $(AcadSeries). YFaster.Civil3D được build rỗng. Đặt biến môi trường YT_C3D_DIR_$(AcadSeries), copy 2 DLL vào $(C3DLocalDir) hoặc cài Civil 3D $(AcadYear)." />
   </Target>
 </Project>

@@ -1,21 +1,30 @@
 name: build
 
+# Chạy trên máy GitHub-hosted (không có Civil 3D). An toàn cho PR từ fork:
+# máy dùng một lần rồi hủy, token chỉ đọc. Build có Civil 3D nằm ở civil3d.yml (self-hosted, không chạy cho PR).
 on:
   push:
     branches: [ main ]
   pull_request:
+
+# Token GITHUB_TOKEN chỉ được đọc nội dung repo.
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
             8.0.x
             10.0.x
       # CI không có Civil 3D -> YFaster.Civil3D được build rỗng (có cảnh báo), bundle chỉ gồm lệnh AutoCAD.
+      # Cố ý KHÔNG dùng -RequireCivil3D ở đây.
       - name: Build, test, đóng gói bundle
         shell: pwsh
         run: ./build/build.ps1 -Configuration Release

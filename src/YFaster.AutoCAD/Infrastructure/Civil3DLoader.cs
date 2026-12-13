@@ -8,7 +8,7 @@ namespace YFaster.AutoCAD.Infrastructure
     /// Chỉ nạp YFaster.Civil3D.dll khi đang chạy trong Civil 3D (AeccDbMgd đã có trong tiến trình).
     /// Nhờ vậy cùng một bundle chạy được cả AutoCAD thuần lẫn Civil 3D mà không báo lỗi thiếu DLL.
     /// </summary>
-    internal static class Civil3DLoader
+    public static class Civil3DLoader
     {
         public const string AssemblyFile = "YFaster.Civil3D.dll";
 

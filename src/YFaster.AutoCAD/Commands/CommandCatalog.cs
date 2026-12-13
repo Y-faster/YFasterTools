@@ -5,6 +5,7 @@ using System.Reflection;
 using Autodesk.AutoCAD.Runtime;
 using YFaster.AutoCAD.Infrastructure;
 using YFaster.Core;
+using YFaster.Core.Catalog;
 
 namespace YFaster.AutoCAD.Commands
 {
@@ -38,6 +39,12 @@ namespace YFaster.AutoCAD.Commands
             }
             return result;
         }
+
+        /// <summary>
+        /// Xuất danh mục lệnh (cùng nguồn với Ribbon) thành JSON cho AI agent / MCP bridge.
+        /// Định dạng xem <see cref="CatalogExporter"/>.
+        /// </summary>
+        public static string ExportJson() => CatalogExporter.ToJson(Discover());
 
         private static IEnumerable<Type> SafeTypes(Assembly asm)
         {
