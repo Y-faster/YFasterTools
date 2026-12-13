@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.Civil.ApplicationServices;
+using YFaster.AutoCAD.Services;
+using YFaster.Core.KhaoSat;
+using YFaster.Core.SanNen;
+using YFaster.Core.Services;
+using AcDb = Autodesk.AutoCAD.DatabaseServices;
+using CivilDb = Autodesk.Civil.DatabaseServices;
+
+namespace YFaster.Civil3D.Common
+{
+    /// <summary>Tiện ích Civil 3D dùng chung cho các dịch vụ GĐ1.</summary>
+    internal static class CivilHelpers
+    {
+        public static AcadServiceContext RequireContext(ServiceContext context, string command)
+            => context as AcadServiceContext
+               ?? throw new ServiceException(command + " cần chạy trong Civil 3D (AcadServiceContext).");
+
+        public static CivilDocument CivilDoc(AcadServiceContext ctx)
+            => CivilDocument.GetCivilDocument(ctx.Database)
+               ?? throw new ServiceException("Bản vẽ hiện hành không phải bản vẽ Civil 3D.");
+
+        /// <summary>Tìm mặt (TIN, Grid, TIN Volume...) theo tên, không phân biệt hoa thường. Không có → null.</summary>
+        public static CivilDb.Surface? FindSurface(AcadServiceContext ctx, string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            foreach (AcDb.ObjectId id in CivilDoc(ctx).GetSurfaceIds())
+            {
+                if (ctx.Transaction.GetObject(id, AcDb.OpenMode.ForRead) is CivilDb.Surface s
+                    && string.Equals(s.Name, name!.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return s;
+            }
+            return null;
+        }
+
+        public static CivilDb.Surface RequireSurface(AcadServiceContext ctx, string? name, string what)
+            => FindSurface(ctx, name) ?? throw new ServiceException("Không tìm thấy mặt " + what + " \"" + name + "\". Có: "
+                                                                   + string.Join(", ", SurfaceNames(ctx)) + ".");
+
+        public static List<string> SurfaceNames(AcadServiceContext ctx)
+        {
+            var names = new List<string>();
+            foreach (AcDb.ObjectId id in CivilDoc(ctx).GetSurfaceIds())
+                if (ctx.Transaction.GetObject(id, AcDb.OpenMode.ForRead) is CivilDb.Surface s) names.Add(s.Name);
+            return names;
+        }
+
+        /// <summary>Hàm lấy cao độ trên mặt; điểm ngoài mặt → null.</summary>
+        public static ElevationSampler Sampler(CivilDb.Surface surface)
+            => (x, y) =>
+            {
+                try { return surface.FindElevationAtXY(x, y); }
+                catch (Exception) { return null; } // PointNotOnEntityException: ngoài phạm vi mặt
+            };
+
+        /// <summary>Hàm cao độ thiết kế theo nguồn: mặt thiết kế hoặc mặt phẳng.</summary>
+        public static ElevationSampler DesignSampler(AcadServiceContext ctx, DesignSource source, string? surfaceName, DesignPlane? plane)
+        {
+            if (source == DesignSource.MatPhang)
+            {
+                var p = plane ?? throw new ServiceException("Chưa nhập mặt phẳng thiết kế (Plane).");
+                return (x, y) => p.ElevationAt(x, y);
+            }
+            return Sampler(RequireSurface(ctx, surfaceName, "thiết kế"));
+        }
+
+        /// <summary>Đọc điểm theo nguồn: tệp TXT/CSV hoặc COGO point (lọc theo Point Group).</summary>
+        public static List<SurveyPoint> ReadPoints(AcadServiceContext ctx, PointSourceInput src, List<PointParseError> errors, List<string> notes)
+        {
+            src ??= new PointSourceInput();
+            if (src.Source == PointSource.Tep)
+            {
+                if (string.IsNullOrWhiteSpace(src.FilePath) || !System.IO.File.Exists(src.FilePath))
+                    throw new ServiceException("Không tìm thấy tệp điểm: " + src.FilePath);
+                var parsed = PointFileParser.ParseFile(src.FilePath!, src.Order, src.Delimiter);
+                errors.AddRange(parsed.Errors);
+                notes.AddRange(parsed.Notes);
+                return parsed.Points;
+            }
+
+            var doc = CivilDoc(ctx);
+            var list = new List<SurveyPoint>();
+            IEnumerable<AcDb.ObjectId> ids;
+            if (!string.IsNullOrWhiteSpace(src.PointGroupName))
+            {
+                if (!doc.PointGroups.Contains(src.PointGroupName))
+                    throw new ServiceException("Không có Point Group \"" + src.PointGroupName + "\".");
+                var pg = (CivilDb.PointGroup)ctx.Transaction.GetObject(doc.PointGroups[src.PointGroupName], AcDb.OpenMode.ForRead);
+                ids = pg.GetPointNumbers().Select(n => doc.CogoPoints.GetPointByPointNumber(n));
+            }
+            else
+            {
+                ids = doc.CogoPoints.Cast<AcDb.ObjectId>();
+            }
+
+            foreach (var id in ids)
+            {
+                if (id.IsNull || id.IsErased) continue;
+                if (!(ctx.Transaction.GetObject(id, AcDb.OpenMode.ForRead) is CivilDb.CogoPoint cp)) continue;
+                list.Add(new SurveyPoint
+                {
+                    Name = string.IsNullOrEmpty(cp.PointName) ? cp.PointNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) : cp.PointName,
+                    Northing = cp.Northing,
+                    Easting = cp.Easting,
+                    Elevation = cp.Elevation,
+                    Description = cp.RawDescription ?? string.Empty,
+                });
+            }
+            if (list.Count == 0) notes.Add("Không có COGO point nào trong nguồn đã chọn.");
+            return list;
+        }
+    }
+}

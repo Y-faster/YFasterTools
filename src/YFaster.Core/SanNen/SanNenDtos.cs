@@ -127,8 +127,6 @@ namespace YFaster.Core.SanNen
         [Description("Độ dốc nhỏ nhất (%). Bỏ trống = lấy sn.doc_san_nen_toi_thieu trong standards.vi.json (hiện chưa có giá trị đã đối chiếu → không kiểm).")]
         public double? MinSlopePercent { get; set; }
         [Description("Độ dốc lớn nhất (%). Bỏ trống = không kiểm.")] public double? MaxSlopePercent { get; set; }
-        [Description("Vẽ ô vi phạm (hatch/khung) lên bản vẽ. Mặc định false.")] public bool DrawViolations { get; set; }
-        public string LayerPrefix { get; set; } = "YT_SN";
     }
 
     public enum SlopeIssueKind { NhoHonToiThieu = 0, LonHonToiDa = 1 }

@@ -1,8 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
+using YFaster.Core.Export;
 using YFaster.UI.Controls;
 
 namespace YFaster.UI.Forms
@@ -39,6 +41,14 @@ namespace YFaster.UI.Forms
         /// <summary>Bảng kết quả bên trong (để đăng ký <see cref="ResultGrid.RowActivated"/>...).</summary>
         public ResultGrid Grid => resultGrid;
 
+        /// <summary>
+        /// Tạo workbook riêng khi xuất .xlsx (bảng có định dạng số, nhiều sheet, tiêu đề theo mẫu).
+        /// Null = ghi bảng đang hiển thị thành một sheet, ô dạng số được chuyển thành số.
+        /// </summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public Func<XlsxWorkbook>? ExcelWorkbookFactory { get; set; }
+
         private void btnCopy_Click(object? sender, EventArgs e)
         {
             try
@@ -57,26 +67,57 @@ namespace YFaster.UI.Forms
         {
             using (var dlg = new SaveFileDialog())
             {
-                dlg.Title = "Xuất CSV";
-                dlg.Filter = "Tệp CSV (*.csv)|*.csv|Tất cả tệp (*.*)|*.*";
-                dlg.DefaultExt = "csv";
+                dlg.Title = "Xuất bảng";
+                dlg.Filter = "Excel (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv";
+                dlg.DefaultExt = "xlsx";
                 dlg.AddExtension = true;
                 dlg.OverwritePrompt = true;
-                dlg.FileName = SafeFileName(Text) + ".csv";
+                dlg.FileName = SafeFileName(Text) + ".xlsx";
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
                 try
                 {
-                    resultGrid.ExportCsv(dlg.FileName);
+                    if (string.Equals(Path.GetExtension(dlg.FileName), ".csv", StringComparison.OrdinalIgnoreCase))
+                        resultGrid.ExportCsv(dlg.FileName);
+                    else
+                        (ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook()).Save(dlg.FileName);
                     lblStatus.Text = "Đã lưu: " + dlg.FileName;
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException
                                         || ex is System.Security.SecurityException)
                 {
-                    MessageBox.Show(this, "Không lưu được tệp: " + ex.Message, Text,
+                    MessageBox.Show(this, "Không lưu được tệp (tệp đang mở trong Excel?): " + ex.Message, Text,
                                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
+        }
+
+        /// <summary>Một sheet từ bảng đang hiển thị: tiêu đề, phụ đề, chân trang; ô số (theo vùng hiện hành) ghi thành số.</summary>
+        private XlsxWorkbook DefaultWorkbook()
+        {
+            var wb = new XlsxWorkbook();
+            var sh = wb.AddSheet(SafeFileName(Text));
+            if (lblTitle.Visible) sh.TitleLines.Add(lblTitle.Text);
+            if (lblSubtitle.Visible) sh.TitleLines.Add(lblSubtitle.Text);
+            sh.Headers.AddRange(resultGrid.Headers);
+            foreach (var r in resultGrid.Rows)
+            {
+                var vals = new object?[r?.Count ?? 0];
+                for (int i = 0; i < vals.Length; i++) vals[i] = ToCellValue(r![i]);
+                sh.AddRow(vals);
+            }
+            if (lblFooter.Visible) sh.AddRow(lblFooter.Text).Bold = true;
+            return wb;
+        }
+
+        private static object? ToCellValue(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return s;
+            string t = s!.Trim();
+            // Giữ chuỗi có số 0 đứng đầu (tên điểm "001") và chuỗi có chữ
+            if (t.Length > 1 && t[0] == '0' && char.IsDigit(t[1])) return s;
+            return double.TryParse(t, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double d)
+                ? (object)d : s;
         }
 
         private void btnClose_Click(object? sender, EventArgs e)

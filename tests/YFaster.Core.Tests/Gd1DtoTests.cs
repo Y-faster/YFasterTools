@@ -42,3 +42,38 @@ namespace YFaster.Core.Tests
         }
     }
 }
+
+namespace YFaster.Core.Tests
+{
+    using System.Collections.Generic;
+    using YFaster.Core.ThongKe;
+
+    public class LayerStatsTests
+    {
+        [Fact]
+        public void GroupsCaseInsensitive_SkipsInvalid()
+        {
+            var r = LayerStatsBuilder.Build(new[]
+            {
+                new KeyValuePair<string, double>("D300", 10),
+                new KeyValuePair<string, double>("d300", 5),
+                new KeyValuePair<string, double>("D400", double.NaN),
+                new KeyValuePair<string, double>("A", 1),
+            }, 2);
+            Assert.Equal(2, r.Groups.Count);
+            Assert.Equal(15, r.Groups[1].Total);
+            Assert.Equal(3, r.ObjectCount);
+            Assert.Equal(3, r.Skipped);
+            Assert.Equal(16, r.Total);
+        }
+
+        [Fact]
+        public void LayerFilter_EmptyAcceptsAll()
+        {
+            Assert.True(LayerStatsBuilder.LayerFilter(null)("x"));
+            var f = LayerStatsBuilder.LayerFilter(new[] { "D300" });
+            Assert.True(f("d300"));
+            Assert.False(f("D400"));
+        }
+    }
+}
