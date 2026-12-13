@@ -66,7 +66,7 @@ Mở AutoCAD/Civil 3D, tab **YT CAD** (và **YT Civil 3D** trong Civil 3D) xuấ
 để kiểm tra bundle đã được nhận.
 
 Để có nhóm lệnh Civil 3D trong bundle, máy build phải có Civil 3D cùng dòng phiên bản, hoặc đặt biến môi trường
-`YT_C3D_DIR_R24`/`R25`/`R26`, hoặc copy DLL vào `lib/Civil3D/` (xem README trong đó). `-RequireCivil3D R24,R25`
+`YT_C3D_DIR_R24`/`R25`/`R26`, hoặc copy DLL vào `lib/Civil3D/` (xem README trong đó). `-RequireCivil3D R25` (tạm thời; thêm R24 khi máy build có Civil 3D 2024)
 làm build báo lỗi nếu thiếu. CI có Civil 3D chạy trên máy Yan qua self-hosted runner: xem `docs/SELF_HOSTED_RUNNER.md`.
 
 Ngưỡng tiêu chuẩn đọc từ `config/standards.vi.json` (được đóng vào `Contents/Resources/` của bundle). Mọi giá trị

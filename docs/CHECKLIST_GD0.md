@@ -6,7 +6,8 @@ thì ghi lỗi theo mục "Ghi lỗi" ở cuối.
 ## Chuẩn bị
 
 - Bundle v0.2.0 có nhóm lệnh Civil 3D: tải artifact `YFaster.bundle-civil3d` ở tab Actions (workflow `civil3d`),
-  hoặc build trên máy: `./build/build.ps1 -Configuration Release -RequireCivil3D R24,R25`.
+  hoặc build trên máy: `./build/build.ps1 -Configuration Release -RequireCivil3D R25` (thêm `R24` khi máy có Civil 3D 2024).
+- Máy runner hiện chỉ có Civil 3D 2026: tạm thời chỉ thử cột 2025/2026; cột 2024 để trống đến khi có máy cài 2024.
 - 2 bản vẽ: (A) có **ít nhất 2 Alignment**, ghi lại tên và chiều dài từ Properties; (B) **không có** Alignment.
 - Đóng hết AutoCAD/Civil 3D trước khi cài.
 
@@ -14,7 +15,7 @@ thì ghi lỗi theo mục "Ghi lỗi" ở cuối.
 
 | # | Bước | Kết quả mong đợi | 2024 Đạt/Không | 2025/2026 Đạt/Không |
 |---|---|---|---|---|
-| 1 | Cài bundle: `./build/build.ps1 -Install` **hoặc** giải nén artifact thành thư mục `%APPDATA%\Autodesk\ApplicationPlugins\YFaster.bundle` (bên trong có `PackageContents.xml` và `Contents\`) | Thư mục có `Contents\Windows\R24`, `R25`; `R24` và `R25` có `YFaster.Civil3D.dll`; `Contents\Resources\standards.vi.json` | | |
+| 1 | Cài bundle: `./build/build.ps1 -Install` **hoặc** giải nén artifact thành thư mục `%APPDATA%\Autodesk\ApplicationPlugins\YFaster.bundle` (bên trong có `PackageContents.xml` và `Contents\`) | Thư mục có `Contents\Windows\R24`, `R25`; `R25` có `YFaster.Civil3D.dll` (`R24` chỉ có khi build trên máy có Civil 3D 2024); `Contents\Resources\standards.vi.json` | | |
 | 2 | Mở AutoCAD/Civil 3D. Nếu hỏi nạp DLL không ký: chọn "Always Load". Gõ `SECURELOAD` và `TRUSTEDPATHS` ghi lại giá trị | Plugin nạp, không có lỗi đỏ ở dòng lệnh. Nếu bị chặn: thêm `%APPDATA%\Autodesk\ApplicationPlugins\YFaster.bundle\...` vào `TRUSTEDPATHS` | | |
 | 3 | Mở **AutoCAD thuần** (biểu tượng AutoCAD, không phải Civil 3D) nếu có | Chỉ có tab **"YT CAD"** với panel **Thống kê** và **Hệ thống**; không có tab "YT Civil 3D" | | |
 | 4 | Mở **Civil 3D** | Có thêm tab **"YT Civil 3D"** đứng **trước** tab "YT CAD", có panel **Giao thông** (nút Danh sách tuyến). Không còn nút "Đang phát triển" | | |
