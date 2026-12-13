@@ -24,7 +24,7 @@ người lạ khiến được workflow chạy mã của họ (ví dụ qua pull
 | Điều kiện job `github.event.repository.fork == false && github.repository_owner == 'Y-faster'` | `civil3d.yml` | Bản fork kèm workflow không chạy job này |
 | `permissions: contents: read`, `persist-credentials: false` | `civil3d.yml` | Token của job chỉ đọc, và không nằm lại trong `.git/config` trên máy |
 | Runner chỉ gắn vào **repo này** (đăng ký ở cấp repo, không ở cấp tổ chức) | Bước cài đặt 3.3 | Repo khác không dùng được máy Yan |
-| Settings → Actions → General → mục duyệt workflow từ fork: chọn **"Require approval for all outside collaborators"** | Yan tự bật (mục 3.1) | Lớp bảo vệ thứ hai: kể cả khi sau này có ai lỡ thêm `pull_request`, PR của người ngoài phải chờ duyệt |
+| Settings → Actions → General → mục duyệt workflow từ fork: chọn **"Require approval for all external contributors"** | Yan tự bật (mục 3.1) | Lớp bảo vệ thứ hai: kể cả khi sau này có ai lỡ thêm `pull_request`, PR của người ngoài phải chờ duyệt |
 | Runner chạy bằng tài khoản Windows cục bộ **ít quyền** (không phải Administrator, không phải tài khoản Yan) | Bước 3.2 | Nếu có mã lạ lọt vào, nó không đọc được tài liệu của Yan, không cài phần mềm, không sửa hệ thống |
 | **Không lưu bí mật** trên máy runner (không SSH key, không token GitHub, không mật khẩu trong biến môi trường) và không tạo GitHub Secrets cho workflow này | Quy ước | Không có gì để lấy cắp |
 | `concurrency` + `timeout-minutes: 30` | `civil3d.yml` | Job treo không chiếm máy mãi |
@@ -63,9 +63,9 @@ winget install Microsoft.PowerShell
 
 ### 3.1. Bật duyệt workflow từ fork
 
-GitHub → repo `Y-faster/YFasterTools` → **Settings → Actions → General** → mục "Fork pull request workflows from
-outside collaborators" (hoặc tên tương đương "Approval for running fork pull request workflows") →
-chọn **Require approval for all outside collaborators** → **Save**.
+GitHub → repo `Y-faster/YFasterTools` → **Settings → Actions → General** → mục "Approval for running fork pull request workflows from contributors" →
+chọn **Require approval for all external contributors** → **Save**. (Bản giao diện cũ của GitHub gọi là
+"Require approval for all outside collaborators".)
 
 ### 3.2. Tạo tài khoản Windows cục bộ ít quyền
 
@@ -137,8 +137,12 @@ Thứ tự dò của `YFaster.Civil3D.csproj` cho mỗi series: `YT_C3D_DIR_<ser
 1. GitHub → tab **Actions** → workflow **civil3d** → **Run workflow** → chọn nhánh `main` → **Run workflow**.
 2. Mở job `build-civil3d`, kiểm tra:
    - Bước "Thông tin môi trường" in ra SDK 8.0.x và 10.0.x.
-   - Log build có 2 nhóm dòng `[net48/R24] Civil 3D API từ ...` và `[net8.0-windows/R25] Civil 3D API từ ...`.
-   - Cuối bước build có bảng "Tóm tắt bundle": `R24: có Civil 3D (bắt buộc)`, `R25: có Civil 3D (bắt buộc)`.
+   - Log build có dòng `[net8.0-windows/R25] Civil 3D API từ ...` (và `[net48/R24] ...` nếu máy có Civil 3D 2024).
+   - Cuối bước build có bảng "Tóm tắt bundle": `R25: có Civil 3D (bắt buộc)`.
+     Hiện workflow **chỉ bắt buộc R25** vì máy runner chưa có Civil 3D 2024 (Yan quyết định 13/12/2026); `R24` báo
+     "KHÔNG có Civil 3D" là bình thường trên máy đó. Khi cài Civil 3D 2024, đổi `civil3d.yml` về `-RequireCivil3D R24,R25`.
+   - Nếu R25 được build bằng DLL của Civil 3D 2026 (không có 2025), log có cảnh báo: bản R25 có thể không nạp được
+     trên Civil 3D 2025. Chưa kiểm chứng; nếu đơn vị dùng 2025, cần thử riêng.
      `R26` báo "KHÔNG có Civil 3D" là bình thường khi chưa cài Civil 3D 2027.
 3. Cuối trang chạy, mục **Artifacts** có `YFaster.bundle-civil3d`. Tải về, giải nén, cài theo `docs/CHECKLIST_GD0.md`.
 
@@ -178,8 +182,8 @@ Remove-LocalUser -Name 'ytrunner'           # nếu không dùng nữa; xóa th�
 | `dotnet: The term 'dotnet' is not recognized` hoặc `pwsh` không tìm thấy | Dịch vụ chạy với PATH của hệ thống; SDK/PowerShell cài theo người dùng | Cài lại bằng winget/trình cài cho toàn máy. Hoặc thêm vào `C:\actions-runner\.env` dòng `PATH=C:\Program Files\dotnet;C:\Program Files\PowerShell\7;...` (giữ nguyên phần PATH cũ), rồi `Restart-Service 'actions.runner.*'` |
 | `NETSDK1045` / thiếu SDK 8 hoặc 10 | Thiếu SDK | `winget install Microsoft.DotNet.SDK.8` / `...SDK.10`, khởi động lại dịch vụ |
 | `build.ps1 cannot be loaded because running scripts is disabled` | ExecutionPolicy | `Set-ExecutionPolicy -Scope LocalMachine RemoteSigned` (PowerShell Admin) |
-| Cảnh báo `Không tìm thấy AeccDbMgd.dll/AecBaseMgd.dll cho Civil 3D R24` và job đỏ với `Thiếu YFaster.Civil3D.dll cho: R24` | Civil 3D 2024 cài ở thư mục khác hoặc `ytrunner` không đọc được thư mục cài | Đặt `YT_C3D_DIR_R24` (mục 3.4); kiểm tra quyền: `icacls "C:\Program Files\Autodesk\AutoCAD 2024\C3D\AeccDbMgd.dll"` |
-| Job đỏ vì thiếu **R25** | Máy chỉ có Civil 3D 2024, hoặc 2025/2026 cài ở chỗ khác | Đặt `YT_C3D_DIR_R25`. Nếu tạm thời không có 2025/2026, sửa workflow thành `-RequireCivil3D R24` (nhớ đổi lại sau) |
+| Cảnh báo `Không tìm thấy AeccDbMgd.dll/AecBaseMgd.dll cho Civil 3D R24` (job chỉ đỏ nếu workflow bắt buộc R24) | Civil 3D 2024 cài ở thư mục khác hoặc `ytrunner` không đọc được thư mục cài | Đặt `YT_C3D_DIR_R24` (mục 3.4); kiểm tra quyền: `icacls "C:\Program Files\Autodesk\AutoCAD 2024\C3D\AeccDbMgd.dll"` |
+| Job đỏ vì thiếu **R25** | Máy chỉ có Civil 3D 2024, hoặc 2025/2026 cài ở chỗ khác | Đặt `YT_C3D_DIR_R25`. Workflow hiện chỉ bắt buộc R25 |
 | Lỗi biên dịch C# trong `YFaster.Civil3D` | Code dùng API không có trong bản Civil 3D đó | Đây đúng là lỗi workflow cần bắt; sửa code |
 | `Access to the path ... is denied` trong `_work` | Thư mục bị khóa bởi tiến trình cũ hoặc quyền sai | `Restart-Service 'actions.runner.*'`; kiểm tra `ytrunner` có quyền Modify trên `C:\actions-runner` |
 | NuGet restore lỗi mạng | Proxy/tường lửa công ty | Cấu hình proxy cho tài khoản `ytrunner` hoặc trong `.env` (`HTTPS_PROXY=...`) |
@@ -188,7 +192,7 @@ Remove-LocalUser -Name 'ytrunner'           # nếu không dùng nữa; xóa th�
 
 Khi không muốn để runner chạy thường trực (hoặc runner hỏng), có thể build trực tiếp trên máy Yan qua
 **Claude Code Remote Control**: Claude mở một phiên trên máy Yan (Yan duyệt trên máy), chạy
-`./build/build.ps1 -Configuration Release -RequireCivil3D R24,R25` trong thư mục repo, đọc log và báo kết quả.
+`./build/build.ps1 -Configuration Release -RequireCivil3D R25` trong thư mục repo, đọc log và báo kết quả.
 Ưu điểm: không có dịch vụ thường trực, không mở đường cho workflow. Nhược điểm: phải có Yan bật máy và duyệt
 mỗi lần, không tự động theo push, bundle nằm trên máy Yan chứ không thành artifact trên GitHub.
 

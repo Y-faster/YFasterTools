@@ -20,7 +20,7 @@ nên một DLL chạy được cho cả hai năm. Nếu cần API mới chỉ c�
 | Đa phiên bản | Multi-target `net48;net8.0-windows;net10.0-windows` trong 1 project | Một mã nguồn, mỗi target một thư mục trong bundle, `PackageContents.xml` chọn theo `SeriesMin/Max` |
 | Phụ thuộc AutoCAD | NuGet `AutoCAD.NET` với `ExcludeAssets=runtime` | Build được trên mọi máy và CI mà không cần cài AutoCAD; không copy DLL Autodesk ra output |
 | Civil 3D | Project riêng tham chiếu `YFaster.AutoCAD` (`Private=false`); DLL API dò theo `YT_C3D_DIR_<series>` → `lib/Civil3D/<series>` → thư mục cài đặt (R25: 2025 rồi 2026); plugin chính tự nạp khi phát hiện `AeccDbMgd` trong tiến trình | Một bundle dùng cho cả AutoCAD thuần lẫn Civil 3D, không báo lỗi thiếu DLL |
-| Build Civil 3D trên CI | Self-hosted runner trên máy Yan (`civil3d.yml`, chỉ `push`/`workflow_dispatch`, `-RequireCivil3D R24,R25`); `build.yml` trên máy GitHub vẫn chạy cho PR | DLL Civil 3D không được đưa lên repo public/máy GitHub; PR từ fork không bao giờ chạy trên máy Yan |
+| Build Civil 3D trên CI | Self-hosted runner trên máy Yan (`civil3d.yml`, chỉ `push`/`workflow_dispatch`, `-RequireCivil3D R25`, tạm bỏ R24 vì máy runner chưa có Civil 3D 2024); `build.yml` trên máy GitHub vẫn chạy cho PR | DLL Civil 3D không được đưa lên repo public/máy GitHub; PR từ fork không bao giờ chạy trên máy Yan |
 | Giao diện | WinForms (`YTFormBase`, `ResultGrid`, `TableResultForm`, `AboutForm`), viết kiểu Designer | Yan sửa được bằng Visual Studio Designer; ít rủi ro nạp tài nguyên XAML/pack URI trong tiến trình AutoCAD |
 | Ribbon | 2 tab theo `RibbonLayout.Build`: "YT Civil 3D" (chỉ khi Civil 3D đã nạp, đứng trước) và "YT CAD"; panel rỗng ẩn | AutoCAD thuần không thấy nút Civil 3D; không còn nút "Đang phát triển" |
 | Lớp dịch vụ | `CommandService<TIn,TOut>` + `ServiceRunner` (transaction, `dryRun`, nhật ký `journal.log`); `YT_DANHMUC` xuất `catalog.json` kèm JSON schema | Chuẩn bị cho AI agent/MCP gọi lệnh không qua giao diện (phương án C) |
@@ -48,7 +48,7 @@ v0.1:
 
 | # | Hạng mục | Rủi ro | Cách kiểm tra |
 |---|---|---|---|
-| 1 | `YFaster.Civil3D` chưa được biên dịch với DLL Civil 3D thật | Có thể sai tên thuộc tính API | Workflow `civil3d` trên self-hosted runner (`-RequireCivil3D R24,R25`), rồi chạy `YT_C3D_TUYEN` |
+| 1 | `YFaster.Civil3D` chưa được biên dịch với DLL Civil 3D thật | Có thể sai tên thuộc tính API | Workflow `civil3d` trên self-hosted runner (R25 đã build được bằng DLL 2026 ngày 13/12/2026; R24 chưa kiểm chứng do máy không có Civil 3D 2024), rồi chạy `YT_C3D_TUYEN` |
 | 2 | Phát hiện Civil 3D bằng việc `AeccDbMgd` đã nạp ở lần Idle đầu tiên | Nếu Civil 3D nạp module trễ hơn plugin, nhóm lệnh Civil không hiện | Mở Civil 3D, xem tab "YT Civil 3D" có nút "Danh sách tuyến"; nếu không, gõ `YT_RIBBON` |
 | 3 | Phân giải `YFaster.Core/UI.dll` (và `YFaster.AutoCAD.dll` khi nạp `YFaster.Civil3D.dll`) trong tiến trình AutoCAD | Lỗi không tìm thấy assembly | Đã thêm `AssemblyResolver` dự phòng; mở `YT_ABOUT` ở cả 2024 và 2025+ |
 | 4 | Civil 3D 2026 dùng DLL API của 2025 | Civil 3D đôi khi đổi API giữa các năm dù cùng dòng R | Chạy thử trên Civil 3D 2026; nếu lỗi, thêm target riêng |
