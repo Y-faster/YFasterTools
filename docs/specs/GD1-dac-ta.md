@@ -1,0 +1,79 @@
+# Đặc tả GĐ1 — Khảo sát, San nền (Civil 3D) và Thống kê (CAD)
+
+Phạm vi theo yêu cầu Yan duyệt ngày 13/12/2026. Quy tắc chung giữ như `GD0-dac-ta.md` (Core `netstandard2.0` không
+PackageReference, tên lệnh `YT_` qua `CommandNameRules`, mọi lệnh có dịch vụ headless `CommandService<TIn,TOut>`).
+
+## Quy ước dữ liệu
+
+- **Tọa độ:** trắc địa VN dùng X = Bắc, Y = Đông; bản vẽ AutoCAD/Civil 3D có trục X = Đông, Y = Bắc. DTO dùng tên
+  `Northing`/`Easting` cho điểm đo; bảng xuất ghi "X (Bắc)", "Y (Đông)". Lưới san nền dùng `x`/`y` của bản vẽ.
+- **Chiều cao đào đắp:** h = Z thiết kế − Z tự nhiên. h > 0 đắp, h < 0 đào. Khối lượng đào/đắp luôn là số dương.
+- **Đơn vị:** bản vẽ tính bằng mét.
+- **Ngưỡng tiêu chuẩn:** không tự điền số liệu. Lệnh lấy từ tham số người dùng; bỏ trống thì đọc `config/standards.vi.json`
+  (hiện mọi giá trị `null`) và ghi đè bởi `%LOCALAPPDATA%\YFaster\standards.override.json`. Không có giá trị thì chỉ thống kê.
+
+## Lệnh
+
+| Lệnh | Panel | Ghi bản vẽ | Dịch vụ / DTO | Việc làm |
+|---|---|---|---|---|
+| `YT_KS_NHAPDIEM` | Khảo sát | Có | `ImportPointsService` / `ImportPointsInput` → `ImportPointsResult` | Đọc tệp TXT/CSV, soát, tạo COGO point + Point Group |
+| `YT_KS_SOATDIEM` | Khảo sát | Không | `CheckPointsService` / `CheckPointsInput` → `CheckPointsResult` | Soát điểm từ tệp hoặc COGO point |
+| `YT_KS_TAOMAT` | Khảo sát | Có | `BuildSurfaceService` / `BuildSurfaceInput` → `BuildSurfaceResult` | Dựng TinSurface, bỏ điểm trống/trùng |
+| `YT_KS_BANGTOADO` | Khảo sát | Không | `CoordinateTableService` / `CoordinateTableInput` → `CoordinateTableResult` | Bảng tọa độ, ghi .xlsx |
+| `YT_SN_KHOILUONG` | San nền | Có | `GridVolumeService` / `GridVolumeInput` → `GridVolumeResult` | Khối lượng lưới ô vuông, vẽ lưới, ghi .xlsx |
+| `YT_SN_DOCDOC` | San nền | Không | `SlopeCheckService` / `SlopeCheckInput` → `SlopeCheckResult` | Độ dốc mặt thiết kế theo ô |
+| `YT_TONGDAI` | Thống kê (CAD) | Không | `LengthByLayerService` / `LayerStatsInput` → `LayerStatsResult` | Chiều dài theo layer (thêm bản headless) |
+| `YT_DIENTICH` | Thống kê (CAD) | Không | `AreaByLayerService` / `LayerStatsInput` → `LayerStatsResult` | Diện tích theo layer |
+
+Mọi bảng kết quả (`TableResultForm`) có nút **Xuất Excel...** (.xlsx, hoặc .csv nếu chọn đuôi .csv).
+Lệnh có bảng riêng (tọa độ, khối lượng) xuất workbook định dạng sẵn qua `ExcelWorkbookFactory`.
+
+## Đọc tệp điểm (`PointFileParser`)
+
+- Mã hóa: UTF-8 (có/không BOM); không phải UTF-8 hợp lệ thì đọc theo mã trang mặc định (chỉ ảnh hưởng cột mô tả).
+- Bỏ dòng trống, dòng bắt đầu `#` hoặc `//`, tối đa 5 dòng tiêu đề đầu tệp (dòng không có 3 số liên tiếp).
+- Dấu phân cách tự nhận: tab > chấm phẩy > phẩy > khoảng trắng (theo đa số 50 dòng đầu). Dấu phẩy thập phân được nhận khi
+  dấu phân cách không phải phẩy.
+- Thứ tự cột: `PNEZD`, `PENZD`, `NEZD`, `ENZD` hoặc `TuDong`. Tự nhận: có tên điểm nếu cột 1–3 là số; Bắc trước nếu cột thứ nhất
+  trong khoảng 0,8–2,7 triệu m và cột thứ hai 0,1–1 triệu m (VN2000); không phân biệt được thì mặc định Bắc trước và ghi chú.
+- Dòng sai trả về `Errors` kèm số dòng, không dừng cả tệp.
+- **Chưa hỗ trợ:** `.dwg` (điểm dạng block/text), `.ntd`. Chờ tệp mẫu của Yan để chốt định dạng.
+
+## Soát điểm (`PointChecker`)
+
+| Loại | Mức | Điều kiện |
+|---|---|---|
+| Trùng tên | Lỗi | Tên trùng (không phân biệt hoa thường) |
+| Trùng vị trí | Cảnh báo | Cách nhau ≤ `DuplicateTolerance` (0,01 m), chênh cao ≤ `DuplicateZTolerance` (0,005 m) |
+| Trùng vị trí, khác cao độ | Lỗi | Như trên nhưng chênh cao lớn hơn |
+| Cao độ trống | Lỗi | Z = 0 hoặc Z ≤ −999 (`FlagEmptyElevation`) |
+| Ngoài khoảng cao độ | Lỗi | Z ngoài [`ZMin`, `ZMax`] người dùng nhập |
+| Cao độ đột biến | Cảnh báo | \|Z − trung vị Z của k = 8 điểm gần nhất\| > `SpikeThreshold` (mặc định gợi ý 1,0 m) |
+
+`SpikeThreshold` là tham số kiểm tra dữ liệu, không phải ngưỡng tiêu chuẩn.
+
+## Lưới ô vuông (`GridVolumeCalculator`)
+
+- Lưới phủ hình bao ranh giới; `SnapOrigin` bắt gốc về bội số cạnh ô. Tối đa 250 000 ô. Tên ô A1 ở góc dưới trái (cột chữ, hàng số).
+- Ô được tính khi phần giao với ranh giới > 0 (cắt Sutherland–Hodgman; ranh giới lõm vẫn đúng diện tích).
+- **OVuong** (giáo trình thi công đất): ô cùng dấu V = a²·Σh/4; ô chuyển tiếp V_đắp = a²(Σh⁺)²/(4Σ|h|), V_đào = a²(Σ|h⁻|)²/(4Σ|h|).
+  Ô lẻ nhân tỉ lệ diện tích, dùng h 4 góc của ô đầy.
+- **TamGiac:** chia ô theo đường chéo dưới trái – trên phải thành 2 tam giác, h tuyến tính, tách chính xác phần đào/đắp;
+  ô lẻ cắt tam giác bằng ranh giới rồi tính trên phần giao.
+- Góc ô ngoài phạm vi mặt → ô `ThieuCaoDo`, không tính, có ghi chú.
+- Vẽ (nếu `DrawGrid`): layer `<prefix>_LUOI` (lưới), `<prefix>_CAODO` (tại nút: trên phải Z thiết kế, dưới phải Z tự nhiên,
+  trên trái h), `<prefix>_KHOILUONG` (tên ô, Đào/Đắp). Chữ dùng kiểu chữ `YT_Arial` (Arial TrueType, hiện đúng tiếng Việt).
+- Excel mặc định: sheet "Khoi luong" (STT, Ô, Diện tích, h1–h4, h tb, Đào, Đắp, Ghi chú, Tổng, Chênh lệch) và "Cao do nut".
+  **Sẽ chỉnh theo bảng mẫu của Yan.**
+
+## Độ dốc (`SlopeChecker`)
+
+Độ dốc ô = |gradient trung bình| từ 4 góc: gx = ((z2+z3)−(z1+z4))/2a, gy = ((z3+z4)−(z1+z2))/2a, i = √(gx²+gy²)·100 %.
+Hướng dốc xuống tính theo phương vị từ Bắc. Vi phạm: i < min hoặc i > max.
+
+## Việc còn mở
+
+1. Bộ đọc `.dwg` (block/text cao độ) và `.ntd` khi có tệp mẫu.
+2. Mẫu bảng khối lượng san nền theo mẫu nộp của Yan.
+3. Nghiệm thu thật trên Civil 3D 2026 theo `docs/CHECKLIST_GD1.md`; 2025 trên máy khác.
+4. Đối chiếu giá trị `sn.doc_san_nen_toi_thieu` (QCVN 07:2023/BXD và Sửa đổi 1:2025) trước khi dùng làm ngưỡng mặc định.
