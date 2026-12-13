@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+
+namespace YFaster.Core.Geometry
+{
+    /// <summary>Điểm phẳng (X = Đông/Easting, Y = Bắc/Northing theo trục bản vẽ AutoCAD).</summary>
+    public struct Pt2
+    {
+        public Pt2(double x, double y) { X = x; Y = y; }
+        public double X { get; }
+        public double Y { get; }
+        public override string ToString() => X + "," + Y;
+    }
+
+    /// <summary>Hình học đa giác phẳng dùng cho lưới san nền.</summary>
+    public static class Polygon2D
+    {
+        /// <summary>Diện tích có dấu (dương = ngược chiều kim đồng hồ).</summary>
+        public static double SignedArea(IReadOnlyList<Pt2> poly)
+        {
+            if (poly == null || poly.Count < 3) return 0;
+            double s = 0;
+            for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+                s += (poly[j].X * poly[i].Y) - (poly[i].X * poly[j].Y);
+            return s / 2;
+        }
+
+        public static double Area(IReadOnlyList<Pt2> poly) => Math.Abs(SignedArea(poly));
+
+        /// <summary>Điểm nằm trong đa giác (ray casting; điểm trên biên có thể trả về bất kỳ).</summary>
+        public static bool Contains(IReadOnlyList<Pt2> poly, double x, double y)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+            {
+                if (((poly[i].Y > y) != (poly[j].Y > y))
+                    && (x < ((poly[j].X - poly[i].X) * (y - poly[i].Y) / (poly[j].Y - poly[i].Y)) + poly[i].X))
+                    inside = !inside;
+            }
+            return inside;
+        }
+
+        /// <summary>
+        /// Cắt đa giác bất kỳ (subject, có thể lõm) bằng đa giác LỒI (clip) theo Sutherland–Hodgman.
+        /// Với subject lõm, kết quả có thể có cạnh suy biến chồng lên nhau nhưng diện tích vẫn đúng.
+        /// </summary>
+        public static List<Pt2> ClipByConvex(IReadOnlyList<Pt2> subject, IReadOnlyList<Pt2> convexClip)
+        {
+            var output = new List<Pt2>(subject);
+            if (output.Count < 3 || convexClip.Count < 3) return new List<Pt2>();
+            // Chuẩn hóa clip ngược chiều kim đồng hồ để "bên trong" là bên trái cạnh
+            var clip = new List<Pt2>(convexClip);
+            if (SignedArea(clip) < 0) clip.Reverse();
+
+            for (int e = 0; e < clip.Count && output.Count > 0; e++)
+            {
+                Pt2 a = clip[e], b = clip[(e + 1) % clip.Count];
+                var input = output;
+                output = new List<Pt2>(input.Count + 4);
+                for (int i = 0; i < input.Count; i++)
+                {
+                    Pt2 cur = input[i], prev = input[(i + input.Count - 1) % input.Count];
+                    bool curIn = Side(a, b, cur) >= 0, prevIn = Side(a, b, prev) >= 0;
+                    if (curIn)
+                    {
+                        if (!prevIn) output.Add(Intersect(prev, cur, a, b));
+                        output.Add(cur);
+                    }
+                    else if (prevIn)
+                    {
+                        output.Add(Intersect(prev, cur, a, b));
+                    }
+                }
+            }
+            return output.Count >= 3 ? output : new List<Pt2>();
+        }
+
+        private static double Side(Pt2 a, Pt2 b, Pt2 p) => ((b.X - a.X) * (p.Y - a.Y)) - ((b.Y - a.Y) * (p.X - a.X));
+
+        private static Pt2 Intersect(Pt2 p1, Pt2 p2, Pt2 a, Pt2 b)
+        {
+            double s1 = Side(a, b, p1), s2 = Side(a, b, p2);
+            double t = s1 / (s1 - s2);
+            return new Pt2(p1.X + (t * (p2.X - p1.X)), p1.Y + (t * (p2.Y - p1.Y)));
+        }
+
+        /// <summary>Bỏ đỉnh trùng liên tiếp và đỉnh cuối trùng đỉnh đầu (polyline khép kín vẽ trùng điểm).</summary>
+        public static List<Pt2> Normalize(IEnumerable<Pt2> pts, double tol = 1e-9)
+        {
+            var list = new List<Pt2>();
+            foreach (var p in pts)
+            {
+                if (list.Count > 0 && Near(list[list.Count - 1], p, tol)) continue;
+                list.Add(p);
+            }
+            while (list.Count > 1 && Near(list[0], list[list.Count - 1], tol)) list.RemoveAt(list.Count - 1);
+            return list;
+        }
+
+        private static bool Near(Pt2 a, Pt2 b, double tol) => Math.Abs(a.X - b.X) <= tol && Math.Abs(a.Y - b.Y) <= tol;
+    }
+}
