@@ -119,6 +119,10 @@ if ($missing.Count -gt 0) {
     throw "Thiếu YFaster.Civil3D.dll cho: $($missing -join ', ') (yêu cầu bởi -RequireCivil3D). Kiểm tra cảnh báo 'Không tìm thấy AeccDbMgd.dll' trong log build, biến môi trường YT_C3D_DIR_<series> hoặc lib/Civil3D/<series>."
 }
 
+# Script cài đặt đi kèm (artifact CI = YFaster.bundle/ + install.ps1 + install.cmd)
+Copy-Item (Join-Path $PSScriptRoot 'install.ps1') $dist -Force
+Copy-Item (Join-Path $PSScriptRoot 'install.cmd') $dist -Force
+
 $zip = Join-Path $dist 'YFaster.bundle.zip'
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path $bundle -DestinationPath $zip
