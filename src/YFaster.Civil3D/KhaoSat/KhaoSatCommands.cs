@@ -68,7 +68,7 @@ namespace YFaster.Civil3D.KhaoSat
         {
             var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
             if (ed == null) return;
-            var filter = new Autodesk.AutoCAD.DatabaseServices.SelectionFilter(new[]
+            var filter = new SelectionFilter(new[]
             {
                 new Autodesk.AutoCAD.DatabaseServices.TypedValue((int)Autodesk.AutoCAD.DatabaseServices.DxfCode.Start, "TEXT,MTEXT"),
             });
