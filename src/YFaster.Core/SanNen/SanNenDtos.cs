@@ -56,10 +56,12 @@ namespace YFaster.Core.SanNen
         [Description("Handle polyline khép kín làm ranh giới san nền.")] public string BoundaryHandle { get; set; } = string.Empty;
         [Description("Cạnh ô lưới (m). Thường 10, 20.")] public double CellSize { get; set; } = 20;
         [Description("Gốc lưới bắt về bội số của cạnh ô (đẹp số tọa độ). Mặc định true.")] public bool SnapOrigin { get; set; } = true;
-        [Description("Cách tính. Mặc định DaGiac (theo mẫu bảng thống kê chi tiết).")]
-        public GridVolumeMethod Method { get; set; } = GridVolumeMethod.DaGiac;
-        [Description("Ghép ô lẻ có diện tích nhỏ hơn tỉ lệ này (% diện tích ô đầy) vào ô kề (Ô GHÉP). Bỏ trống hoặc 0 = không ghép.")]
-        public double? MergeBelowPercent { get; set; }
+        [Description("Cách tính. Mặc định TamGiac (chính xác với mặt h tuyến tính trong từng tam giác, gần Volume Surface của Civil 3D nhất).")]
+        public GridVolumeMethod Method { get; set; } = GridVolumeMethod.TamGiac;
+        [Description("Tự động ghép ô lẻ có diện tích nhỏ hơn tỉ lệ này (% diện tích ô đầy) vào ô kề (Ô GHÉP). Mặc định 33,33 (1/3 ô). 0 = không tự ghép.")]
+        public double? MergeBelowPercent { get; set; } = 100.0 / 3;
+        [Description("Ghép thủ công, mỗi mục \"ô_lẻ>ô_nhận\" theo tên ô, ví dụ \"H3:C12>H3:C11\". Hai ô phải kề cạnh; làm trước khi tự động ghép.")]
+        public List<string> ManualMerges { get; set; } = new List<string>();
         [Description("Tên khu/lô (tên sheet và tiêu đề \"BẢNG THỐNG KÊ CHI TIẾT: <tên>\"). Bỏ trống = \"SAN_NEN\".")]
         public string? AreaName { get; set; }
         [Description("Vẽ lưới, cao độ nút, khối lượng ô vào bản vẽ. Mặc định true.")] public bool DrawGrid { get; set; } = true;

@@ -30,8 +30,9 @@ namespace YFaster.Civil3D.SanNen
             Tooltip = "Chọn mặt tự nhiên, mặt thiết kế (hoặc mặt phẳng), ranh giới, cạnh ô. Tính đào/đắp từng ô, vẽ lưới và cao độ nút, xuất Excel.",
             Description = "Tính khối lượng đào đắp san nền theo lưới ô vuông trong ranh giới khép kín: cao độ tự nhiên lấy từ mặt "
                 + "ExistingSurfaceName, cao độ thiết kế từ mặt DesignSurfaceName hoặc mặt phẳng (Z0 tại X0,Y0 và độ dốc %). "
-                + "Method DaGiac (mặc định, theo mẫu bảng thống kê chi tiết): đa giác ô cắt theo ranh, cao độ từng đỉnh, chia đắp/đào theo đường h = 0, "
-                + "V = S × chiều cao trung bình các đỉnh; MergeBelowPercent ghép ô lẻ nhỏ vào ô kề (Ô GHÉP); AreaName = tên sheet. "
+                + "Bảng theo mẫu thống kê chi tiết: đa giác ô cắt theo ranh, cao độ từng đỉnh. Method TamGiac (mặc định): chia 2 tam giác, "
+                + "tính chính xác khối lượng và diện tích đào/đắp; DaGiac: V = S × chiều cao trung bình các đỉnh. "
+                + "Ô GHÉP: tự động khi ô lẻ < MergeBelowPercent (mặc định 33,33 %) và thủ công qua ManualMerges \"H3:C12>H3:C11\"; AreaName = tên sheet. "
                 + "Method OVuong: công thức ô vuông (ô chuyển tiếp a²(Σh⁺)²/4Σ|h|), ô lẻ theo tỉ lệ diện tích; TamGiac: chia 2 tam giác, "
                 + "tính chính xác cả ô lẻ. h = Z thiết kế − Z tự nhiên (dương = đắp). Vẽ lưới, cao độ nút, khối lượng ô (layer YT_SN_*) "
                 + "nếu DrawGrid; ghi .xlsx nếu có ExcelPath. Ghi vào bản vẽ.",
@@ -59,13 +60,16 @@ namespace YFaster.Civil3D.SanNen
             if (cancel || !cell.HasValue) return;
             input.CellSize = cell.Value;
 
-            string? m = Prompts.Keyword(ed, "Cách tính", "DaGiac", ("DaGiac", "Đa giác"), ("OVuong", "Ô vuông"), ("TamGiac", "Tam giác"));
+            string? m = Prompts.Keyword(ed, "Cách tính", "TamGiac", ("TamGiac", "Tam giác"), ("DaGiac", "Đa giác"), ("OVuong", "Ô vuông"));
             if (m == null) return;
-            input.Method = m == "TamGiac" ? GridVolumeMethod.TamGiac : m == "OVuong" ? GridVolumeMethod.OVuong : GridVolumeMethod.DaGiac;
+            input.Method = m == "DaGiac" ? GridVolumeMethod.DaGiac : m == "OVuong" ? GridVolumeMethod.OVuong : GridVolumeMethod.TamGiac;
 
-            double? merge = Prompts.Double(ed, "Ghép ô lẻ nhỏ hơn (% ô đầy), Enter = không ghép", null, true, out cancel);
-            if (cancel) return;
+            double? merge = Prompts.Double(ed, "Tự ghép ô lẻ nhỏ hơn (% ô đầy), 0 = không", 100.0 / 3, false, out cancel);
+            if (cancel || !merge.HasValue) return;
             input.MergeBelowPercent = merge;
+            string? manual = Prompts.Text(ed, "Ghép thủ công (vd H3:C12>H3:C11, cách nhau dấu ;), Enter = không", string.Empty);
+            if (manual == null) return;
+            input.ManualMerges = manual.Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).ToList();
             string? area = Prompts.Text(ed, "Tên khu/lô (tên sheet Excel)", "SAN_NEN");
             if (area == null) return;
             input.AreaName = area;

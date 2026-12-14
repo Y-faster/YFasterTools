@@ -30,7 +30,7 @@ namespace YFaster.Civil3D.SanNen
             try
             {
                 res = GridVolumeCalculator.Compute(boundary, input.CellSize, input.SnapOrigin, input.Method, CivilHelpers.Sampler(eg), design,
-                                                   input.MergeBelowPercent, input.AreaName);
+                                                   input.MergeBelowPercent, input.AreaName, input.ManualMerges);
             }
             catch (ArgumentException ex)
             {

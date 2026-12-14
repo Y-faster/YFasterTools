@@ -239,6 +239,45 @@ namespace YFaster.Core.Tests
         }
 
         [Fact]
+        public void ManualMerge_AndInvalidEntriesNoted()
+        {
+            var rect = Rect(0, 0, 30, 10); // 3 ô đầy H1:C1..H1:C3
+            var r = GridVolumeCalculator.Compute(rect, 10, true, GridVolumeMethod.TamGiac, (x, y) => 0, (x, y) => 1, null, null,
+                new[] { "H1:C3>H1:C2", "H1:C1>H1:C3", "sai" });
+            Assert.Equal(2, r.Cells.Count);
+            var g = r.Cells.Single(c => c.Merged);
+            Assert.Equal("H1:C2", g.Name);
+            Assert.Equal(200, g.Area, 6);
+            Assert.Equal(300, r.TotalFill, 6);
+            Assert.Equal(2, r.Notes.Count(n => n.StartsWith("Bỏ qua ghép")));
+        }
+
+        [Fact]
+        public void DefaultInput_AutoMergesBelowOneThird()
+        {
+            var i = new GridVolumeInput();
+            Assert.Equal(GridVolumeMethod.TamGiac, i.Method);
+            Assert.Equal(100.0 / 3, i.MergeBelowPercent!.Value, 9);
+            // ô lẻ 3 m × 10 = 30 % < 1/3 → ghép; 4 m = 40 % → không
+            Assert.Single(GridVolumeCalculator.Compute(Rect(0, 0, 13, 10), 10, true, i.Method, (x, y) => 0, (x, y) => 1, i.MergeBelowPercent).Cells);
+            Assert.Equal(2, GridVolumeCalculator.Compute(Rect(0, 0, 14, 10), 10, true, i.Method, (x, y) => 0, (x, y) => 1, i.MergeBelowPercent).Cells.Count);
+        }
+
+        [Fact]
+        public void TamGiac_SplitAreasExact()
+        {
+            // h = x/10 − 0.5: đường 0 tại x = 5 → mỗi phần 50 m², V mỗi phần 12,5 m³
+            var c = GridVolumeCalculator.Compute(Rect(0, 0, 10, 10), 10, true, GridVolumeMethod.TamGiac, (x, y) => 0, (x, y) => x / 10 - 0.5).Cells.Single();
+            Assert.Equal(50, c.FillArea, 6);
+            Assert.Equal(50, c.CutArea, 6);
+            Assert.Equal(12.5, c.Fill, 6);
+            Assert.Equal(0.25, c.FillMeanHeight!.Value, 6);
+            GridVolumeCalculator.TriangleAreas(1, 1, -1, -1, out double ac, out double af);
+            Assert.Equal(0.25, af, 9);
+            Assert.Equal(0.75, ac, 9);
+        }
+
+        [Fact]
         public void AllMethods_AgreeOnLinearField()
         {
             // h tuyến tính: cả 3 cách cho cùng tổng đào/đắp trên ô đầy (không đổi dấu trong ô)

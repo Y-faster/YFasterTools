@@ -70,8 +70,9 @@ khối, cách 0,5 m / 2,5 m), nội dung chỉ là số `853.00`, căn giữa, Z
 - **Đa giác ô:** mỗi ô lấy đa giác đã cắt theo ranh (bỏ đỉnh trùng/thẳng hàng), đỉnh xếp theo chiều kim đồng hồ từ góc trên trái;
   cao độ tự nhiên/thiết kế lấy tại từng đỉnh (đỉnh trên ranh lấy cao độ thật tại điểm đó). Phần đắp/đào chia theo đường h = 0
   (nội suy tuyến tính trên cạnh). Ô có mọi h = 0 xếp vào phần đắp với V = 0 (như bảng mẫu).
-- **DaGiac** (mặc định, theo bảng mẫu): V_phần = S_phần × trung bình h các đỉnh của phần (kể cả điểm h = 0 trên đường 0).
-- **Ô GHÉP** (`MergeBelowPercent`, mặc định tắt): ô lẻ có diện tích < tỉ lệ × a² ghép vào ô kề có cạnh chung nằm trong ranh
+- **TamGiac là mặc định** (Yan giao chọn cách tối ưu, 2026-12-14): chính xác với mặt h tuyến tính trong từng tam giác, S đắp/S đào cũng tính chính xác theo tam giác; hội tụ về Volume Surface khi ô nhỏ dần. Thử trên dữ liệu thật (9,8 ha, ô 10 m) so với lưới 1 m: TamGiac và DaGiac lệch ≤ 0,25 %, OVuong đến 0,5 % (ô 20 m: 1,4 %).
+- **DaGiac** (cách tính tay theo bảng mẫu): V_phần = S_phần × trung bình h các đỉnh của phần (kể cả điểm h = 0 trên đường 0).
+- **Ô GHÉP**: thủ công qua `ManualMerges` ("H3:C12>H3:C11", hai ô kề cạnh, làm trước); tự động (`MergeBelowPercent`, mặc định 33,33 % = 1/3 ô theo Yan): ô lẻ có diện tích < tỉ lệ × a² ghép vào ô kề có cạnh chung nằm trong ranh
   (ưu tiên cạnh chung dài, rồi ô lớn). Mỗi ô nhận tối đa 1 ô lẻ; đa giác ghép = ranh cắt bởi hình chữ nhật 2 ô.
 - **OVuong** (giáo trình thi công đất): ô cùng dấu V = a²·Σh/4; ô chuyển tiếp V_đắp = a²(Σh⁺)²/(4Σ|h|), V_đào = a²(Σ|h⁻|)²/(4Σ|h|).
   Ô lẻ nhân tỉ lệ diện tích, dùng h 4 góc của ô đầy.

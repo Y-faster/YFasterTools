@@ -63,7 +63,8 @@ namespace YFaster.Core.SanNen
 
         public static GridVolumeResult Compute(IReadOnlyList<Pt2> boundary, double cellSize, bool snapOrigin,
                                                GridVolumeMethod method, ElevationSampler existing, ElevationSampler design,
-                                               double? mergeBelowPercent = null, string? areaName = null)
+                                               double? mergeBelowPercent = null, string? areaName = null,
+                                               IReadOnlyList<string>? manualMerges = null)
         {
             if (existing == null) throw new ArgumentNullException(nameof(existing));
             if (design == null) throw new ArgumentNullException(nameof(design));
@@ -123,11 +124,39 @@ namespace YFaster.Core.SanNen
                 }
             }
 
-            // 2) Ghép ô lẻ nhỏ vào ô kề (mỗi ô nhận tối đa 1 ô lẻ để đa giác ghép là cắt của hình chữ nhật 2 ô)
+            // 2a) Ghép thủ công "ô_lẻ>ô_nhận" (ví dụ "H3:C12>H3:C11"): hai ô phải kề cạnh
+            if (manualMerges != null)
+            {
+                var byName = pieces.Values.ToDictionary(p => grid.Name(p.I, p.J), StringComparer.OrdinalIgnoreCase);
+                foreach (string raw in manualMerges)
+                {
+                    if (string.IsNullOrWhiteSpace(raw)) continue;
+                    string[] parts = raw.Split('>');
+                    if (parts.Length != 2 || !byName.TryGetValue(parts[0].Trim(), out var from) || !byName.TryGetValue(parts[1].Trim(), out var to))
+                    {
+                        res.Notes.Add("Bỏ qua ghép \"" + raw + "\": cần dạng H<hàng>:C<cột>>H<hàng>:C<cột>, cả hai ô nằm trong ranh.");
+                        continue;
+                    }
+                    if (Math.Abs(from.I - to.I) + Math.Abs(from.J - to.J) != 1)
+                    {
+                        res.Notes.Add("Bỏ qua ghép \"" + raw + "\": hai ô không kề cạnh.");
+                        continue;
+                    }
+                    if (from.Absorbed != null || from.MergedInto != null || to.Absorbed != null || to.MergedInto != null)
+                    {
+                        res.Notes.Add("Bỏ qua ghép \"" + raw + "\": một trong hai ô đã ghép (mỗi ô ghép tối đa 2 ô lưới).");
+                        continue;
+                    }
+                    to.Absorbed = from;
+                    from.MergedInto = to;
+                }
+            }
+
+            // 2b) Tự động ghép ô lẻ nhỏ vào ô kề (mỗi ô nhận tối đa 1 ô lẻ để đa giác ghép là cắt của hình chữ nhật 2 ô)
             if (mergeBelowPercent.HasValue && mergeBelowPercent.Value > 0)
             {
                 double limit = fullArea * mergeBelowPercent.Value / 100.0;
-                var small = pieces.Values.Where(p => !p.Full && p.Area < limit).OrderBy(p => p.Area).ToList();
+                var small = pieces.Values.Where(p => !p.Full && p.Area < limit && p.MergedInto == null && p.Absorbed == null).OrderBy(p => p.Area).ToList();
                 var smallSet = new HashSet<(int, int)>(small.Select(p => (p.I, p.J)));
                 foreach (var sp in small)
                 {
@@ -233,8 +262,21 @@ namespace YFaster.Core.SanNen
                         if (absorbedCorners != null) PieceSquare(absorbedCorners, a, p.Absorbed!.Area / fullArea, ref cut, ref fill);
                         break;
                     default:
-                        PieceTriangle(poly, grid, p, corners, ref cut, ref fill);
-                        if (absorbedCorners != null) PieceTriangle(poly, grid, p.Absorbed!, absorbedCorners, ref cut, ref fill);
+                        double aCut = 0, aFill = 0;
+                        PieceTriangle(poly, grid, p, corners, ref cut, ref fill, ref aCut, ref aFill);
+                        if (absorbedCorners != null) PieceTriangle(poly, grid, p.Absorbed!, absorbedCorners, ref cut, ref fill, ref aCut, ref aFill);
+                        // Tam giác: diện tích đắp/đào lấy chính xác từ mặt h tuyến tính từng tam giác
+                        bool flat = aCut + aFill <= cell.Area * 1e-9;
+                        if (aFill <= cell.Area * 1e-9) aFill = 0;
+                        if (aCut <= cell.Area * 1e-9) aCut = 0;
+                        sFill = flat ? cell.Area : aFill;
+                        sCut = flat ? 0 : aCut;
+                        cell.FillArea = sFill;
+                        cell.CutArea = sCut;
+                        if (sFill > 0 && cell.FillVertexCount == 0) cell.FillVertexCount = fillPart.Count > 0 ? fillPart.Count : cell.Vertices.Count;
+                        if (sFill <= 0) cell.FillVertexCount = 0;
+                        if (sCut > 0 && cell.CutVertexCount == 0) cell.CutVertexCount = cutPart.Count > 0 ? cutPart.Count : cell.Vertices.Count;
+                        if (sCut <= 0) cell.CutVertexCount = 0;
                         break;
                 }
                 cell.Fill = fill;
@@ -257,8 +299,10 @@ namespace YFaster.Core.SanNen
             if (method == GridVolumeMethod.OVuong && res.Cells.Any(c => c.Status == CellStatus.Le))
                 res.Notes.Add("Ô lẻ (bị ranh giới cắt) tính theo tỉ lệ diện tích, dùng chiều cao 4 góc của ô đầy đủ.");
             int merged = res.Cells.Count(c => c.Merged);
-            if (merged > 0) res.Notes.Add(merged + " ô lẻ nhỏ (< " + mergeBelowPercent!.Value.ToString("0.##", CultureInfo.InvariantCulture)
-                                          + "% ô đầy) đã ghép vào ô kề (Ô GHÉP).");
+            if (merged > 0) res.Notes.Add(merged + " Ô GHÉP (ô lẻ ghép vào ô kề"
+                                          + (mergeBelowPercent.HasValue && mergeBelowPercent.Value > 0
+                                              ? ", tự động khi < " + mergeBelowPercent.Value.ToString("0.##", CultureInfo.InvariantCulture) + "% ô đầy" : string.Empty)
+                                          + ").");
             return res;
         }
 
@@ -310,12 +354,15 @@ namespace YFaster.Core.SanNen
             fill += f * ratio;
         }
 
-        private static void PieceTriangle(IReadOnlyList<Pt2> poly, GridDefinition g, Piece p, GridNode[] corners, ref double cut, ref double fill)
+        private static void PieceTriangle(IReadOnlyList<Pt2> poly, GridDefinition g, Piece p, GridNode[] corners,
+                                          ref double cut, ref double fill, ref double aCut, ref double aFill)
         {
             double[] h = corners.Select(c => c.Height!.Value).ToArray();
-            TriangleMethod(poly, p.Full ? null : poly, g.NodeX(p.I), g.NodeY(p.J), g.CellSize, h, out double c, out double f);
+            TriangleMethod(poly, p.Full ? null : poly, g.NodeX(p.I), g.NodeY(p.J), g.CellSize, h, out double c, out double f, out double ac, out double af);
             cut += c;
             fill += f;
+            aCut += ac;
+            aFill += af;
         }
 
         /// <summary>Bỏ đỉnh trùng liên tiếp và đỉnh thẳng hàng (trên cùng một cạnh).</summary>
@@ -417,9 +464,9 @@ namespace YFaster.Core.SanNen
         /// clip != null: cắt tam giác bằng ranh giới rồi tính trên phần giao (chính xác với ô lẻ).
         /// </summary>
         private static void TriangleMethod(IReadOnlyList<Pt2> poly, IReadOnlyList<Pt2>? clip, double x0, double y0, double a,
-                                           double[] h, out double cut, out double fill)
+                                           double[] h, out double cut, out double fill, out double aCut, out double aFill)
         {
-            cut = fill = 0;
+            cut = fill = aCut = aFill = 0;
             var p = new[] { new Pt2(x0, y0), new Pt2(x0 + a, y0), new Pt2(x0 + a, y0 + a), new Pt2(x0, y0 + a) };
             var tris = new[] { new[] { 0, 1, 2 }, new[] { 0, 2, 3 } };
             foreach (var t in tris)
@@ -428,8 +475,10 @@ namespace YFaster.Core.SanNen
                 double hA = h[t[0]], hB = h[t[1]], hC = h[t[2]];
                 if (clip == null)
                 {
-                    TriangleVolume(Polygon2D.Area(new[] { A, B, C }), hA, hB, hC, out double c, out double f);
-                    cut += c; fill += f;
+                    double at = Polygon2D.Area(new[] { A, B, C });
+                    TriangleVolume(at, hA, hB, hC, out double c, out double f);
+                    TriangleAreas(at, hA, hB, hC, out double ac, out double af);
+                    cut += c; fill += f; aCut += ac; aFill += af;
                     continue;
                 }
                 var part = Polygon2D.ClipByConvex(clip, new[] { A, B, C });
@@ -442,7 +491,8 @@ namespace YFaster.Core.SanNen
                     double ar = Polygon2D.Area(new[] { P, Q, R });
                     if (ar <= 0) continue;
                     TriangleVolume(ar, hf(P), hf(Q), hf(R), out double c, out double f);
-                    cut += c; fill += f;
+                    TriangleAreas(ar, hf(P), hf(Q), hf(R), out double ac, out double af);
+                    cut += c; fill += f; aCut += ac; aFill += af;
                 }
             }
         }
@@ -486,6 +536,25 @@ namespace YFaster.Core.SanNen
             }
             if (cut < 0) cut = 0;
             if (fill < 0) fill = 0;
+        }
+
+        /// <summary>
+        /// Diện tích phần h &lt; 0 (đào) và h &gt; 0 (đắp) của tam giác diện tích S, h tuyến tính.
+        /// Phần quanh đỉnh lẻ dấu: S·hl²/((hl+hb)(hl+hc)). Phần h = 0 tính vào đắp.
+        /// </summary>
+        public static void TriangleAreas(double area, double h1, double h2, double h3, out double cutArea, out double fillArea)
+        {
+            int pos = (h1 > 0 ? 1 : 0) + (h2 > 0 ? 1 : 0) + (h3 > 0 ? 1 : 0);
+            int neg = (h1 < 0 ? 1 : 0) + (h2 < 0 ? 1 : 0) + (h3 < 0 ? 1 : 0);
+            if (neg == 0) { fillArea = area; cutArea = 0; return; }
+            if (pos == 0) { cutArea = area; fillArea = 0; return; }
+            double[] hs = { h1, h2, h3 };
+            bool lonePositive = pos == 1;
+            int lone = Array.FindIndex(hs, v => lonePositive ? v > 0 : v < 0);
+            double hl = Math.Abs(hs[lone]), hb = Math.Abs(hs[(lone + 1) % 3]), hc = Math.Abs(hs[(lone + 2) % 3]);
+            double aLone = area * hl * hl / ((hl + hb) * (hl + hc));
+            if (lonePositive) { fillArea = aLone; cutArea = area - aLone; }
+            else { cutArea = aLone; fillArea = area - aLone; }
         }
 
         /// <summary>
