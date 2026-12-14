@@ -150,12 +150,14 @@ namespace YFaster.Core.KhaoSat
                     var nb = index.Nearest(p.Easting, p.Northing, k, o.SpikeRadius, j => j != i && !empty.Contains(j)
                                            && Dist(points[j], p) > tol);
                     if (nb.Count < 3) continue;
-                    double med = Median(nb.Select(j => points[j].Elevation).ToList());
-                    double dev = p.Elevation - med;
+                    // Mặt tham chiếu: mặt phẳng bình phương tối thiểu qua các điểm lân cận (đúng cả trên sườn dốc);
+                    // không giải được (lân cận thẳng hàng) thì dùng trung vị.
+                    double reference = PlaneAt(points, nb, p.Easting, p.Northing) ?? Median(nb.Select(j => points[j].Elevation).ToList());
+                    double dev = p.Elevation - reference;
                     if (Math.Abs(dev) > o.SpikeThreshold.Value)
                     {
-                        res.Issues.Add(Make(PointIssueKind.DotBien, IssueSeverity.CanhBao, p, string.Empty, med,
-                            "Lệch " + (dev > 0 ? "+" : "") + F(dev) + " m so với trung vị " + nb.Count + " điểm lân cận (" + F(med) + ")."));
+                        res.Issues.Add(Make(PointIssueKind.DotBien, IssueSeverity.CanhBao, p, string.Empty, reference,
+                            "Lệch " + (dev > 0 ? "+" : "") + F(dev) + " m so với mặt nội suy từ " + nb.Count + " điểm lân cận (" + F(reference) + ")."));
                     }
                 }
             }
@@ -199,6 +201,27 @@ namespace YFaster.Core.KhaoSat
         {
             double dx = a.Easting - b.Easting, dy = a.Northing - b.Northing;
             return Math.Sqrt((dx * dx) + (dy * dy));
+        }
+
+        /// <summary>
+        /// Cao độ tại (x, y) của mặt phẳng z = a + b·dx + c·dy khớp bình phương tối thiểu qua các điểm idx
+        /// (tọa độ dời về (x, y) để tránh mất độ chính xác với tọa độ VN2000 lớn). Null nếu suy biến.
+        /// </summary>
+        internal static double? PlaneAt(IReadOnlyList<SurveyPoint> pts, IReadOnlyList<int> idx, double x, double y)
+        {
+            if (idx.Count < 3) return null;
+            double n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sz = 0, sxz = 0, syz = 0;
+            foreach (int k in idx)
+            {
+                double dx = pts[k].Easting - x, dy = pts[k].Northing - y, z = pts[k].Elevation;
+                n++; sx += dx; sy += dy; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; sz += z; sxz += dx * z; syz += dy * z;
+            }
+            // Hệ chuẩn [n sx sy; sx sxx sxy; sy sxy syy]·[a b c] = [sz sxz syz]; cần a (giá trị tại điểm xét)
+            double det = (n * ((sxx * syy) - (sxy * sxy))) - (sx * ((sx * syy) - (sxy * sy))) + (sy * ((sx * sxy) - (sxx * sy)));
+            double scale = Math.Max(1e-12, sxx * syy);
+            if (Math.Abs(det) < 1e-9 * scale * n) return null;
+            double detA = (sz * ((sxx * syy) - (sxy * sxy))) - (sx * ((sxz * syy) - (sxy * syz))) + (sy * ((sxz * sxy) - (sxx * syz)));
+            return detA / det;
         }
 
         private static double Median(List<double> v)

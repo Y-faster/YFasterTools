@@ -69,6 +69,19 @@ namespace YFaster.Core.Tests
         }
 
         [Fact]
+        public void Penzd_EmptyQuotedDescription_Crlf()
+        {
+            // Dạng xuất PENZD khoảng trắng, mô tả rỗng "" (như tệp mẫu của Yan, số liệu giả)
+            var r = PointFileParser.Parse("1 500010.1234 1283600.5678 850.1234 \"\"\r\n2 500015.0000 1283602.0000 851.0000 \"\"\r\n");
+            Assert.Equal(PointColumnOrder.PENZD, r.Order);
+            Assert.Equal(2, r.Points.Count);
+            Assert.Equal(1283600.5678, r.Points[0].Northing, 6);
+            Assert.Equal(500010.1234, r.Points[0].Easting, 6);
+            Assert.Equal(string.Empty, r.Points[0].Description);
+            Assert.Empty(r.Errors);
+        }
+
+        [Fact]
         public void ExplicitOrder_Overrides()
         {
             var r = PointFileParser.Parse("1 100 200 5\n", PointColumnOrder.PENZD);
@@ -147,5 +160,28 @@ namespace YFaster.Core.Tests
         [InlineData(0, "0")]
         [InlineData(3, "0.000")]
         public void NumberFormat(int d, string f) => Assert.Equal(f, CoordinateTable.NumberFormat(d));
+    }
+}
+
+namespace YFaster.Core.Tests
+{
+    using System.Linq;
+    using YFaster.Core.KhaoSat;
+
+    public class PointCheckerSlopeTests
+    {
+        [Fact]
+        public void SteepSlope_NoFalseSpike()
+        {
+            // Sườn dốc 50 % (z tăng 5 m mỗi 10 m), tọa độ VN2000 lớn: không được báo đột biến
+            var pts = Enumerable.Range(0, 49).Select(k => new SurveyPoint
+            {
+                Name = "P" + k, Easting = 500000 + ((k % 7) * 10), Northing = 1283000 + ((k / 7) * 10), Elevation = 850 + ((k % 7) * 5),
+            }).ToArray();
+            Assert.DoesNotContain(PointChecker.Check(pts, new PointCheckOptions()).Issues, i => i.Kind == PointIssueKind.DotBien);
+            pts[24].Elevation += 2;
+            var r = PointChecker.Check(pts, new PointCheckOptions());
+            Assert.Contains(r.Issues, i => i.Kind == PointIssueKind.DotBien && i.PointName == "P24");
+        }
     }
 }
