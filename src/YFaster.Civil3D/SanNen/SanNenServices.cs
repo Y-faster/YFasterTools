@@ -29,7 +29,8 @@ namespace YFaster.Civil3D.SanNen
             GridVolumeResult res;
             try
             {
-                res = GridVolumeCalculator.Compute(boundary, input.CellSize, input.SnapOrigin, input.Method, CivilHelpers.Sampler(eg), design);
+                res = GridVolumeCalculator.Compute(boundary, input.CellSize, input.SnapOrigin, input.Method, CivilHelpers.Sampler(eg), design,
+                                                   input.MergeBelowPercent, input.AreaName);
             }
             catch (ArgumentException ex)
             {
@@ -45,7 +46,7 @@ namespace YFaster.Civil3D.SanNen
             if (input.DrawGrid) Draw(ctx, res, input);
             if (!string.IsNullOrWhiteSpace(input.ExcelPath))
             {
-                GridVolumeCalculator.ToWorkbook(res, "BẢNG TÍNH KHỐI LƯỢNG SAN NỀN").Save(input.ExcelPath!);
+                GridVolumeCalculator.ToWorkbook(res).Save(input.ExcelPath!);
                 res.ExcelPath = input.ExcelPath!;
             }
             context.Info(res.Cells.Count + " ô, diện tích " + F(res.ComputedArea) + " m²: đào " + F(res.TotalCut) + " m³, đắp "

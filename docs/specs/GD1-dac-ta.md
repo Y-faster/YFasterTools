@@ -65,8 +65,14 @@ khối, cách 0,5 m / 2,5 m), nội dung chỉ là số `853.00`, căn giữa, Z
 
 ## Lưới ô vuông (`GridVolumeCalculator`)
 
-- Lưới phủ hình bao ranh giới; `SnapOrigin` bắt gốc về bội số cạnh ô. Tối đa 250 000 ô. Tên ô A1 ở góc dưới trái (cột chữ, hàng số).
+- Lưới phủ hình bao ranh giới; `SnapOrigin` bắt gốc về bội số cạnh ô. Tối đa 250 000 ô. Tên ô theo bảng mẫu: `H<hàng>:C<cột>`, H1 là hàng trên cùng (phía Bắc), C1 cột trái (phía Tây).
 - Ô được tính khi phần giao với ranh giới > 0 (cắt Sutherland–Hodgman; ranh giới lõm vẫn đúng diện tích).
+- **Đa giác ô:** mỗi ô lấy đa giác đã cắt theo ranh (bỏ đỉnh trùng/thẳng hàng), đỉnh xếp theo chiều kim đồng hồ từ góc trên trái;
+  cao độ tự nhiên/thiết kế lấy tại từng đỉnh (đỉnh trên ranh lấy cao độ thật tại điểm đó). Phần đắp/đào chia theo đường h = 0
+  (nội suy tuyến tính trên cạnh). Ô có mọi h = 0 xếp vào phần đắp với V = 0 (như bảng mẫu).
+- **DaGiac** (mặc định, theo bảng mẫu): V_phần = S_phần × trung bình h các đỉnh của phần (kể cả điểm h = 0 trên đường 0).
+- **Ô GHÉP** (`MergeBelowPercent`, mặc định tắt): ô lẻ có diện tích < tỉ lệ × a² ghép vào ô kề có cạnh chung nằm trong ranh
+  (ưu tiên cạnh chung dài, rồi ô lớn). Mỗi ô nhận tối đa 1 ô lẻ; đa giác ghép = ranh cắt bởi hình chữ nhật 2 ô.
 - **OVuong** (giáo trình thi công đất): ô cùng dấu V = a²·Σh/4; ô chuyển tiếp V_đắp = a²(Σh⁺)²/(4Σ|h|), V_đào = a²(Σ|h⁻|)²/(4Σ|h|).
   Ô lẻ nhân tỉ lệ diện tích, dùng h 4 góc của ô đầy.
 - **TamGiac:** chia ô theo đường chéo dưới trái – trên phải thành 2 tam giác, h tuyến tính, tách chính xác phần đào/đắp;
@@ -74,8 +80,13 @@ khối, cách 0,5 m / 2,5 m), nội dung chỉ là số `853.00`, căn giữa, Z
 - Góc ô ngoài phạm vi mặt → ô `ThieuCaoDo`, không tính, có ghi chú.
 - Vẽ (nếu `DrawGrid`): layer `<prefix>_LUOI` (lưới), `<prefix>_CAODO` (tại nút: trên phải Z thiết kế, dưới phải Z tự nhiên,
   trên trái h), `<prefix>_KHOILUONG` (tên ô, Đào/Đắp). Chữ dùng kiểu chữ `YT_Arial` (Arial TrueType, hiện đúng tiếng Việt).
-- Excel mặc định: sheet "Khoi luong" (STT, Ô, Diện tích, h1–h4, h tb, Đào, Đắp, Ghi chú, Tổng, Chênh lệch) và "Cao do nut".
-  **Sẽ chỉnh theo bảng mẫu của Yan.**
+- S đắp/S đào luôn chia theo đường h = 0; với OVuong/TamGiac, CĐ TB = V / S.
+- Excel theo bảng mẫu "bang thong ke khoi luong san nen.xlsx" (2026-12-14): sheet tên khu (`AreaName`), dòng 1 gộp
+  "BẢNG THỐNG KÊ CHI TIẾT: <tên>" (cỡ 20 đậm); dòng 2–4 tiêu đề gộp: Ô LƯỚI (Tên ô, Loại ô) · CAO ĐỘ ĐỈNH Ô (Đỉnh 1..n × CDTN/CDTK,
+  n = max(5, số đỉnh lớn nhất)) · S Đắp (M2), CĐ TB ĐẮP (M), V Đắp (M3), S Đào, CĐ TB Đào, V Đào · GHI CHÚ (Ô Đào, Ô Đắp = "k Đỉnh"
+  của phần đào/đắp). Loại ô "Ô ĐƠN"/"Ô GHÉP". Số làm tròn 2 chữ số; viền ngoài nét liền, trong nét chấm; Times New Roman.
+  Cuối bảng: dòng trống, "TỔNG", rồi S Đắp/V Đắp/S Đào/V Đào = `SUM(...)` ở cột B (kèm giá trị tính sẵn).
+  In A4 ngang vừa 1 trang ngang, lặp 4 dòng tiêu đề, số trang ở chân trang.
 
 ## Độ dốc (`SlopeChecker`)
 

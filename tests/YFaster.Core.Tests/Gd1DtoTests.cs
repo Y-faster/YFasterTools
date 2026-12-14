@@ -39,7 +39,7 @@ namespace YFaster.Core.Tests
             Assert.Equal(DesignSource.MatPhang, i.DesignSource);
             Assert.Equal(5.5, i.Plane!.Z0);
             Assert.Equal(10, i.CellSize);
-            Assert.Equal(GridVolumeMethod.OVuong, i.Method);
+            Assert.Equal(GridVolumeMethod.DaGiac, i.Method);
         }
     }
 }

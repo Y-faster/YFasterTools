@@ -44,8 +44,12 @@ namespace YFaster.Core.SanNen
             return new GridDefinition(ox, oy, cellSize, cols, rows);
         }
 
-        /// <summary>Tên ô kiểu Excel: cột chữ (A, B, ... AA) + hàng số từ 1, A1 ở góc dưới trái.</summary>
-        public static string CellName(int i, int j) => XlsxWorkbook.ColumnName(i) + (j + 1).ToString(CultureInfo.InvariantCulture);
+        /// <summary>
+        /// Tên ô theo mẫu bảng thống kê: "H&lt;hàng&gt;:C&lt;cột&gt;", hàng đếm từ trên xuống (H1 = hàng phía Bắc),
+        /// cột đếm từ trái sang (C1 = cột phía Tây).
+        /// </summary>
+        public string Name(int i, int j)
+            => "H" + (Rows - j).ToString(CultureInfo.InvariantCulture) + ":C" + (i + 1).ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -58,12 +62,15 @@ namespace YFaster.Core.SanNen
         private const double FullTol = 1e-6;
 
         public static GridVolumeResult Compute(IReadOnlyList<Pt2> boundary, double cellSize, bool snapOrigin,
-                                               GridVolumeMethod method, ElevationSampler existing, ElevationSampler design)
+                                               GridVolumeMethod method, ElevationSampler existing, ElevationSampler design,
+                                               double? mergeBelowPercent = null, string? areaName = null)
         {
             if (existing == null) throw new ArgumentNullException(nameof(existing));
             if (design == null) throw new ArgumentNullException(nameof(design));
             var poly = Polygon2D.Normalize(boundary ?? throw new ArgumentNullException(nameof(boundary)));
             if (poly.Count < 3 || Polygon2D.Area(poly) <= 0) throw new ArgumentException("Ranh giới không hợp lệ (ít hơn 3 đỉnh hoặc diện tích 0).");
+            if (mergeBelowPercent.HasValue && (mergeBelowPercent.Value < 0 || mergeBelowPercent.Value >= 100))
+                throw new ArgumentException("Tỉ lệ ghép ô lẻ phải trong [0, 100) %.");
 
             var grid = GridDefinition.Cover(poly, cellSize, snapOrigin);
             var res = new GridVolumeResult
@@ -75,6 +82,7 @@ namespace YFaster.Core.SanNen
                 Rows = grid.Rows,
                 Method = method,
                 BoundaryArea = Polygon2D.Area(poly),
+                AreaName = string.IsNullOrWhiteSpace(areaName) ? "SAN_NEN" : areaName!.Trim(),
             };
 
             var nodes = new Dictionary<long, GridNode>();
@@ -89,69 +97,300 @@ namespace YFaster.Core.SanNen
                 return n;
             }
 
+            // Cao độ tại đỉnh bất kỳ (đỉnh ô lẻ nằm trên ranh), bộ nhớ đệm theo tọa độ làm tròn
+            var vcache = new Dictionary<(long, long), CellVertex>();
+            CellVertex Vertex(Pt2 p)
+            {
+                var key = ((long)Math.Round(p.X * 1e6), (long)Math.Round(p.Y * 1e6));
+                if (vcache.TryGetValue(key, out var v)) return v;
+                v = new CellVertex { X = p.X, Y = p.Y, ExistingZ = existing(p.X, p.Y), DesignZ = design(p.X, p.Y) };
+                vcache[key] = v;
+                return v;
+            }
+
             double a = grid.CellSize, fullArea = a * a;
-            int missing = 0;
+
+            // 1) Cắt ô theo ranh
+            var pieces = new Dictionary<(int, int), Piece>();
             for (int j = 0; j < grid.Rows; j++)
             {
                 for (int i = 0; i < grid.Columns; i++)
                 {
-                    double x0 = grid.NodeX(i), y0 = grid.NodeY(j), x1 = x0 + a, y1 = y0 + a;
-                    var square = new[] { new Pt2(x0, y0), new Pt2(x1, y0), new Pt2(x1, y1), new Pt2(x0, y1) };
-                    var clipped = Polygon2D.ClipByConvex(poly, square);
+                    var clipped = Polygon2D.ClipByConvex(poly, Square(grid, i, j));
                     double area = Polygon2D.Area(clipped);
                     if (area <= fullArea * FullTol) continue;
-
-                    var corners = new[] { Node(i, j), Node(i + 1, j), Node(i + 1, j + 1), Node(i, j + 1) };
-                    var cell = new GridCell
-                    {
-                        Name = GridDefinition.CellName(i, j),
-                        I = i,
-                        J = j,
-                        Area = area,
-                        Status = area >= fullArea * (1 - FullTol) ? CellStatus.Day : CellStatus.Le,
-                        CornerHeights = corners.Select(c => c.Height).ToList(),
-                    };
-                    cell.DesignSlopePercent = SlopePercent(corners.Select(c => c.DesignZ).ToArray(), a, out _);
-
-                    if (corners.Any(c => !c.Height.HasValue))
-                    {
-                        cell.Status = CellStatus.ThieuCaoDo;
-                        missing++;
-                    }
-                    else
-                    {
-                        double[] h = corners.Select(c => c.Height!.Value).ToArray();
-                        cell.MeanHeight = h.Average();
-                        double cut, fill;
-                        if (method == GridVolumeMethod.OVuong)
-                        {
-                            SquareVolume(h, a, out cut, out fill);
-                            double ratio = area / fullArea;
-                            cut *= ratio;
-                            fill *= ratio;
-                        }
-                        else
-                        {
-                            TriangleMethod(poly, cell.Status == CellStatus.Day ? null : poly, x0, y0, a, h, out cut, out fill);
-                        }
-                        cell.Cut = cut;
-                        cell.Fill = fill;
-                        res.ComputedArea += area;
-                    }
-                    res.Cells.Add(cell);
+                    pieces[(i, j)] = new Piece(i, j, clipped, area, area >= fullArea * (1 - FullTol));
                 }
+            }
+
+            // 2) Ghép ô lẻ nhỏ vào ô kề (mỗi ô nhận tối đa 1 ô lẻ để đa giác ghép là cắt của hình chữ nhật 2 ô)
+            if (mergeBelowPercent.HasValue && mergeBelowPercent.Value > 0)
+            {
+                double limit = fullArea * mergeBelowPercent.Value / 100.0;
+                var small = pieces.Values.Where(p => !p.Full && p.Area < limit).OrderBy(p => p.Area).ToList();
+                var smallSet = new HashSet<(int, int)>(small.Select(p => (p.I, p.J)));
+                foreach (var sp in small)
+                {
+                    Piece? best = null;
+                    int bestTouch = 0;
+                    foreach (var (di, dj) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    {
+                        if (!pieces.TryGetValue((sp.I + di, sp.J + dj), out var nb)) continue;
+                        if (smallSet.Contains((nb.I, nb.J)) || nb.Absorbed != null || nb.MergedInto != null) continue;
+                        int touch = SharedEdgeInside(poly, grid, sp.I, sp.J, di, dj);
+                        if (touch == 0) continue;
+                        if (best == null || touch > bestTouch || (touch == bestTouch && nb.Area > best.Area)) { best = nb; bestTouch = touch; }
+                    }
+                    if (best == null) continue;
+                    best.Absorbed = sp;
+                    sp.MergedInto = best;
+                }
+            }
+
+            // 3) Tính từng ô
+            int missing = 0;
+            foreach (var p in pieces.Values.OrderByDescending(p => p.J).ThenBy(p => p.I))
+            {
+                if (p.MergedInto != null) continue;
+                int i = p.I, j = p.J;
+                var corners = new[] { Node(i, j), Node(i + 1, j), Node(i + 1, j + 1), Node(i, j + 1) };
+                var cell = new GridCell
+                {
+                    Name = grid.Name(i, j),
+                    I = i,
+                    J = j,
+                    Area = p.Area,
+                    Status = p.Full ? CellStatus.Day : CellStatus.Le,
+                    CornerHeights = corners.Select(c => c.Height).ToList(),
+                };
+                cell.DesignSlopePercent = SlopePercent(corners.Select(c => c.DesignZ).ToArray(), a, out _);
+
+                List<Pt2> outline = p.Polygon;
+                if (p.Absorbed != null)
+                {
+                    var q = p.Absorbed;
+                    cell.Merged = true;
+                    cell.MergedFrom.Add(grid.Name(q.I, q.J));
+                    cell.Area += q.Area;
+                    cell.Status = CellStatus.Le;
+                    int i0 = Math.Min(i, q.I), j0 = Math.Min(j, q.J), i1 = Math.Max(i, q.I) + 1, j1 = Math.Max(j, q.J) + 1;
+                    var rect = new[]
+                    {
+                        new Pt2(grid.NodeX(i0), grid.NodeY(j0)), new Pt2(grid.NodeX(i1), grid.NodeY(j0)),
+                        new Pt2(grid.NodeX(i1), grid.NodeY(j1)), new Pt2(grid.NodeX(i0), grid.NodeY(j1)),
+                    };
+                    outline = Polygon2D.ClipByConvex(poly, rect);
+                }
+
+                var ordered = OrderClockwiseFromTopLeft(CleanRing(outline), grid.NodeX(i), grid.NodeY(j + 1));
+                cell.Vertices = ordered.Select(Vertex).ToList();
+
+                bool cornersOk = corners.All(c => c.Height.HasValue);
+                bool vertsOk = cell.Vertices.All(v => v.ExistingZ.HasValue && v.DesignZ.HasValue);
+                var absorbedCorners = p.Absorbed == null ? null
+                    : new[] { Node(p.Absorbed.I, p.Absorbed.J), Node(p.Absorbed.I + 1, p.Absorbed.J), Node(p.Absorbed.I + 1, p.Absorbed.J + 1), Node(p.Absorbed.I, p.Absorbed.J + 1) };
+                bool absorbedOk = absorbedCorners == null || absorbedCorners.All(c => c.Height.HasValue);
+                if (!vertsOk || (method != GridVolumeMethod.DaGiac && (!cornersOk || !absorbedOk)))
+                {
+                    cell.Status = CellStatus.ThieuCaoDo;
+                    missing++;
+                    res.Cells.Add(cell);
+                    continue;
+                }
+
+                if (cornersOk) cell.MeanHeight = corners.Average(c => c.Height!.Value);
+
+                // Chia đắp/đào theo đường h = 0 trên đa giác ô
+                var hv = cell.Vertices.Select(v => (new Pt2(v.X, v.Y), v.DesignZ!.Value - v.ExistingZ!.Value)).ToList();
+                var fillPart = SplitByHeight(hv, true);
+                var cutPart = SplitByHeight(hv, false);
+                bool allZero = hv.All(t => Math.Abs(t.Item2) < 1e-12);
+                double sFill = fillPart.Count >= 3 && (allZero || fillPart.Any(t => t.Item2 > 0)) ? Polygon2D.Area(fillPart.Select(t => t.Item1).ToList()) : 0;
+                double sCut = cutPart.Count >= 3 && cutPart.Any(t => t.Item2 < 0) ? Polygon2D.Area(cutPart.Select(t => t.Item1).ToList()) : 0;
+                if (sFill <= cell.Area * 1e-9) { sFill = 0; fillPart.Clear(); }
+                if (sCut <= cell.Area * 1e-9) { sCut = 0; cutPart.Clear(); }
+                // Diện tích các phần khớp đúng diện tích ô (sai số do cạnh suy biến của ranh lõm)
+                double sum = sFill + sCut;
+                if (sum > 0 && Math.Abs(sum - cell.Area) > cell.Area * 1e-6)
+                {
+                    sFill *= cell.Area / sum;
+                    sCut *= cell.Area / sum;
+                }
+                cell.FillArea = sFill;
+                cell.CutArea = sCut;
+                cell.FillVertexCount = fillPart.Count;
+                cell.CutVertexCount = cutPart.Count;
+
+                double cut = 0, fill = 0;
+                switch (method)
+                {
+                    case GridVolumeMethod.DaGiac:
+                        if (sFill > 0) fill = sFill * fillPart.Average(t => t.Item2);
+                        if (sCut > 0) cut = sCut * -cutPart.Average(t => t.Item2);
+                        break;
+                    case GridVolumeMethod.OVuong:
+                        PieceSquare(corners, a, p.Area / fullArea, ref cut, ref fill);
+                        if (absorbedCorners != null) PieceSquare(absorbedCorners, a, p.Absorbed!.Area / fullArea, ref cut, ref fill);
+                        break;
+                    default:
+                        PieceTriangle(poly, grid, p, corners, ref cut, ref fill);
+                        if (absorbedCorners != null) PieceTriangle(poly, grid, p.Absorbed!, absorbedCorners, ref cut, ref fill);
+                        break;
+                }
+                cell.Fill = fill;
+                cell.Cut = cut;
+                cell.FillMeanHeight = sFill > 0 ? fill / sFill : (double?)null;
+                cell.CutMeanHeight = sCut > 0 ? cut / sCut : (double?)null;
+                res.ComputedArea += cell.Area;
+                res.Cells.Add(cell);
             }
 
             res.Nodes = nodes.Values.OrderBy(n => n.J).ThenBy(n => n.I).ToList();
             res.TotalCut = res.Cells.Sum(c => c.Cut);
             res.TotalFill = res.Cells.Sum(c => c.Fill);
+            res.TotalCutArea = res.Cells.Sum(c => c.CutArea);
+            res.TotalFillArea = res.Cells.Sum(c => c.FillArea);
             res.Balance = res.TotalFill - res.TotalCut;
             if (missing > 0)
-                res.Notes.Add(missing + " ô thiếu cao độ ở góc (nằm ngoài phạm vi mặt tự nhiên/thiết kế), không tính khối lượng. "
+                res.Notes.Add(missing + " ô thiếu cao độ ở đỉnh (nằm ngoài phạm vi mặt tự nhiên/thiết kế), không tính khối lượng. "
                               + "Mở rộng mặt hoặc thu hẹp ranh giới.");
             if (method == GridVolumeMethod.OVuong && res.Cells.Any(c => c.Status == CellStatus.Le))
                 res.Notes.Add("Ô lẻ (bị ranh giới cắt) tính theo tỉ lệ diện tích, dùng chiều cao 4 góc của ô đầy đủ.");
+            int merged = res.Cells.Count(c => c.Merged);
+            if (merged > 0) res.Notes.Add(merged + " ô lẻ nhỏ (< " + mergeBelowPercent!.Value.ToString("0.##", CultureInfo.InvariantCulture)
+                                          + "% ô đầy) đã ghép vào ô kề (Ô GHÉP).");
             return res;
+        }
+
+        private sealed class Piece
+        {
+            public Piece(int i, int j, List<Pt2> polygon, double area, bool full) { I = i; J = j; Polygon = polygon; Area = area; Full = full; }
+            public int I { get; }
+            public int J { get; }
+            public List<Pt2> Polygon { get; }
+            public double Area { get; }
+            public bool Full { get; }
+            public Piece? Absorbed { get; set; }
+            public Piece? MergedInto { get; set; }
+        }
+
+        private static Pt2[] Square(GridDefinition g, int i, int j)
+        {
+            double x0 = g.NodeX(i), y0 = g.NodeY(j), x1 = g.NodeX(i + 1), y1 = g.NodeY(j + 1);
+            return new[] { new Pt2(x0, y0), new Pt2(x1, y0), new Pt2(x1, y1), new Pt2(x0, y1) };
+        }
+
+        /// <summary>Số điểm mẫu (trong 9) trên cạnh chung của ô (i, j) và ô kề (i+di, j+dj) nằm trong ranh.</summary>
+        private static int SharedEdgeInside(IReadOnlyList<Pt2> poly, GridDefinition g, int i, int j, int di, int dj)
+        {
+            Pt2 p1, p2;
+            if (di != 0)
+            {
+                double x = di > 0 ? g.NodeX(i + 1) : g.NodeX(i);
+                p1 = new Pt2(x, g.NodeY(j)); p2 = new Pt2(x, g.NodeY(j + 1));
+            }
+            else
+            {
+                double y = dj > 0 ? g.NodeY(j + 1) : g.NodeY(j);
+                p1 = new Pt2(g.NodeX(i), y); p2 = new Pt2(g.NodeX(i + 1), y);
+            }
+            int n = 0;
+            for (int k = 1; k <= 9; k++)
+            {
+                double t = k / 10.0;
+                if (Polygon2D.Contains(poly, p1.X + ((p2.X - p1.X) * t), p1.Y + ((p2.Y - p1.Y) * t))) n++;
+            }
+            return n;
+        }
+
+        private static void PieceSquare(GridNode[] corners, double a, double ratio, ref double cut, ref double fill)
+        {
+            SquareVolume(corners.Select(c => c.Height!.Value).ToArray(), a, out double c, out double f);
+            cut += c * ratio;
+            fill += f * ratio;
+        }
+
+        private static void PieceTriangle(IReadOnlyList<Pt2> poly, GridDefinition g, Piece p, GridNode[] corners, ref double cut, ref double fill)
+        {
+            double[] h = corners.Select(c => c.Height!.Value).ToArray();
+            TriangleMethod(poly, p.Full ? null : poly, g.NodeX(p.I), g.NodeY(p.J), g.CellSize, h, out double c, out double f);
+            cut += c;
+            fill += f;
+        }
+
+        /// <summary>Bỏ đỉnh trùng liên tiếp và đỉnh thẳng hàng (trên cùng một cạnh).</summary>
+        internal static List<Pt2> CleanRing(IReadOnlyList<Pt2> ring)
+        {
+            var pts = new List<Pt2>();
+            foreach (var p in ring)
+                if (pts.Count == 0 || Dist(pts[pts.Count - 1], p) > 1e-7) pts.Add(p);
+            if (pts.Count > 1 && Dist(pts[0], pts[pts.Count - 1]) <= 1e-7) pts.RemoveAt(pts.Count - 1);
+            bool changed = true;
+            while (changed && pts.Count > 3)
+            {
+                changed = false;
+                for (int k = 0; k < pts.Count && pts.Count > 3; k++)
+                {
+                    Pt2 a = pts[(k + pts.Count - 1) % pts.Count], b = pts[k], c = pts[(k + 1) % pts.Count];
+                    double cross = ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));
+                    double len = Math.Max(Dist(a, c), 1e-12);
+                    if (Math.Abs(cross) / len <= 1e-7)
+                    {
+                        pts.RemoveAt(k);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            return pts;
+        }
+
+        private static double Dist(Pt2 a, Pt2 b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
+
+        /// <summary>Sắp đỉnh theo chiều kim đồng hồ, bắt đầu ở đỉnh gần góc trên trái ô (x0, yTop) nhất (như bảng mẫu).</summary>
+        internal static List<Pt2> OrderClockwiseFromTopLeft(List<Pt2> ring, double x0, double yTop)
+        {
+            var pts = new List<Pt2>(ring);
+            if (Polygon2D.SignedArea(pts) > 0) pts.Reverse();
+            int start = 0;
+            double best = double.MaxValue;
+            for (int k = 0; k < pts.Count; k++)
+            {
+                double d = ((pts[k].X - x0) * (pts[k].X - x0)) + ((pts[k].Y - yTop) * (pts[k].Y - yTop));
+                if (d < best - 1e-9) { best = d; start = k; }
+            }
+            var res = new List<Pt2>(pts.Count);
+            for (int k = 0; k < pts.Count; k++) res.Add(pts[(start + k) % pts.Count]);
+            return res;
+        }
+
+        /// <summary>
+        /// Phần đa giác có h ≥ 0 (positive) hoặc h ≤ 0, h nội suy tuyến tính trên cạnh; điểm cắt h = 0 được thêm vào.
+        /// </summary>
+        internal static List<(Pt2, double)> SplitByHeight(IReadOnlyList<(Pt2, double)> ring, bool positive)
+        {
+            var output = new List<(Pt2, double)>();
+            int n = ring.Count;
+            for (int k = 0; k < n; k++)
+            {
+                var cur = ring[k];
+                var prev = ring[(k + n - 1) % n];
+                double hc = positive ? cur.Item2 : -cur.Item2, hp = positive ? prev.Item2 : -prev.Item2;
+                bool curIn = hc >= 0, prevIn = hp >= 0;
+                if (curIn != prevIn && hc != 0 && hp != 0)
+                {
+                    double t = hp / (hp - hc);
+                    var x = new Pt2(prev.Item1.X + ((cur.Item1.X - prev.Item1.X) * t), prev.Item1.Y + ((cur.Item1.Y - prev.Item1.Y) * t));
+                    output.Add((x, 0.0));
+                }
+                if (curIn) output.Add(cur);
+            }
+            // Bỏ đỉnh trùng liên tiếp (điểm cắt trùng đỉnh có h = 0)
+            var clean = new List<(Pt2, double)>();
+            foreach (var p in output)
+                if (clean.Count == 0 || Dist(clean[clean.Count - 1].Item1, p.Item1) > 1e-9) clean.Add(p);
+            if (clean.Count > 1 && Dist(clean[0].Item1, clean[clean.Count - 1].Item1) <= 1e-9) clean.RemoveAt(clean.Count - 1);
+            return clean.Count >= 3 ? clean : new List<(Pt2, double)>();
         }
 
         /// <summary>
@@ -273,46 +512,128 @@ namespace YFaster.Core.SanNen
         // ---------- Xuất Excel ----------
 
         /// <summary>
-        /// Bảng khối lượng mặc định (chờ chỉnh theo mẫu của Yan): sheet "Khoi luong" theo ô và sheet "Cao do nut".
+        /// Bảng thống kê chi tiết theo mẫu của đơn vị: sheet mang tên khu, tiêu đề "BẢNG THỐNG KÊ CHI TIẾT: &lt;tên&gt;",
+        /// cột Ô LƯỚI (Tên ô, Loại ô) · CAO ĐỘ ĐỈNH Ô (Đỉnh 1..n, mỗi đỉnh CDTN/CDTK) · S/CĐ TB/V Đắp · S/CĐ TB/V Đào ·
+        /// GHI CHÚ (Ô Đào, Ô Đắp = số đỉnh của phần đào/đắp), cuối bảng khối TỔNG dùng công thức SUM.
+        /// Số làm tròn 2 chữ số khi ghi (như mẫu). Số cột đỉnh = max(5, số đỉnh lớn nhất).
         /// </summary>
-        public static XlsxWorkbook ToWorkbook(GridVolumeResult r, string title)
+        public static XlsxWorkbook ToWorkbook(GridVolumeResult r, string? areaName = null)
         {
+            if (r == null) throw new ArgumentNullException(nameof(r));
+            string name = string.IsNullOrWhiteSpace(areaName) ? r.AreaName : areaName!.Trim();
+            if (string.IsNullOrWhiteSpace(name)) name = "SAN_NEN";
             var wb = new XlsxWorkbook();
-            var sh = wb.AddSheet("Khoi luong");
-            sh.TitleLines.Add(string.IsNullOrWhiteSpace(title) ? "BẢNG TÍNH KHỐI LƯỢNG SAN NỀN" : title);
-            sh.TitleLines.Add("Phương pháp: " + (r.Method == GridVolumeMethod.OVuong ? "lưới ô vuông" : "lưới ô vuông chia tam giác")
-                              + ", cạnh ô " + r.CellSize.ToString("0.##", CultureInfo.InvariantCulture) + " m. h = cao độ thiết kế − cao độ tự nhiên (h > 0 đắp, h < 0 đào).");
-            sh.Headers.AddRange(new[] { "STT", "Ô", "Diện tích\n(m²)", "h1\n(m)", "h2\n(m)", "h3\n(m)", "h4\n(m)", "h tb\n(m)", "Đào\n(m³)", "Đắp\n(m³)", "Ghi chú" });
-            for (int c = 2; c <= 2; c++) sh.ColumnFormats[c] = "#,##0.00";
-            for (int c = 3; c <= 7; c++) sh.ColumnFormats[c] = "0.00";
-            sh.ColumnFormats[8] = "#,##0.00";
-            sh.ColumnFormats[9] = "#,##0.00";
-            int no = 0;
-            foreach (var c in r.Cells.OrderBy(c => c.J).ThenBy(c => c.I))
-            {
-                var hh = c.CornerHeights;
-                object? H(int k) => k < hh.Count && hh[k].HasValue ? (object)hh[k]!.Value : null;
-                string note = c.Status == CellStatus.Le ? "Ô lẻ" : c.Status == CellStatus.ThieuCaoDo ? "Thiếu cao độ" : string.Empty;
-                sh.AddRow(++no, c.Name, c.Area, H(0), H(1), H(2), H(3), c.MeanHeight.HasValue ? (object)c.MeanHeight.Value : null,
-                          c.Cut, c.Fill, note);
-            }
-            sh.AddRow(null, "Tổng cộng", r.ComputedArea, null, null, null, null, null, r.TotalCut, r.TotalFill, null).Bold = true;
-            sh.AddRow(null, "Chênh lệch đắp − đào", null, null, null, null, null, null, null, r.Balance,
-                      r.Balance >= 0 ? "Thiếu đất" : "Thừa đất").Bold = true;
+            var sh = wb.AddSheet(name);
+            sh.Landscape = true;
+            sh.FitToWidth = true;
+            sh.FreezeRows = 4;
+            sh.PrintTitleRows = 4;
 
-            var sn = wb.AddSheet("Cao do nut");
-            sn.Headers.AddRange(new[] { "Nút", "x (m)", "y (m)", "Z tự nhiên (m)", "Z thiết kế (m)", "h (m)" });
-            sn.ColumnFormats[1] = "0.000";
-            sn.ColumnFormats[2] = "0.000";
-            sn.ColumnFormats[3] = "0.00";
-            sn.ColumnFormats[4] = "0.00";
-            sn.ColumnFormats[5] = "0.00";
-            foreach (var n in r.Nodes)
+            var cells = r.Cells.OrderByDescending(c => c.J).ThenBy(c => c.I).ToList();
+            int nv = Math.Max(5, cells.Count == 0 ? 0 : cells.Max(c => c.Vertices.Count));
+            int cV = 2, cBase = 2 + (2 * nv);
+            int cSFill = cBase, cHFill = cBase + 1, cVFill = cBase + 2, cSCut = cBase + 3, cHCut = cBase + 4, cVCut = cBase + 5;
+            int cNoteCut = cBase + 6, cNoteFill = cBase + 7, last = cNoteFill;
+
+            var thin = XlsxStyle.Default.WithAlign(XlsxHAlign.Center, true).WithBorder(XlsxBorderStyle.Thin);
+            var title = XlsxStyle.Default.WithFont(20, true).WithAlign(XlsxHAlign.Center).WithBorder(XlsxBorderStyle.Thin);
+            var h13 = thin.WithFont(13, true);
+            var h11 = thin.WithFont(11, true);
+
+            sh.Merge(0, 0, 0, last, "BẢNG THỐNG KÊ CHI TIẾT: " + name, title);
+            sh.RowHeights[0] = 30;
+            sh.Merge(1, 0, 2, 1, "Ô LƯỚI", h13);
+            sh.SetCell(3, 0, "Tên ô", h11);
+            sh.SetCell(3, 1, "Loại ô", h11);
+            sh.Merge(1, cV, 1, cBase - 1, "CAO ĐỘ ĐỈNH Ô", h13);
+            for (int k = 0; k < nv; k++)
             {
-                sn.AddRow(XlsxWorkbook.ColumnName(n.I) + (n.J + 1).ToString(CultureInfo.InvariantCulture) + "'", n.X, n.Y,
-                          n.ExistingZ.HasValue ? (object)n.ExistingZ.Value : null,
-                          n.DesignZ.HasValue ? (object)n.DesignZ.Value : null,
-                          n.Height.HasValue ? (object)n.Height.Value : null);
+                int c = cV + (2 * k);
+                sh.Merge(2, c, 2, c + 1, "Đỉnh " + (k + 1).ToString(CultureInfo.InvariantCulture), h11);
+                sh.SetCell(3, c, "CDTN", h11);
+                sh.SetCell(3, c + 1, "CDTK", h11);
+            }
+            sh.Merge(1, cSFill, 3, cSFill, "S Đắp \n (M2)", h13);
+            sh.Merge(1, cHFill, 3, cHFill, "CĐ TB ĐẮP \n(M)", h13);
+            sh.Merge(1, cVFill, 3, cVFill, "V Đắp \n (M3)", h13);
+            sh.Merge(1, cSCut, 3, cSCut, "S Đào \n(M2)", h13);
+            sh.Merge(1, cHCut, 3, cHCut, "CĐ TB Đào \n (M)", h13);
+            sh.Merge(1, cVCut, 3, cVCut, "V Đào \n(M3)", h13);
+            sh.Merge(1, cNoteCut, 1, cNoteFill, "GHI CHÚ", h13);
+            sh.Merge(2, cNoteCut, 3, cNoteCut, "Ô Đào", h13);
+            sh.Merge(2, cNoteFill, 3, cNoteFill, "Ô Đắp", h13);
+            for (int rr = 1; rr <= 3; rr++) sh.RowHeights[rr] = 20;
+
+            sh.ColumnWidths[0] = 15.71;
+            sh.ColumnWidths[1] = 10;
+            for (int c = cV; c < cBase; c++) sh.ColumnWidths[c] = 8.43;
+            sh.ColumnWidths[cSFill] = 11; sh.ColumnWidths[cHFill] = 11; sh.ColumnWidths[cVFill] = 11;
+            sh.ColumnWidths[cSCut] = 11; sh.ColumnWidths[cHCut] = 11; sh.ColumnWidths[cVCut] = 11;
+            sh.ColumnWidths[cNoteCut] = 10; sh.ColumnWidths[cNoteFill] = 10;
+
+            int first = 4, lastRow = first + cells.Count - 1;
+            XlsxStyle Data(int row, int col, bool bold)
+            {
+                var d = XlsxBorderStyle.Dotted;
+                var t = XlsxBorderStyle.Thin;
+                return XlsxStyle.Default.WithFont(11, bold).WithAlign(XlsxHAlign.Center, true).WithFormat(col >= 2 ? "0.00" : null)
+                    .WithBorder(col == 0 ? t : d, col == last ? t : d, row == first ? t : d, row == lastRow ? t : d);
+            }
+            object? R2(double? v) => v.HasValue ? (object)Math.Round(v.Value, 2, MidpointRounding.AwayFromZero) : null;
+
+            for (int k = 0; k < cells.Count; k++)
+            {
+                var c = cells[k];
+                int row = first + k;
+                sh.RowHeights[row] = 20;
+                for (int col = 0; col <= last; col++) sh.SetCell(row, col, null, Data(row, col, col == 0));
+                sh.SetCell(row, 0, c.Name, Data(row, 0, true));
+                sh.SetCell(row, 1, c.Merged ? "Ô GHÉP" : "Ô ĐƠN", Data(row, 1, false));
+                for (int v = 0; v < c.Vertices.Count; v++)
+                {
+                    sh.SetCell(row, cV + (2 * v), R2(c.Vertices[v].ExistingZ), Data(row, cV + (2 * v), false));
+                    sh.SetCell(row, cV + (2 * v) + 1, R2(c.Vertices[v].DesignZ), Data(row, cV + (2 * v) + 1, false));
+                }
+                if (c.Status == CellStatus.ThieuCaoDo)
+                {
+                    sh.SetCell(row, cNoteCut, "Thiếu cao độ", Data(row, cNoteCut, false));
+                    continue;
+                }
+                if (c.FillVertexCount > 0)
+                {
+                    sh.SetCell(row, cSFill, R2(c.FillArea), Data(row, cSFill, false));
+                    sh.SetCell(row, cHFill, R2(c.FillMeanHeight ?? 0), Data(row, cHFill, false));
+                    sh.SetCell(row, cVFill, R2(c.Fill), Data(row, cVFill, false));
+                    sh.SetCell(row, cNoteFill, c.FillVertexCount.ToString(CultureInfo.InvariantCulture) + " Đỉnh", Data(row, cNoteFill, false));
+                }
+                if (c.CutVertexCount > 0)
+                {
+                    sh.SetCell(row, cSCut, R2(c.CutArea), Data(row, cSCut, false));
+                    sh.SetCell(row, cHCut, R2(c.CutMeanHeight ?? 0), Data(row, cHCut, false));
+                    sh.SetCell(row, cVCut, R2(c.Cut), Data(row, cVCut, false));
+                    sh.SetCell(row, cNoteCut, c.CutVertexCount.ToString(CultureInfo.InvariantCulture) + " Đỉnh", Data(row, cNoteCut, false));
+                }
+            }
+
+            // Khối TỔNG (công thức SUM, kèm giá trị tính sẵn từ số đã làm tròn)
+            int tr = lastRow + 2;
+            var tot = h11;
+            sh.SetCell(tr, 0, "TỔNG", tot);
+            string Range(int col) => XlsxWorkbook.ColumnName(col) + (first + 1).ToString(CultureInfo.InvariantCulture) + ":"
+                                     + XlsxWorkbook.ColumnName(col) + (Math.Max(lastRow, first) + 1).ToString(CultureInfo.InvariantCulture);
+            double SumRounded(Func<GridCell, double> f, Func<GridCell, bool> has)
+                => cells.Where(c => c.Status != CellStatus.ThieuCaoDo && has(c)).Sum(c => Math.Round(f(c), 2, MidpointRounding.AwayFromZero));
+            var totals = new (string Label, int Col, double Value)[]
+            {
+                ("S Đắp (m2)", cSFill, SumRounded(c => c.FillArea, c => c.FillVertexCount > 0)),
+                ("V Đắp (m3)", cVFill, SumRounded(c => c.Fill, c => c.FillVertexCount > 0)),
+                ("S Đào (m2)", cSCut, SumRounded(c => c.CutArea, c => c.CutVertexCount > 0)),
+                ("V Đào (m3)", cVCut, SumRounded(c => c.Cut, c => c.CutVertexCount > 0)),
+            };
+            for (int k = 0; k < totals.Length; k++)
+            {
+                sh.SetCell(tr + 1 + k, 0, totals[k].Label, tot);
+                sh.SetFormula(tr + 1 + k, 1, "=SUM(" + Range(totals[k].Col) + ")", Math.Round(totals[k].Value, 2), tot.WithFormat("0.00"));
             }
             return wb;
         }
@@ -356,7 +677,7 @@ namespace YFaster.Core.SanNen
                     {
                         res.Issues.Add(new SlopeIssue
                         {
-                            CellName = GridDefinition.CellName(i, j),
+                            CellName = grid.Name(i, j),
                             CenterX = x0 + (a / 2),
                             CenterY = y0 + (a / 2),
                             SlopePercent = s.Value,

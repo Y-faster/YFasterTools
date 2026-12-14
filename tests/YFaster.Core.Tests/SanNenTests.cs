@@ -97,7 +97,8 @@ namespace YFaster.Core.Tests
             Assert.Equal(20, g.OriginY);
             Assert.Equal(4, g.Columns);
             Assert.Equal(3, g.Rows);
-            Assert.Equal("B3", GridDefinition.CellName(1, 2));
+            Assert.Equal("H1:C2", g.Name(1, 2));
+            Assert.Equal("H3:C1", g.Name(0, 0));
         }
 
         [Fact]
@@ -127,25 +128,126 @@ namespace YFaster.Core.Tests
             => Assert.Throws<ArgumentException>(() => GridDefinition.Cover(Rect(0, 0, 10000, 10000), 1, true));
 
         [Fact]
-        public void Workbook_IsValidXlsx()
+        public void Workbook_IsValidXlsx_TemplateLayout()
         {
-            var r = GridVolumeCalculator.Compute(Rect(0, 0, 20, 10), 10, true, GridVolumeMethod.OVuong, (x, y) => 0, (x, y) => x / 10 - 1);
-            var wb = GridVolumeCalculator.ToWorkbook(r, "");
+            var r = GridVolumeCalculator.Compute(Rect(0, 0, 20, 10), 10, true, GridVolumeMethod.DaGiac, (x, y) => 0, (x, y) => x / 10 - 1, null, "A2_2");
+            var wb = GridVolumeCalculator.ToWorkbook(r);
+            Assert.Equal("A2_2", wb.Sheets[0].Name);
+            var sh = wb.Sheets[0];
+            Assert.Equal("BẢNG THỐNG KÊ CHI TIẾT: A2_2", sh.GetValue(0, 0));
+            Assert.Equal("Tên ô", sh.GetValue(3, 0));
+            Assert.Equal("CDTN", sh.GetValue(3, 2));
+            Assert.Equal("Đỉnh 5", sh.GetValue(2, 10));
+            Assert.Equal("S Đắp \n (M2)", sh.GetValue(1, 12));
+            Assert.Equal("Ô Đắp", sh.GetValue(2, 19));
+            Assert.Contains("A1:T1", sh.MergedRanges);
+            Assert.Contains("C2:L2", sh.MergedRanges);
+            Assert.Equal("H1:C1", sh.GetValue(4, 0));
+            Assert.Equal("Ô ĐƠN", sh.GetValue(4, 1));
+            Assert.Equal("TỔNG", sh.GetValue(7, 0));
+            Assert.Equal("=SUM(O5:O6)", sh.GetFormula(9, 1));
+            Assert.Equal("=SUM(R5:R6)", sh.GetFormula(11, 1));
+
             using var ms = new MemoryStream();
             wb.Save(ms);
             ms.Position = 0;
             using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
-            foreach (var name in new[] { "[Content_Types].xml", "xl/workbook.xml", "xl/styles.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml" })
+            foreach (var name in new[] { "[Content_Types].xml", "xl/workbook.xml", "xl/styles.xml", "xl/worksheets/sheet1.xml" })
             {
                 var e = zip.GetEntry(name);
                 Assert.NotNull(e);
                 using var s = e!.Open();
                 XDocument.Load(s); // XML hợp lệ
             }
-            using var sh = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
-            string xml = new StreamReader(sh).ReadToEnd();
-            Assert.Contains("BẢNG TÍNH KHỐI LƯỢNG SAN NỀN", xml);
-            Assert.Contains("Tổng cộng", xml);
+            using var sh1 = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+            string xml = new StreamReader(sh1).ReadToEnd();
+            Assert.Contains("<mergeCell ref=\"A1:T1\"/>", xml);
+            Assert.Contains("<f>SUM(M5:M6)</f>", xml);
+        }
+
+        [Fact]
+        public void DaGiac_SplitsTransitionCell()
+        {
+            // h = x/10 − 1 trên ô 0..20 × 0..10: ô trái đào (h −1..0), ô phải đắp (0..1)
+            var r = GridVolumeCalculator.Compute(Rect(0, 0, 20, 10), 10, true, GridVolumeMethod.DaGiac, (x, y) => 0, (x, y) => x / 10 - 1);
+            var left = r.Cells.Single(c => c.I == 0);
+            var right = r.Cells.Single(c => c.I == 1);
+            Assert.Equal(100, left.CutArea, 6);
+            Assert.Equal(0.5, left.CutMeanHeight!.Value, 9);   // (1+0+0+1)/4
+            Assert.Equal(50, left.Cut, 6);
+            Assert.Equal(4, left.CutVertexCount);
+            Assert.Equal(100, right.FillArea, 6);
+            Assert.Equal(50, right.Fill, 6);
+
+            // Ô chuyển tiếp: h = x/10 − 0.5 trên một ô → đường 0 tại x = 5, hai nửa, mỗi nửa 4 đỉnh
+            var t = GridVolumeCalculator.Compute(Rect(0, 0, 10, 10), 10, true, GridVolumeMethod.DaGiac, (x, y) => 0, (x, y) => x / 10 - 0.5).Cells.Single();
+            Assert.Equal(50, t.FillArea, 6);
+            Assert.Equal(50, t.CutArea, 6);
+            Assert.Equal(4, t.FillVertexCount);
+            Assert.Equal(4, t.CutVertexCount);
+            Assert.Equal(0.25, t.FillMeanHeight!.Value, 9); // (0.5+0.5+0+0)/4
+            Assert.Equal(12.5, t.Fill, 6);
+            Assert.Equal(12.5, t.Cut, 6);
+        }
+
+        [Fact]
+        public void DaGiac_ZeroHeight_IsFillWithZeroVolume()
+        {
+            // như bảng mẫu: CDTN = CDTK → S Đắp = diện tích ô, V = 0, ghi chú "4 Đỉnh" ở Ô Đắp
+            var r = GridVolumeCalculator.Compute(Rect(0, 0, 10, 10), 10, true, GridVolumeMethod.DaGiac, (x, y) => 2, (x, y) => 2);
+            var c = r.Cells.Single();
+            Assert.Equal(100, c.FillArea, 6);
+            Assert.Equal(0, c.Fill, 9);
+            Assert.Equal(4, c.FillVertexCount);
+            Assert.Equal(0, c.CutVertexCount);
+        }
+
+        [Fact]
+        public void Vertices_ClockwiseFromTopLeft_AndPartialCellSamplesBoundary()
+        {
+            // Ranh tam giác cắt ô: đỉnh ô lẻ lấy cao độ thật tại điểm trên ranh
+            var tri = new[] { new Pt2(0, 0), new Pt2(10, 0), new Pt2(0, 10) };
+            var r = GridVolumeCalculator.Compute(tri, 10, true, GridVolumeMethod.DaGiac, (x, y) => x + (100 * y), (x, y) => 0);
+            var c = r.Cells.Single();
+            Assert.Equal(3, c.Vertices.Count);
+            Assert.Equal(0, c.Vertices[0].X, 9); Assert.Equal(10, c.Vertices[0].Y, 9); // trên trái
+            Assert.Equal(10, c.Vertices[1].X, 9); Assert.Equal(0, c.Vertices[1].Y, 9); // theo chiều kim đồng hồ
+            Assert.Equal(1000, c.Vertices[0].ExistingZ!.Value, 9);
+            Assert.Equal(50, c.Area, 6);
+        }
+
+        [Fact]
+        public void Merge_SmallPartialCellIntoNeighbour()
+        {
+            // Ranh 0..21 × 0..10, ô 10: ô thứ 3 chỉ 1 × 10 = 10 m² (10 %) → ghép vào ô giữa khi ngưỡng 20 %
+            var rect = Rect(0, 0, 21, 10);
+            var noMerge = GridVolumeCalculator.Compute(rect, 10, true, GridVolumeMethod.DaGiac, (x, y) => 0, (x, y) => 1);
+            Assert.Equal(3, noMerge.Cells.Count);
+            var m = GridVolumeCalculator.Compute(rect, 10, true, GridVolumeMethod.DaGiac, (x, y) => 0, (x, y) => 1, 20);
+            Assert.Equal(2, m.Cells.Count);
+            var g = m.Cells.Single(c => c.Merged);
+            Assert.Equal("H1:C2", g.Name);
+            Assert.Equal(new[] { "H1:C3" }, g.MergedFrom);
+            Assert.Equal(110, g.Area, 6);
+            Assert.Equal(4, g.Vertices.Count);
+            Assert.Equal(210, m.TotalFill, 6);
+            Assert.Equal(noMerge.TotalFill, m.TotalFill, 6);
+            foreach (var method in new[] { GridVolumeMethod.OVuong, GridVolumeMethod.TamGiac })
+                Assert.Equal(210, GridVolumeCalculator.Compute(rect, 10, true, method, (x, y) => 0, (x, y) => 1, 20).TotalFill, 6);
+            var wb = GridVolumeCalculator.ToWorkbook(m);
+            Assert.Equal("Ô GHÉP", wb.Sheets[0].GetValue(5, 1));
+        }
+
+        [Fact]
+        public void AllMethods_AgreeOnLinearField()
+        {
+            // h tuyến tính: cả 3 cách cho cùng tổng đào/đắp trên ô đầy (không đổi dấu trong ô)
+            Func<double, double, double?> design = (x, y) => (x / 20) + (y / 40) + 0.3;
+            foreach (var m in new[] { GridVolumeMethod.OVuong, GridVolumeMethod.TamGiac, GridVolumeMethod.DaGiac })
+            {
+                var r = GridVolumeCalculator.Compute(Rect(0, 0, 40, 40), 10, true, m, (x, y) => 0, (x, y) => design(x, y));
+                Assert.Equal(1600 * (1 + 0.5 + 0.3), r.TotalFill, 6);
+            }
         }
     }
 

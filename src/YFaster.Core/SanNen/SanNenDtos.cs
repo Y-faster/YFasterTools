@@ -17,6 +17,11 @@ namespace YFaster.Core.SanNen
         /// (kể cả ô bị ranh giới cắt). Gần với cách tính Volume Surface (TIN) của Civil 3D hơn.
         /// </summary>
         TamGiac = 1,
+        /// <summary>
+        /// Theo mẫu bảng thống kê san nền: lấy đa giác ô (đã cắt theo ranh), cao độ tại từng đỉnh, chia phần đắp/đào theo
+        /// đường h = 0 (nội suy tuyến tính trên cạnh); mỗi phần V = S × chiều cao trung bình các đỉnh của phần đó.
+        /// </summary>
+        DaGiac = 2,
     }
 
     /// <summary>Nguồn cao độ thiết kế.</summary>
@@ -51,7 +56,12 @@ namespace YFaster.Core.SanNen
         [Description("Handle polyline khép kín làm ranh giới san nền.")] public string BoundaryHandle { get; set; } = string.Empty;
         [Description("Cạnh ô lưới (m). Thường 10, 20.")] public double CellSize { get; set; } = 20;
         [Description("Gốc lưới bắt về bội số của cạnh ô (đẹp số tọa độ). Mặc định true.")] public bool SnapOrigin { get; set; } = true;
-        public GridVolumeMethod Method { get; set; } = GridVolumeMethod.OVuong;
+        [Description("Cách tính. Mặc định DaGiac (theo mẫu bảng thống kê chi tiết).")]
+        public GridVolumeMethod Method { get; set; } = GridVolumeMethod.DaGiac;
+        [Description("Ghép ô lẻ có diện tích nhỏ hơn tỉ lệ này (% diện tích ô đầy) vào ô kề (Ô GHÉP). Bỏ trống hoặc 0 = không ghép.")]
+        public double? MergeBelowPercent { get; set; }
+        [Description("Tên khu/lô (tên sheet và tiêu đề \"BẢNG THỐNG KÊ CHI TIẾT: <tên>\"). Bỏ trống = \"SAN_NEN\".")]
+        public string? AreaName { get; set; }
         [Description("Vẽ lưới, cao độ nút, khối lượng ô vào bản vẽ. Mặc định true.")] public bool DrawGrid { get; set; } = true;
         [Description("Tiền tố layer cho đối tượng vẽ. Mặc định YT_SN.")] public string LayerPrefix { get; set; } = "YT_SN";
         [Description("Chiều cao chữ (đơn vị bản vẽ). Bỏ trống = cạnh ô / 12.")] public double? TextHeight { get; set; }
@@ -70,6 +80,15 @@ namespace YFaster.Core.SanNen
         [Description("Chiều cao đào đắp = thiết kế − tự nhiên (dương = đắp, âm = đào).")] public double? Height { get; set; }
     }
 
+    [Description("Đỉnh đa giác ô (đã cắt theo ranh), thứ tự theo chiều kim đồng hồ từ góc trên trái.")]
+    public sealed class CellVertex
+    {
+        public double X { get; set; }
+        public double Y { get; set; }
+        [Description("Cao độ tự nhiên (CDTN). Null = ngoài mặt.")] public double? ExistingZ { get; set; }
+        [Description("Cao độ thiết kế (CDTK). Null = ngoài mặt.")] public double? DesignZ { get; set; }
+    }
+
     public enum CellStatus
     {
         /// <summary>Ô nằm trọn trong ranh.</summary>
@@ -83,7 +102,7 @@ namespace YFaster.Core.SanNen
     [Description("Ô lưới.")]
     public sealed class GridCell
     {
-        [Description("Tên ô: chữ cột + số hàng (A1 ở góc dưới trái).")] public string Name { get; set; } = string.Empty;
+        [Description("Tên ô H<hàng>:C<cột>; hàng đếm từ trên xuống (H1 ở phía Bắc), cột từ trái sang.")] public string Name { get; set; } = string.Empty;
         public int I { get; set; }
         public int J { get; set; }
         public CellStatus Status { get; set; }
@@ -93,6 +112,15 @@ namespace YFaster.Core.SanNen
         [Description("Khối lượng đào (m³, số dương).")] public double Cut { get; set; }
         [Description("Khối lượng đắp (m³).")] public double Fill { get; set; }
         [Description("Độ dốc mặt thiết kế trong ô (%).")] public double? DesignSlopePercent { get; set; }
+        [Description("Đỉnh đa giác ô với CDTN/CDTK.")] public List<CellVertex> Vertices { get; set; } = new List<CellVertex>();
+        [Description("Ô ghép: đã nhận thêm ô lẻ nhỏ kề bên.")] public bool Merged { get; set; }
+        [Description("Tên các ô lẻ đã ghép vào ô này.")] public List<string> MergedFrom { get; set; } = new List<string>();
+        [Description("Diện tích phần đắp (m²), chia theo đường h = 0.")] public double FillArea { get; set; }
+        [Description("Diện tích phần đào (m²).")] public double CutArea { get; set; }
+        [Description("Chiều cao đắp trung bình (m) = V đắp / S đắp.")] public double? FillMeanHeight { get; set; }
+        [Description("Chiều sâu đào trung bình (m, số dương) = V đào / S đào.")] public double? CutMeanHeight { get; set; }
+        [Description("Số đỉnh phần đắp (0 = không có).")] public int FillVertexCount { get; set; }
+        [Description("Số đỉnh phần đào (0 = không có).")] public int CutVertexCount { get; set; }
     }
 
     [Description("Kết quả YT_SN_KHOILUONG.")]
@@ -106,6 +134,9 @@ namespace YFaster.Core.SanNen
         public GridVolumeMethod Method { get; set; }
         public List<GridNode> Nodes { get; set; } = new List<GridNode>();
         public List<GridCell> Cells { get; set; } = new List<GridCell>();
+        [Description("Tên khu/lô dùng cho bảng.")] public string AreaName { get; set; } = "SAN_NEN";
+        public double TotalFillArea { get; set; }
+        public double TotalCutArea { get; set; }
         [Description("Diện tích ranh giới (m²).")] public double BoundaryArea { get; set; }
         [Description("Diện tích đã tính khối lượng (m²).")] public double ComputedArea { get; set; }
         public double TotalCut { get; set; }

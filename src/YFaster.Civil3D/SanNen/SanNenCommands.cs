@@ -30,6 +30,8 @@ namespace YFaster.Civil3D.SanNen
             Tooltip = "Chọn mặt tự nhiên, mặt thiết kế (hoặc mặt phẳng), ranh giới, cạnh ô. Tính đào/đắp từng ô, vẽ lưới và cao độ nút, xuất Excel.",
             Description = "Tính khối lượng đào đắp san nền theo lưới ô vuông trong ranh giới khép kín: cao độ tự nhiên lấy từ mặt "
                 + "ExistingSurfaceName, cao độ thiết kế từ mặt DesignSurfaceName hoặc mặt phẳng (Z0 tại X0,Y0 và độ dốc %). "
+                + "Method DaGiac (mặc định, theo mẫu bảng thống kê chi tiết): đa giác ô cắt theo ranh, cao độ từng đỉnh, chia đắp/đào theo đường h = 0, "
+                + "V = S × chiều cao trung bình các đỉnh; MergeBelowPercent ghép ô lẻ nhỏ vào ô kề (Ô GHÉP); AreaName = tên sheet. "
                 + "Method OVuong: công thức ô vuông (ô chuyển tiếp a²(Σh⁺)²/4Σ|h|), ô lẻ theo tỉ lệ diện tích; TamGiac: chia 2 tam giác, "
                 + "tính chính xác cả ô lẻ. h = Z thiết kế − Z tự nhiên (dương = đắp). Vẽ lưới, cao độ nút, khối lượng ô (layer YT_SN_*) "
                 + "nếu DrawGrid; ghi .xlsx nếu có ExcelPath. Ghi vào bản vẽ.",
@@ -57,9 +59,16 @@ namespace YFaster.Civil3D.SanNen
             if (cancel || !cell.HasValue) return;
             input.CellSize = cell.Value;
 
-            string? m = Prompts.Keyword(ed, "Cách tính", "OVuong", ("OVuong", "Ô vuông"), ("TamGiac", "Tam giác"));
+            string? m = Prompts.Keyword(ed, "Cách tính", "DaGiac", ("DaGiac", "Đa giác"), ("OVuong", "Ô vuông"), ("TamGiac", "Tam giác"));
             if (m == null) return;
-            input.Method = m == "TamGiac" ? GridVolumeMethod.TamGiac : GridVolumeMethod.OVuong;
+            input.Method = m == "TamGiac" ? GridVolumeMethod.TamGiac : m == "OVuong" ? GridVolumeMethod.OVuong : GridVolumeMethod.DaGiac;
+
+            double? merge = Prompts.Double(ed, "Ghép ô lẻ nhỏ hơn (% ô đầy), Enter = không ghép", null, true, out cancel);
+            if (cancel) return;
+            input.MergeBelowPercent = merge;
+            string? area = Prompts.Text(ed, "Tên khu/lô (tên sheet Excel)", "SAN_NEN");
+            if (area == null) return;
+            input.AreaName = area;
             bool? draw = Prompts.YesNo(ed, "Vẽ lưới, cao độ nút và khối lượng lên bản vẽ?", true);
             if (draw == null) return;
             input.DrawGrid = draw.Value;
@@ -67,23 +76,30 @@ namespace YFaster.Civil3D.SanNen
             var res = KhaoSatCommands.Run(ed, "YT_SN_KHOILUONG", () => ServiceRunner.Run(new GridVolumeService(), input));
             if (res == null) return;
 
-            var headers = new[] { "Ô", "Trạng thái", "Diện tích (m²)", "h1", "h2", "h3", "h4", "h tb (m)", "Đào (m³)", "Đắp (m³)" };
-            string H(double? v) => v.HasValue ? v.Value.ToString("0.00", Cu) : string.Empty;
-            var rows = res.Cells.OrderBy(c => c.J).ThenBy(c => c.I).Select(c => (IReadOnlyList<string>)new[]
+            var headers = new[] { "Tên ô", "Loại ô", "Số đỉnh", "S (m²)", "S đắp (m²)", "CĐ TB đắp (m)", "V đắp (m³)", "S đào (m²)", "CĐ TB đào (m)", "V đào (m³)", "Ghi chú" };
+            string N(double? v) => v.HasValue ? v.Value.ToString("N2", Cu) : string.Empty;
+            var rows = res.Cells.OrderByDescending(c => c.J).ThenBy(c => c.I).Select(c => (IReadOnlyList<string>)new[]
             {
                 c.Name,
-                c.Status == CellStatus.Day ? "Đầy" : c.Status == CellStatus.Le ? "Lẻ" : "Thiếu cao độ",
-                c.Area.ToString("N2", Cu), H(c.CornerHeights[0]), H(c.CornerHeights[1]), H(c.CornerHeights[2]), H(c.CornerHeights[3]),
-                H(c.MeanHeight), c.Cut.ToString("N2", Cu), c.Fill.ToString("N2", Cu),
+                c.Merged ? "Ô GHÉP" : "Ô ĐƠN",
+                c.Vertices.Count.ToString(Cu),
+                N(c.Area),
+                c.FillVertexCount > 0 ? N(c.FillArea) : string.Empty,
+                c.FillVertexCount > 0 ? N(c.FillMeanHeight) : string.Empty,
+                c.FillVertexCount > 0 ? N(c.Fill) : string.Empty,
+                c.CutVertexCount > 0 ? N(c.CutArea) : string.Empty,
+                c.CutVertexCount > 0 ? N(c.CutMeanHeight) : string.Empty,
+                c.CutVertexCount > 0 ? N(c.Cut) : string.Empty,
+                c.Status == CellStatus.ThieuCaoDo ? "Thiếu cao độ" : c.Merged ? "Ghép " + string.Join(", ", c.MergedFrom) : string.Empty,
             }).ToList();
+            string method = res.Method == GridVolumeMethod.OVuong ? "phương pháp ô vuông" : res.Method == GridVolumeMethod.TamGiac ? "chia tam giác" : "đa giác (mẫu bảng)";
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm("Khối lượng san nền",
-                       res.Cells.Count + " ô, cạnh " + res.CellSize.ToString("0.##", Cu) + " m, " + (res.Method == GridVolumeMethod.OVuong ? "phương pháp ô vuông" : "chia tam giác")
-                       + ". h = thiết kế − tự nhiên.",
+            using (var form = new TableResultForm("Khối lượng san nền: " + res.AreaName,
+                       res.Cells.Count + " ô, cạnh " + res.CellSize.ToString("0.##", Cu) + " m, " + method + ". h = thiết kế − tự nhiên.",
                        headers, rows,
                        "Đào " + res.TotalCut.ToString("N2", Cu) + " m³ · Đắp " + res.TotalFill.ToString("N2", Cu) + " m³ · Đắp − đào " + res.Balance.ToString("N2", Cu) + " m³"))
             {
-                form.ExcelWorkbookFactory = () => GridVolumeCalculator.ToWorkbook(res, "BẢNG TÍNH KHỐI LƯỢNG SAN NỀN");
+                form.ExcelWorkbookFactory = () => GridVolumeCalculator.ToWorkbook(res);
                 AcApp.ShowModalDialog(form);
             }
         }
