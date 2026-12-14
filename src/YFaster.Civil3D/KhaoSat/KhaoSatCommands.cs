@@ -54,6 +54,41 @@ namespace YFaster.Civil3D.KhaoSat
                 ShowIssues("Kết quả soát điểm khi nhập", Path.GetFileName(file), res.Check, res.ParseErrors);
         }
 
+        [CommandMethod("YT_KS_CHUDIEM", CommandFlags.UsePickSet)]
+        [RibbonCommand(Discipline.KhaoSat, "Chữ cao độ\nthành điểm", Glyph = "T", Order = 15,
+            TooltipTitle = "Chuyển chữ cao độ thành COGO point",
+            Tooltip = "Chọn TEXT/MTEXT ghi cao độ (Enter = mọi chữ trên layer chỉ định). Vị trí = điểm chèn chữ, cao độ = số ghi trên chữ.",
+            Description = "Đọc TEXT/MTEXT trong Model Space (hoặc theo danh sách handle) có nội dung là một cao độ (chấp nhận định dạng MTEXT, "
+                + "tiền tố Z/H/CĐ, dấu phẩy thập phân), lọc theo layer, tạo COGO point tại điểm chèn chữ (TEXT căn khác trái dưới: điểm căn; "
+                + "MTEXT: Location) với cao độ = số ghi trên chữ, đưa vào Point Group (mặc định CHU_CAO_DO). Chạy soát điểm trước. "
+                + "Nhãn đường đồng mức đã phá khối (layer C-TOPO-*) cũng đọc được nhưng điểm chỉ nằm dọc đường đồng mức. Ghi vào bản vẽ.",
+            Access = CommandAccess.Write,
+            Service = typeof(TextToPointsService))]
+        public void ChuDiem()
+        {
+            var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
+            if (ed == null) return;
+            var filter = new Autodesk.AutoCAD.DatabaseServices.SelectionFilter(new[]
+            {
+                new Autodesk.AutoCAD.DatabaseServices.TypedValue((int)Autodesk.AutoCAD.DatabaseServices.DxfCode.Start, "TEXT,MTEXT"),
+            });
+            var sel = ed.GetSelection(new PromptSelectionOptions { MessageForAdding = "\nChọn chữ cao độ (Enter = mọi chữ trong bản vẽ): " }, filter);
+            if (sel.Status != PromptStatus.OK && sel.Status != PromptStatus.Error) return; // Error = chọn rỗng (Enter)
+            var layers = Prompts.Layers(ed);
+            if (layers == null) return;
+            string? group = Prompts.Text(ed, "Tên Point Group", "CHU_CAO_DO");
+            if (group == null) return;
+
+            var input = new TextToPointsInput { Layers = layers, PointGroupName = group };
+            if (sel.Status == PromptStatus.OK)
+                input.Handles = sel.Value.GetObjectIds().Select(id => id.Handle.ToString()).ToList();
+            var res = Run(ed, "YT_KS_CHUDIEM", () => ServiceRunner.Run(new TextToPointsService(), input));
+            if (res == null) return;
+            foreach (var n in res.Notes) ed.WriteMessage("\n[YFaster] " + n);
+            if (res.Check.Issues.Count > 0)
+                ShowIssues("Soát điểm tạo từ chữ cao độ", res.CreatedCount + " điểm đã tạo", res.Check, res.ParseErrors);
+        }
+
         [CommandMethod("YT_KS_SOATDIEM")]
         [RibbonCommand(Discipline.KhaoSat, "Soát\nđiểm đo", Glyph = "✓", Order = 20,
             TooltipTitle = "Soát điểm đo",
@@ -82,7 +117,8 @@ namespace YFaster.Civil3D.KhaoSat
                             + ", khoảng cách điểm trung vị " + c.MedianSpacing.ToString("0.0", Cu) + " m: " + c.ErrorCount + " lỗi, " + c.WarningCount + " cảnh báo.");
             foreach (var n in res.Notes) ed.WriteMessage("\n[YFaster] " + n);
             if (c.Issues.Count == 0 && res.ParseErrors.Count == 0) return;
-            ShowIssues("Soát điểm đo", src.Source == PointSource.Tep ? Path.GetFileName(src.FilePath ?? string.Empty) : "COGO point trong bản vẽ",
+            ShowIssues("Soát điểm đo", src.Source == PointSource.Tep ? Path.GetFileName(src.FilePath ?? string.Empty)
+                       : src.Source == PointSource.ChuCaoDo ? "Chữ cao độ trong bản vẽ" : "COGO point trong bản vẽ",
                        c, res.ParseErrors);
         }
 

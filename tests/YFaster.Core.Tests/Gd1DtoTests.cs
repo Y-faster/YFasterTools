@@ -13,6 +13,7 @@ namespace YFaster.Core.Tests
         [InlineData(typeof(ImportPointsInput))]
         [InlineData(typeof(ImportPointsResult))]
         [InlineData(typeof(CheckPointsInput))]
+        [InlineData(typeof(TextToPointsInput))]
         [InlineData(typeof(CheckPointsResult))]
         [InlineData(typeof(BuildSurfaceInput))]
         [InlineData(typeof(BuildSurfaceResult))]

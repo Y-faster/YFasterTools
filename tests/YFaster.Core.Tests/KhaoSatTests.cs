@@ -185,3 +185,50 @@ namespace YFaster.Core.Tests
         }
     }
 }
+
+namespace YFaster.Core.Tests
+{
+    using YFaster.Core.KhaoSat;
+
+    public class TextElevationTests
+    {
+        [Theory]
+        [InlineData("853.00", 853.0)]
+        [InlineData("{\\fArial|b0|i0|c0|p34;853.50}", 853.5)]
+        [InlineData("+12,35", 12.35)]
+        [InlineData("Z=5.2", 5.2)]
+        [InlineData("CĐ: 4.10m", 4.10)]
+        [InlineData("-1.5", -1.5)]
+        public void Parses(string raw, double v)
+        {
+            Assert.True(TextElevation.TryParse(raw, out double z));
+            Assert.Equal(v, z, 9);
+        }
+
+        [Theory]
+        [InlineData("D300")]
+        [InlineData("i=2%")]
+        [InlineData("Km1+200")]
+        [InlineData("Cống 2")]
+        [InlineData("")]
+        public void Rejects(string raw) => Assert.False(TextElevation.TryParse(raw, out _));
+
+        [Fact]
+        public void ToPoints_LayerFilter_ZMismatch_TopoNote()
+        {
+            var r = TextElevation.ToPoints(new[]
+            {
+                new TextSample { Text = "853.00", X = 1, Y = 2, Z = 853, Layer = "C-TOPO-MINR" },
+                new TextSample { Text = "855.00", X = 3, Y = 4, Z = 854, Layer = "C-TOPO-MAJR" },
+                new TextSample { Text = "D300", Layer = "C-TOPO-MINR" },
+                new TextSample { Text = "9.9", Layer = "KHAC" },
+            }, new[] { "c-topo-minr", "C-TOPO-MAJR" });
+            Assert.Equal(2, r.Points.Count);
+            Assert.Equal(2, r.Points[0].Northing);
+            Assert.Equal(1, r.Points[0].Easting);
+            Assert.Equal(1, r.NonNumeric);
+            Assert.Equal(1, r.ZMismatch);
+            Assert.Contains(r.Notes, n => n.Contains("đồng mức"));
+        }
+    }
+}

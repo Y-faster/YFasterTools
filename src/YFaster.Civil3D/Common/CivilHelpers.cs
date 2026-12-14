@@ -47,6 +47,43 @@ namespace YFaster.Civil3D.Common
             return names;
         }
 
+        /// <summary>
+        /// Đọc TEXT/MTEXT trong Model Space (hoặc theo danh sách handle). Vị trí: TEXT căn trái dưới → Position,
+        /// căn khác → AlignmentPoint; MTEXT → Location. Nội dung MTEXT lấy dạng thuần (Text).
+        /// </summary>
+        public static List<TextSample> ReadTexts(AcadServiceContext ctx, IEnumerable<string>? handles)
+        {
+            var tr = ctx.Transaction;
+            IEnumerable<AcDb.ObjectId> ids;
+            var hs = handles?.Where(h => !string.IsNullOrWhiteSpace(h)).ToList();
+            if (hs != null && hs.Count > 0)
+            {
+                ids = hs.Select(h => YFaster.AutoCAD.Infrastructure.DrawingHelpers.FromHandle(ctx.Database, h, "chữ")).ToList();
+            }
+            else
+            {
+                var bt = (AcDb.BlockTable)tr.GetObject(ctx.Database.BlockTableId, AcDb.OpenMode.ForRead);
+                var ms = (AcDb.BlockTableRecord)tr.GetObject(bt[AcDb.BlockTableRecord.ModelSpace], AcDb.OpenMode.ForRead);
+                ids = ms.Cast<AcDb.ObjectId>().ToList();
+            }
+
+            var list = new List<TextSample>();
+            foreach (var id in ids)
+            {
+                var obj = tr.GetObject(id, AcDb.OpenMode.ForRead);
+                if (obj is AcDb.DBText t)
+                {
+                    var p = t.Justify == AcDb.AttachmentPoint.BaseLeft ? t.Position : t.AlignmentPoint;
+                    list.Add(new TextSample { Text = t.TextString, X = p.X, Y = p.Y, Z = p.Z, Layer = t.Layer, Handle = t.Handle.ToString() });
+                }
+                else if (obj is AcDb.MText m)
+                {
+                    list.Add(new TextSample { Text = m.Text, X = m.Location.X, Y = m.Location.Y, Z = m.Location.Z, Layer = m.Layer, Handle = m.Handle.ToString() });
+                }
+            }
+            return list;
+        }
+
         /// <summary>Hàm lấy cao độ trên mặt; điểm ngoài mặt → null.</summary>
         public static ElevationSampler Sampler(CivilDb.Surface surface)
             => (x, y) =>
@@ -78,6 +115,14 @@ namespace YFaster.Civil3D.Common
                 errors.AddRange(parsed.Errors);
                 notes.AddRange(parsed.Notes);
                 return parsed.Points;
+            }
+
+            if (src.Source == PointSource.ChuCaoDo)
+            {
+                var conv = TextElevation.ToPoints(ReadTexts(ctx, null), src.TextLayers);
+                notes.AddRange(conv.Notes);
+                if (conv.Points.Count == 0) notes.Add("Không có chữ cao độ nào (TEXT/MTEXT chứa một số) trên layer đã chọn.");
+                return conv.Points;
             }
 
             var doc = CivilDoc(ctx);

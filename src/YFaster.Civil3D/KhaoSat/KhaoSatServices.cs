@@ -52,11 +52,18 @@ namespace YFaster.Civil3D.KhaoSat
                 return res;
             }
 
+            CreatePoints(ctx, context, parsed.Points, res);
+            return res;
+        }
+
+        /// <summary>Tạo COGO point (tên, mô tả) và đưa vào Point Group res.PointGroupName; ghi số hiệu vào res.</summary>
+        internal static void CreatePoints(AcadServiceContext ctx, ServiceContext context, List<SurveyPoint> points, ImportPointsResult res)
+        {
             var doc = CivilHelpers.CivilDoc(ctx);
             var tr = ctx.Transaction;
             var numbers = new List<uint>();
             int renameFailed = 0;
-            foreach (var p in parsed.Points)
+            foreach (var p in points)
             {
                 AcDb.ObjectId id = doc.CogoPoints.Add(new Point3d(p.Easting, p.Northing, p.Elevation), p.Description ?? string.Empty, true);
                 var cp = (CivilDb.CogoPoint)tr.GetObject(id, AcDb.OpenMode.ForWrite);
@@ -68,6 +75,7 @@ namespace YFaster.Civil3D.KhaoSat
                 numbers.Add(cp.PointNumber);
             }
             res.CreatedCount = numbers.Count;
+            if (numbers.Count == 0) return;
             res.FirstPointNumber = numbers.Min();
             res.LastPointNumber = numbers.Max();
             if (renameFailed > 0)
@@ -76,7 +84,6 @@ namespace YFaster.Civil3D.KhaoSat
             AddToPointGroup(ctx, res.PointGroupName, numbers);
             context.Info("Đã tạo " + res.CreatedCount + " COGO point (số " + res.FirstPointNumber + "–" + res.LastPointNumber
                          + "), nhóm \"" + res.PointGroupName + "\".");
-            return res;
         }
 
         /// <summary>Tạo Point Group (hoặc thêm vào nhóm có sẵn dùng truy vấn chuẩn) với danh sách số hiệu điểm.</summary>
@@ -106,6 +113,34 @@ namespace YFaster.Civil3D.KhaoSat
                 if (s[i] != start) sb.Append('-').Append(s[i].ToString(CultureInfo.InvariantCulture));
             }
             return sb.ToString();
+        }
+    }
+
+    /// <summary>YT_KS_CHUDIEM: chữ cao độ (TEXT/MTEXT) → COGO point.</summary>
+    public sealed class TextToPointsService : CommandService<TextToPointsInput, ImportPointsResult>
+    {
+        public override string CommandName => "YT_KS_CHUDIEM";
+        public override CommandAccess Access => CommandAccess.Write;
+
+        protected override ImportPointsResult Execute(TextToPointsInput input, ServiceContext context)
+        {
+            var ctx = CivilHelpers.RequireContext(context, CommandName);
+            var conv = TextElevation.ToPoints(CivilHelpers.ReadTexts(ctx, input.Handles), input.Layers);
+            if (conv.Points.Count == 0) throw new ServiceException("Không có chữ cao độ nào (TEXT/MTEXT chứa một số) trong phạm vi đã chọn.");
+            var res = new ImportPointsResult
+            {
+                ParsedCount = conv.Points.Count,
+                Notes = conv.Notes,
+                Check = PointChecker.Check(conv.Points, input.Check),
+                PointGroupName = string.IsNullOrWhiteSpace(input.PointGroupName) ? "CHU_CAO_DO" : input.PointGroupName.Trim(),
+            };
+            if (context.DryRun)
+            {
+                context.Info("Xem trước: sẽ tạo " + conv.Points.Count + " COGO point từ chữ cao độ.");
+                return res;
+            }
+            ImportPointsService.CreatePoints(ctx, context, conv.Points, res);
+            return res;
         }
     }
 

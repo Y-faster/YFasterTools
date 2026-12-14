@@ -17,6 +17,7 @@ PackageReference, tên lệnh `YT_` qua `CommandNameRules`, mọi lệnh có d�
 | Lệnh | Panel | Ghi bản vẽ | Dịch vụ / DTO | Việc làm |
 |---|---|---|---|---|
 | `YT_KS_NHAPDIEM` | Khảo sát | Có | `ImportPointsService` / `ImportPointsInput` → `ImportPointsResult` | Đọc tệp TXT/CSV, soát, tạo COGO point + Point Group |
+| `YT_KS_CHUDIEM` | Khảo sát | Có | `TextToPointsService` / `TextToPointsInput` → `ImportPointsResult` | Chữ cao độ TEXT/MTEXT → COGO point |
 | `YT_KS_SOATDIEM` | Khảo sát | Không | `CheckPointsService` / `CheckPointsInput` → `CheckPointsResult` | Soát điểm từ tệp hoặc COGO point |
 | `YT_KS_TAOMAT` | Khảo sát | Có | `BuildSurfaceService` / `BuildSurfaceInput` → `BuildSurfaceResult` | Dựng TinSurface, bỏ điểm trống/trùng |
 | `YT_KS_BANGTOADO` | Khảo sát | Không | `CoordinateTableService` / `CoordinateTableInput` → `CoordinateTableResult` | Bảng tọa độ, ghi .xlsx |
@@ -37,7 +38,17 @@ Lệnh có bảng riêng (tọa độ, khối lượng) xuất workbook định 
 - Thứ tự cột: `PNEZD`, `PENZD`, `NEZD`, `ENZD` hoặc `TuDong`. Tự nhận: có tên điểm nếu cột 1–3 là số; Bắc trước nếu cột thứ nhất
   trong khoảng 0,8–2,7 triệu m và cột thứ hai 0,1–1 triệu m (VN2000); không phân biệt được thì mặc định Bắc trước và ghi chú.
 - Dòng sai trả về `Errors` kèm số dòng, không dừng cả tệp.
-- **Chưa hỗ trợ:** `.dwg` (điểm dạng block/text), `.ntd`. Chờ tệp mẫu của Yan để chốt định dạng.
+- **Chưa hỗ trợ:** `.ntd`.
+
+## Chữ cao độ trong bản vẽ (`TextElevation`, nguồn `ChuCaoDo`)
+
+Chốt theo tệp mẫu của Yan (14/12/2026): 702 MTEXT trên layer `C-TOPO-MINR`/`C-TOPO-MAJR` (nhãn đường đồng mức Civil 3D đã phá
+khối, cách 0,5 m / 2,5 m), nội dung chỉ là số `853.00`, căn giữa, Z điểm chèn = cao độ. Quy tắc:
+- Vị trí: TEXT căn trái dưới → Position, căn khác → AlignmentPoint; MTEXT → Location.
+- Cao độ = số ghi trên chữ (bỏ mã định dạng MTEXT; nhận tiền tố Z/H/CĐ/Cao độ, hậu tố m, dấu phẩy thập phân). Chữ khác
+  ("D300", "i=2%", "Km1+200") bị bỏ qua. Z điểm chèn khác số ghi → dùng số ghi, có ghi chú.
+- Nguồn `ChuCaoDo` dùng được cho YT_KS_SOATDIEM, YT_KS_TAOMAT, YT_KS_BANGTOADO; YT_KS_CHUDIEM tạo COGO point.
+- Nhãn đồng mức chỉ cho điểm dọc đường đồng mức: soát đột biến có thể báo nhiều cảnh báo hơn bình thường.
 
 ## Soát điểm (`PointChecker`)
 

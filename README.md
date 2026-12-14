@@ -41,6 +41,7 @@ YFaster.sln
 | Lệnh | Tab / Panel | Chức năng |
 |---|---|---|
 | `YT_KS_NHAPDIEM` | YT Civil 3D / Khảo sát | Nhập điểm đo TXT/CSV (tự nhận cột, X = Bắc), soát lỗi, tạo COGO point + Point Group |
+| `YT_KS_CHUDIEM` | YT Civil 3D / Khảo sát | Chữ cao độ (TEXT/MTEXT) trong bản vẽ thành COGO point |
 | `YT_KS_SOATDIEM` | YT Civil 3D / Khảo sát | Soát điểm: trùng tên/vị trí, cao độ trống, ngoài khoảng, đột biến |
 | `YT_KS_TAOMAT` | YT Civil 3D / Khảo sát | Dựng TinSurface từ tệp hoặc COGO point, bỏ điểm trống/trùng |
 | `YT_KS_BANGTOADO` | YT Civil 3D / Khảo sát | Bảng tọa độ X (Bắc) / Y (Đông) / Z, xuất Excel |

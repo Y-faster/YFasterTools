@@ -83,15 +83,29 @@ namespace YFaster.Civil3D.Common
             return r.Status == PromptStatus.OK ? r.ObjectId : ObjectId.Null;
         }
 
+        /// <summary>Danh sách layer, cách nhau bằng dấu phẩy; Enter = mọi layer; Esc → null.</summary>
+        public static System.Collections.Generic.List<string>? Layers(Editor ed)
+        {
+            string? s = Text(ed, "Layer chứa chữ cao độ, cách nhau dấu phẩy (Enter = mọi layer)", string.Empty);
+            if (s == null) return null;
+            return new System.Collections.Generic.List<string>(
+                System.Linq.Enumerable.Where(System.Linq.Enumerable.Select(s.Split(','), x => x.Trim()), x => x.Length > 0));
+        }
+
         /// <summary>Hỏi nguồn điểm: tệp (hộp thoại mở tệp) hoặc COGO point trong bản vẽ (tên Point Group, Enter = tất cả).</summary>
         public static PointSourceInput? PointSource(Editor ed)
         {
-            string? k = Keyword(ed, "Nguồn điểm", "Tep", ("Tep", "Tệp"), ("BanVe", "Bản vẽ"));
+            string? k = Keyword(ed, "Nguồn điểm", "Tep", ("Tep", "Tệp"), ("BanVe", "COGO point"), ("Chu", "Chữ cao độ"));
             if (k == null) return null;
             if (k == "Tep")
             {
                 string? f = OpenFile("Chọn tệp điểm đo", PointFileFilter);
                 return f == null ? null : new PointSourceInput { Source = YFaster.Core.KhaoSat.PointSource.Tep, FilePath = f };
+            }
+            if (k == "Chu")
+            {
+                var layers = Layers(ed);
+                return layers == null ? null : new PointSourceInput { Source = YFaster.Core.KhaoSat.PointSource.ChuCaoDo, TextLayers = layers };
             }
             string? g = Text(ed, "Tên Point Group (Enter = mọi COGO point)", string.Empty);
             if (g == null) return null;

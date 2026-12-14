@@ -10,16 +10,29 @@ namespace YFaster.Core.KhaoSat
         Tep = 0,
         /// <summary>COGO point trong bản vẽ (lọc theo PointGroupName nếu có).</summary>
         BanVe = 1,
+        /// <summary>Chữ cao độ (TEXT/MTEXT chứa một số) trong Model Space, lọc theo TextLayers.</summary>
+        ChuCaoDo = 2,
     }
 
     [Description("Tham số chung chọn nguồn điểm: tệp hoặc COGO point trong bản vẽ.")]
     public sealed class PointSourceInput
     {
-        [Description("Tep = đọc tệp TXT/CSV; BanVe = COGO point trong bản vẽ.")] public PointSource Source { get; set; } = PointSource.Tep;
+        [Description("Tep = đọc tệp TXT/CSV; BanVe = COGO point trong bản vẽ; ChuCaoDo = chữ ghi cao độ (TEXT/MTEXT) trong bản vẽ.")] public PointSource Source { get; set; } = PointSource.Tep;
         [Description("Đường dẫn tệp điểm (khi Source = Tep).")] public string? FilePath { get; set; }
         [Description("Thứ tự cột của tệp. TuDong = tự nhận dạng.")] public PointColumnOrder Order { get; set; } = PointColumnOrder.TuDong;
         [Description("Dấu phân cách cột của tệp. TuDong = tự nhận dạng.")] public PointDelimiter Delimiter { get; set; } = PointDelimiter.TuDong;
         [Description("Khi Source = BanVe: chỉ lấy điểm thuộc Point Group này. Bỏ trống = mọi COGO point.")] public string? PointGroupName { get; set; }
+        [Description("Khi Source = ChuCaoDo: chỉ lấy chữ trên các layer này. Rỗng = mọi layer.")] public List<string> TextLayers { get; set; } = new List<string>();
+    }
+
+    // ---------- YT_KS_CHUDIEM ----------
+    [Description("Tham số YT_KS_CHUDIEM: chuyển chữ cao độ (TEXT/MTEXT) trong bản vẽ thành COGO point.")]
+    public sealed class TextToPointsInput
+    {
+        [Description("Chỉ lấy chữ trên các layer này. Rỗng = mọi layer.")] public List<string> Layers { get; set; } = new List<string>();
+        [Description("Chỉ lấy chữ có handle trong danh sách (chọn trên màn hình). Rỗng = mọi chữ trong Model Space.")] public List<string> Handles { get; set; } = new List<string>();
+        [Description("Tên Point Group cho các điểm tạo ra.")] public string PointGroupName { get; set; } = "CHU_CAO_DO";
+        [Description("Tham số soát điểm chạy trước khi tạo.")] public PointCheckOptions Check { get; set; } = new PointCheckOptions();
     }
 
     // ---------- YT_KS_NHAPDIEM ----------
