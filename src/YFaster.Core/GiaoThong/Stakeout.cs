@@ -1,0 +1,303 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.Linq;
+using YFaster.Core.Export;
+
+namespace YFaster.Core.GiaoThong
+{
+    /// <summary>Loại cọc. Giá trị nhỏ được ưu tiên đặt tên khi nhiều cọc trùng lý trình.</summary>
+    public enum StakeKind
+    {
+        /// <summary>Cọc Km (bội số 1000 m).</summary>
+        Km = 0,
+        /// <summary>Cọc trăm mét H1..H9.</summary>
+        H = 1,
+        /// <summary>Tiếp đầu TĐ.</summary>
+        TiepDau = 2,
+        /// <summary>Nối đầu NĐ (đầu cung tròn khi có chuyển tiếp).</summary>
+        NoiDau = 3,
+        /// <summary>Điểm giữa đường cong P.</summary>
+        GiuaCong = 4,
+        /// <summary>Nối cuối NC.</summary>
+        NoiCuoi = 5,
+        /// <summary>Tiếp cuối TC.</summary>
+        TiepCuoi = 6,
+        /// <summary>Cọc người dùng thêm (cống, cầu, giao cắt...).</summary>
+        BoSung = 7,
+        /// <summary>Đầu tuyến.</summary>
+        DauTuyen = 8,
+        /// <summary>Cuối tuyến.</summary>
+        CuoiTuyen = 9,
+        /// <summary>Cọc chi tiết rải đều.</summary>
+        ChiTiet = 10,
+    }
+
+    [Description("Cọc người dùng thêm: tên và lý trình.")]
+    public sealed class ExtraStake
+    {
+        [Description("Tên cọc, ví dụ C.Cống1.")] public string Name { get; set; } = string.Empty;
+        [Description("Lý trình (m).")] public double Station { get; set; }
+    }
+
+    [Description("Tham số YT_GT_COC: rải cọc trên tuyến và lập bảng tọa độ cọc.")]
+    public sealed class StakeoutInput
+    {
+        [Description("Tên tuyến (Alignment).")] public string AlignmentName { get; set; } = string.Empty;
+        [Description("Tên trắc dọc thiết kế (Profile) của tuyến để lấy cao độ thiết kế. Bỏ trống = không lấy.")] public string? ProfileName { get; set; }
+        [Description("Tên mặt tự nhiên (Surface) để lấy cao độ tự nhiên tại cọc. Bỏ trống = không lấy.")] public string? SurfaceName { get; set; }
+        [Description("Khoảng cách cọc chi tiết trên đoạn thẳng (m), rải theo bội số lý trình. 0 = không rải.")] public double DetailInterval { get; set; } = 20;
+        [Description("Khoảng cách cọc chi tiết trong đường cong (m). Bỏ trống = bằng DetailInterval. 0 = không rải trong cong.")] public double? CurveInterval { get; set; }
+        [Description("Rải cọc Km (bội số 1000 m).")] public bool IncludeKm { get; set; } = true;
+        [Description("Rải cọc H1..H9 (bội số 100 m).")] public bool IncludeH { get; set; } = true;
+        [Description("Rải cọc chủ yếu đường cong TĐ, NĐ, P, NC, TC.")] public bool IncludeCurvePoints { get; set; } = true;
+        [Description("Thêm cọc đầu tuyến, cuối tuyến.")] public bool IncludeStartEnd { get; set; } = true;
+        [Description("Tiền tố tên cọc chi tiết, đánh số liên tục theo lý trình (C1, C2...). Rỗng = chỉ số (1, 2...).")] public string DetailPrefix { get; set; } = "C";
+        [Description("Cọc bổ sung (cống, cầu, giao cắt...).")] public List<ExtraStake> ExtraStakes { get; set; } = new List<ExtraStake>();
+        [Description("Vẽ vạch cọc và tên cọc vào bản vẽ.")] public bool Draw { get; set; } = true;
+        [Description("Xóa vạch/tên cọc YFaster đã vẽ trước đó của cùng tuyến trước khi vẽ lại.")] public bool ReplaceOld { get; set; } = true;
+        [Description("Layer vẽ cọc.")] public string LayerName { get; set; } = "YT_GT_COC";
+        [Description("Chiều dài vạch cọc vuông góc tuyến (đơn vị bản vẽ), chia đều hai bên tim.")] public double TickLength { get; set; } = 4;
+        [Description("Chiều cao chữ tên cọc (đơn vị bản vẽ).")] public double TextHeight { get; set; } = 2;
+        [Description("Tệp .xlsx cần ghi bảng tọa độ cọc. Bỏ trống = không ghi.")] public string? ExcelPath { get; set; }
+    }
+
+    [Description("Một cọc.")]
+    public sealed class StakeRow
+    {
+        [Description("Số thứ tự, từ 1.")] public int No { get; set; }
+        [Description("Tên cọc.")] public string Name { get; set; } = string.Empty;
+        public StakeKind Kind { get; set; }
+        [Description("Lý trình (m).")] public double Station { get; set; }
+        [Description("Lý trình dạng Km0+000.00.")] public string StationText { get; set; } = string.Empty;
+        [Description("Khoảng cách lẻ tới cọc trước (m).")] public double Distance { get; set; }
+        [Description("Khoảng cách cộng dồn từ đầu tuyến (m).")] public double Cumulative { get; set; }
+        [Description("X (Bắc).")] public double Northing { get; set; }
+        [Description("Y (Đông).")] public double Easting { get; set; }
+        [Description("Cao độ tự nhiên (m), null nếu không lấy hoặc ngoài mặt.")] public double? ExistingZ { get; set; }
+        [Description("Cao độ thiết kế (m), null nếu không lấy hoặc ngoài trắc dọc.")] public double? DesignZ { get; set; }
+        [Description("Chênh cao TK − TN (m), dương = đắp. Null khi thiếu một trong hai cao độ.")] public double? Height { get; set; }
+
+        /// <summary>Tính lại <see cref="Height"/> từ ExistingZ, DesignZ.</summary>
+        public void UpdateHeight() => Height = ExistingZ.HasValue && DesignZ.HasValue ? DesignZ - ExistingZ : null;
+        [Description("Tên khác trùng lý trình, ghi chú.")] public string Note { get; set; } = string.Empty;
+    }
+
+    [Description("Kết quả YT_GT_COC.")]
+    public sealed class StakeoutResult
+    {
+        public string AlignmentName { get; set; } = string.Empty;
+        [Description("Lý trình đầu tuyến (m).")] public double StartStation { get; set; }
+        [Description("Lý trình cuối tuyến (m).")] public double EndStation { get; set; }
+        public List<StakeRow> Stakes { get; set; } = new List<StakeRow>();
+        [Description("Số đường cong (đỉnh) trên tuyến.")] public int CurveCount { get; set; }
+        [Description("Số cọc đã vẽ.")] public int DrawnCount { get; set; }
+        [Description("Số đối tượng cọc cũ đã xóa.")] public int ErasedCount { get; set; }
+        [Description("Tệp .xlsx đã ghi.")] public string ExcelPath { get; set; } = string.Empty;
+        public List<string> Notes { get; set; } = new List<string>();
+    }
+
+    /// <summary>Sinh danh sách cọc theo lý trình (chưa có tọa độ). Thuần, kiểm thử được. HỢP ĐỒNG.</summary>
+    public static class StakeoutBuilder
+    {
+        /// <summary>Các cọc cách nhau không quá giá trị này (m) coi là trùng.</summary>
+        public const double MergeTolerance = 0.005;
+
+        /// <summary>Số cọc tối đa (chống nhập khoảng cách quá nhỏ).</summary>
+        public const int MaxStakes = 100000;
+
+        /// <summary>
+        /// Quy tắc: Km = bội 1000; H = bội 100 không phải bội 1000, tên H1..H9; cọc chủ yếu đường cong TĐn/NĐn/Pn/NCn/TCn theo số đỉnh;
+        /// chi tiết = bội DetailInterval trên đoạn thẳng và bội CurveInterval trong (TĐ, TC), đánh số liên tục theo lý trình.
+        /// Cọc trùng lý trình (≤ MergeTolerance) gộp: tên lấy loại ưu tiên nhất (StakeKind nhỏ nhất), tên còn lại vào Note
+        /// (bỏ tên cọc chi tiết). Cọc ngoài [đầu, cuối] tuyến bị bỏ, có ghi chú.
+        /// </summary>
+        public static List<StakeRow> Build(double startStation, double endStation, IReadOnlyList<CurveGroup> curves,
+                                           StakeoutInput options, List<string>? notes = null)
+        {
+            if (options == null) throw new ArgumentNullException(nameof(options));
+            if (!(endStation > startStation)) throw new ArgumentException("Lý trình cuối phải lớn hơn lý trình đầu.");
+            curves ??= new List<CurveGroup>();
+            notes ??= new List<string>();
+            if (options.DetailInterval < 0) throw new ArgumentException("Khoảng cách cọc chi tiết không được âm.");
+            double curveStep = options.CurveInterval ?? options.DetailInterval;
+            if (curveStep < 0) throw new ArgumentException("Khoảng cách cọc trong cong không được âm.");
+
+            var raw = new List<(double Sta, StakeKind Kind, string Name)>();
+            void Add(double s, StakeKind k, string n)
+            {
+                if (s < startStation - MergeTolerance || s > endStation + MergeTolerance) return;
+                raw.Add((Math.Min(Math.Max(s, startStation), endStation), k, n));
+                if (raw.Count > MaxStakes) throw new ArgumentException("Quá " + MaxStakes + " cọc: tăng khoảng cách cọc.");
+            }
+
+            if (options.IncludeStartEnd)
+            {
+                Add(startStation, StakeKind.DauTuyen, "Đầu tuyến");
+                Add(endStation, StakeKind.CuoiTuyen, "Cuối tuyến");
+            }
+
+            if (options.IncludeKm || options.IncludeH)
+            {
+                long first = (long)Math.Ceiling((startStation - MergeTolerance) / 100.0);
+                long last = (long)Math.Floor((endStation + MergeTolerance) / 100.0);
+                if (last - first > MaxStakes) throw new ArgumentException("Tuyến quá dài.");
+                for (long i = first; i <= last; i++)
+                {
+                    long h = ((i % 10) + 10) % 10;
+                    long km = (i - h) / 10;
+                    if (h == 0 && options.IncludeKm) Add(i * 100.0, StakeKind.Km, "Km" + km.ToString(CultureInfo.InvariantCulture));
+                    else if (h != 0 && options.IncludeH) Add(i * 100.0, StakeKind.H, "H" + h.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+
+            if (options.IncludeCurvePoints)
+            {
+                foreach (var c in curves)
+                {
+                    string n = c.Index.ToString(CultureInfo.InvariantCulture);
+                    Add(c.StartStation, StakeKind.TiepDau, "TĐ" + n);
+                    if (c.ArcStartStation.HasValue) Add(c.ArcStartStation.Value, StakeKind.NoiDau, "NĐ" + n);
+                    Add(c.MidStation, StakeKind.GiuaCong, "P" + n);
+                    if (c.ArcEndStation.HasValue) Add(c.ArcEndStation.Value, StakeKind.NoiCuoi, "NC" + n);
+                    Add(c.EndStation, StakeKind.TiepCuoi, "TC" + n);
+                }
+            }
+
+            foreach (var x in options.ExtraStakes ?? new List<ExtraStake>())
+            {
+                if (x == null) continue;
+                string name = string.IsNullOrWhiteSpace(x.Name) ? "Cọc bổ sung" : x.Name.Trim();
+                if (x.Station < startStation - MergeTolerance || x.Station > endStation + MergeTolerance)
+                    notes.Add("Bỏ cọc \"" + name + "\" lý trình " + StationFormatter.Format(x.Station) + ": ngoài phạm vi tuyến.");
+                else Add(x.Station, StakeKind.BoSung, name);
+            }
+
+            // Cọc chi tiết: bội số khoảng cách, đánh số sau khi gộp
+            bool InCurve(double s) => curves.Any(c => s > c.StartStation + MergeTolerance && s < c.EndStation - MergeTolerance);
+            AddMultiples(startStation, endStation, options.DetailInterval, s => !InCurve(s), Add);
+            AddMultiples(startStation, endStation, curveStep, InCurve, Add);
+
+            // Gộp theo lý trình
+            var sorted = raw.OrderBy(r => r.Sta).ThenBy(r => r.Kind).ToList();
+            var clusters = new List<List<(double Sta, StakeKind Kind, string Name)>>();
+            foreach (var r in sorted)
+            {
+                if (clusters.Count > 0 && r.Sta - clusters[clusters.Count - 1][0].Sta <= MergeTolerance) clusters[clusters.Count - 1].Add(r);
+                else clusters.Add(new List<(double, StakeKind, string)> { r });
+            }
+
+            var rows = new List<StakeRow>();
+            int detailNo = 0;
+            string prefix = options.DetailPrefix ?? string.Empty;
+            foreach (var cl in clusters)
+            {
+                var best = cl.OrderBy(r => r.Kind).First();
+                string name = best.Name;
+                if (best.Kind == StakeKind.ChiTiet)
+                {
+                    detailNo++;
+                    name = prefix + detailNo.ToString(CultureInfo.InvariantCulture);
+                }
+                var others = cl.Where(r => r.Kind != StakeKind.ChiTiet && !(r.Kind == best.Kind && r.Name == best.Name))
+                               .Select(r => r.Name).Distinct().ToList();
+                // Lý trình đại diện: của cọc ưu tiên nhất (Km/H/đường cong chính xác hơn cọc chi tiết tính bằng phép nhân)
+                rows.Add(new StakeRow { Name = name, Kind = best.Kind, Station = best.Sta, Note = string.Join(", ", others) });
+            }
+
+            double prev = startStation;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var r = rows[i];
+                r.No = i + 1;
+                r.StationText = StationFormatter.Format(r.Station);
+                r.Distance = i == 0 ? r.Station - startStation : r.Station - prev;
+                r.Cumulative = r.Station - startStation;
+                prev = r.Station;
+            }
+            return rows;
+        }
+
+        private static void AddMultiples(double start, double end, double step, Func<double, bool> accept, Action<double, StakeKind, string> add)
+        {
+            if (!(step > 0)) return;
+            if ((end - start) / step > MaxStakes) throw new ArgumentException("Quá " + MaxStakes + " cọc: tăng khoảng cách cọc.");
+            long first = (long)Math.Ceiling((start - MergeTolerance) / step);
+            long last = (long)Math.Floor((end + MergeTolerance) / step);
+            for (long i = first; i <= last; i++)
+            {
+                double s = Math.Round(i * step, 6);
+                if (accept(s)) add(s, StakeKind.ChiTiet, string.Empty);
+            }
+        }
+
+        public static string KindText(StakeKind k)
+        {
+            switch (k)
+            {
+                case StakeKind.Km: return "Cọc Km";
+                case StakeKind.H: return "Cọc H";
+                case StakeKind.TiepDau: return "Tiếp đầu";
+                case StakeKind.NoiDau: return "Nối đầu";
+                case StakeKind.GiuaCong: return "Giữa cong";
+                case StakeKind.NoiCuoi: return "Nối cuối";
+                case StakeKind.TiepCuoi: return "Tiếp cuối";
+                case StakeKind.BoSung: return "Bổ sung";
+                case StakeKind.DauTuyen: return "Đầu tuyến";
+                case StakeKind.CuoiTuyen: return "Cuối tuyến";
+                default: return "Chi tiết";
+            }
+        }
+    }
+
+    /// <summary>Bảng tọa độ cọc: tiêu đề cột, dòng hiển thị, sheet Excel.</summary>
+    public static class StakeTable
+    {
+        public static readonly string[] Headers =
+        {
+            "STT", "Tên cọc", "Lý trình", "K.cách lẻ (m)", "K.cách cộng dồn (m)", "X (Bắc)", "Y (Đông)",
+            "Cao độ TN (m)", "Cao độ TK (m)", "Đào(−)/Đắp(+) (m)", "Loại", "Ghi chú",
+        };
+
+        public static List<IReadOnlyList<string>> Rows(IEnumerable<StakeRow> stakes, IFormatProvider fmt)
+        {
+            string N(double? v, string f) => v.HasValue ? v.Value.ToString(f, fmt) : string.Empty;
+            return stakes.Select(s => (IReadOnlyList<string>)new[]
+            {
+                s.No.ToString(fmt), s.Name, s.StationText, s.Distance.ToString("0.00", fmt), s.Cumulative.ToString("0.00", fmt),
+                s.Northing.ToString("0.000", fmt), s.Easting.ToString("0.000", fmt), N(s.ExistingZ, "0.00"), N(s.DesignZ, "0.00"),
+                s.Height.HasValue ? (s.Height.Value >= 0 ? "+" : string.Empty) + s.Height.Value.ToString("0.00", fmt) : string.Empty,
+                StakeoutBuilder.KindText(s.Kind), s.Note,
+            }).ToList();
+        }
+
+        public static XlsxWorkbook ToWorkbook(StakeoutResult res)
+        {
+            if (res == null) throw new ArgumentNullException(nameof(res));
+            var wb = new XlsxWorkbook();
+            var sh = wb.AddSheet(string.IsNullOrWhiteSpace(res.AlignmentName) ? "Toa do coc" : res.AlignmentName);
+            sh.TitleLines.Add("BẢNG TỌA ĐỘ CỌC: " + res.AlignmentName);
+            sh.TitleLines.Add("Lý trình " + StationFormatter.Format(res.StartStation) + " – " + StationFormatter.Format(res.EndStation)
+                              + ". Tọa độ X hướng Bắc, Y hướng Đông. Đào(−)/Đắp(+) = cao độ TK − TN.");
+            sh.Headers.AddRange(Headers);
+            sh.ColumnFormats[3] = "0.00";
+            sh.ColumnFormats[4] = "0.00";
+            sh.ColumnFormats[5] = "0.000";
+            sh.ColumnFormats[6] = "0.000";
+            sh.ColumnFormats[7] = "0.00";
+            sh.ColumnFormats[8] = "0.00";
+            sh.ColumnFormats[9] = "+0.00;-0.00;0.00";
+            sh.ColumnWidths[0] = 6;
+            sh.ColumnWidths[1] = 12;
+            sh.ColumnWidths[2] = 14;
+            sh.ColumnWidths[5] = 15;
+            sh.ColumnWidths[6] = 15;
+            sh.ColumnWidths[11] = 24;
+            foreach (var s in res.Stakes)
+                sh.AddRow(s.No, s.Name, s.StationText, s.Distance, s.Cumulative, s.Northing, s.Easting, s.ExistingZ, s.DesignZ, s.Height,
+                          StakeoutBuilder.KindText(s.Kind), s.Note);
+            return wb;
+        }
+    }
+}
