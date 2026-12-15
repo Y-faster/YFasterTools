@@ -103,6 +103,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
             _tol = TnFormKit.Number((decimal)(last.InvertTolerance * 1000), 0, 100, 0, 1);
             t.Controls.Add(_tol, 1, 7);
             _cover.CheckedChanged += (s, e) => { loc.Enabled = _coverManual.Enabled = _cover.Checked; };
+            loc.Enabled = _coverManual.Enabled = _cover.Checked;
             var gChk = TnFormKit.Group("Kiểm tra", t);
 
             // Mặt đất
