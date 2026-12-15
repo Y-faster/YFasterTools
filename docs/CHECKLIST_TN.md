@@ -1,0 +1,47 @@
+# Checklist nghiệm thu Thoát nước P1 (bộ môn Thoát nước, Civil 3D 2026)
+
+Ba lệnh: `YT_TN_QAQC` (soát mạng cống), `YT_TN_THONGKE` (thống kê cống, giếng, hào), `YT_TN_GIENG` (đánh số giếng).
+Đặc tả: `docs/specs/TN-dac-ta.md`.
+
+**Cài bản thử:** tab Actions của repo → lần chạy `civil3d` mới nhất của nhánh Thoát nước → tải artifact `YFaster-civil3d`,
+giải nén, đóng Civil 3D, bấm đúp `install.cmd`.
+
+**Chuẩn bị:**
+- 1 bản vẽ Civil 3D của dự án thật có ít nhất 1 Pipe Network thoát nước mưa (≥ 10 cống, có ít nhất 1 giếng nhận 2 cống vào),
+  1 mặt đất (TIN, ví dụ mặt thiết kế đường) và 1 Alignment chạy dọc tuyến cống. Lưu bản sao để thử, không thử trên bản gốc.
+- **Ngưỡng TCVN 7957:2023:** tool KHÔNG tự điền số. Bộ môn tra tiêu chuẩn, nhập vào tệp ghi đè (bước 2) các mục:
+  `tn.doc_toi_thieu_d<mm>` (độ dốc tối thiểu ‰ theo D), `tn.kc_gieng_tham_toi_da_d<mm>` (khoảng cách giếng tối đa, m),
+  `tn.do_sau_chon_duoi_duong`, `tn.do_sau_chon_via_he` (m, tới đỉnh ống). Ghi `"status": "DaDoiChieu"` và `"verifiedBy": "<tên>, <ngày>"`
+  khi đã đối chiếu toàn văn. Có thể thêm đường kính bất kỳ, ví dụ `tn.doc_toi_thieu_d1200`.
+
+| # | Bước | Kết quả mong đợi | Đạt/Không | Ghi chú |
+|---|---|---|---|---|
+| 1 | Mở Civil 3D, tab **YT Civil 3D** | Panel **Thoát nước** có 3 nút: Soát mạng cống, Thống kê cống, giếng, Đánh số giếng | | |
+| 2 | `YT_TN_QAQC` → bấm **Mở tệp ngưỡng...** | Mở `%LOCALAPPDATA%\YFaster\standards.override.json` (tự tạo nếu chưa có, gồm các mục `tn.*` giá trị `null`). Nhập giá trị đã tra, lưu, đóng form | | |
+| 3 | Chạy lại `YT_TN_QAQC` | Bảng "Ngưỡng TCVN 7957 đang dùng" hiện đúng giá trị vừa nhập (không cần khởi động lại Civil 3D). Mục để `null` hiện "chưa nhập" | | |
+| 4 | Chọn mọi mạng, mặt đất = mặt thiết kế đường, "Dưới đường xe chạy", bật hết trừ "nối theo đỉnh" → **Kiểm tra** | Bảng lỗi/cảnh báo: Mức, Loại, Tên, Giá trị, Ngưỡng, Nội dung. Lỗi xếp trước cảnh báo. Chân bảng ghi số lỗi và ghi chú (mục ngưỡng chưa nhập, tra ngưỡng gần nhất) | | |
+| 5 | Đối chiếu tay 3 cống bất kỳ trong bảng: độ dốc (‰) và độ sâu chôn | Khớp với Civil 3D (Pipe Properties: Slope, Cover). Lưu ý: tool tính độ sâu chôn tới **đỉnh ngoài ống** | | |
+| 6 | Nhấp đúp 1 dòng lỗi | Màn hình phóng tới cống/giếng tương ứng | | |
+| 7 | Sửa 1 cống: kéo đáy đầu hạ lưu cao hơn thượng lưu, đặt Flow Direction = Start to End | Chạy lại: báo "Dốc ngược chiều chảy" (Lỗi) cho cống đó | | |
+| 8 | Ở giếng nhận 2 cống: hạ đáy cống nhỏ thấp hơn đáy cống lớn 5 cm; nâng đáy cống ra cao hơn đáy cống vào | Báo "Đáy cống nhỏ thấp hơn cống lớn" (Cảnh báo) và "Đáy cống ra cao hơn cống vào" (Lỗi) tại giếng đó | | |
+| 9 | Kéo 1 giếng xa ra để đoạn cống dài hơn ngưỡng khoảng cách giếng | Báo "Khoảng cách giếng vượt" kèm chiều dài tâm–tâm | | |
+| 10 | Chạy lại với "Dưới vỉa hè" và với ô "Nhập tay" = 0,5 | Ngưỡng độ sâu chôn đổi theo; ghi chú "nhập tay" khi dùng ô nhập | | |
+| 11 | Chạy với mặt đất = "(Cao độ nắp giếng hai đầu)" | Độ sâu chôn tính theo cao độ nắp giếng; ghi chú nói rõ nguồn cao độ | | |
+| 12 | `YT_TN_THONGKE`: mọi mạng, mặt tự nhiên, b = 0,3, đệm 0,1, m = 0,5 → **Thống kê** | Bảng cống: giếng đầu → cuối đúng chiều chảy, D, L, i, cao độ đáy/đất, độ sâu, B hào, V đào/đệm/ống/đắp trả. Chân bảng có tổng theo cỡ | | |
+| 13 | So tổng chiều dài theo cỡ với bảng Parts List / Table của Civil 3D | Khớp (tool dùng chiều dài bằng thân cống, không tính phần trong giếng) | | |
+| 14 | Kiểm tra tay V đào của 1 cống ngắn: (B·H + m·H²) trung bình hai đầu × L | Sai khác nhỏ (tool lấy mẫu đất mỗi 5 m nên chính xác hơn trung bình hai đầu khi địa hình gãy) | | |
+| 15 | **Xuất Excel...** | Tệp .xlsx 3 sheet CONG, GIENG, TONG HOP; tiếng Việt đúng; cột số là số. Góp ý cột cần thêm theo mẫu bảng của đơn vị | | |
+| 16 | `YT_TN_GIENG`: chọn mạng, Theo lý trình trên tuyến, chọn Alignment, tiền tố G, 2 chữ số, đổi tên cống mẫu `{tu}-{den}` → **Xem trước** | Bảng tên cũ → mới theo thứ tự lý trình tăng dần; cột Lý trình, Lệch tuyến. Cống nối 2 giếng được đánh số có tên G01-G02... | | |
+| 17 | Đổi tiền tố sau khi xem trước, bấm **Áp dụng** | Nút Áp dụng tắt, yêu cầu Xem trước lại (tránh áp dụng phương án cũ) | | |
+| 18 | Xem trước lại → **Áp dụng** | Tên giếng/cống trong Prospector và nhãn đổi đúng. `U` một lần: hoàn tác toàn bộ | | |
+| 19 | Theo dòng chảy, giếng bắt đầu = giếng đầu tuyến | Đánh số xuôi dòng tới cửa xả; giếng có nhiều cống ra được ghi chú | | |
+| 20 | Đặt tiền tố trùng tên một giếng không thuộc lần đánh số (vd đánh số 1 nhánh thành tên đã có ở nhánh khác) | Báo lỗi trùng tên, không đổi gì | | |
+| 21 | `YT_DANHMUC` | `catalog.json` có 3 lệnh YT_TN_ với schema đầu vào/đầu ra | | |
+
+**Câu hỏi cho bộ môn (trả lời kèm checklist):**
+1. Đơn vị nối cống tại giếng theo đỉnh cống hay theo mực nước? Có cần bật mặc định cảnh báo "nối theo đỉnh"?
+2. Cách tra ngưỡng theo đường kính "mục D lớn nhất ≤ D thực" (ví dụ D350 dùng ngưỡng D300) có phù hợp?
+3. Mẫu tên giếng, tên cống của đơn vị? Bảng thống kê cần thêm cột nào (gối cống, mối nối, móng)?
+4. Có cần tự nhận cống dưới đường / vỉa hè theo ranh đường (P2) không?
+
+Ghi lỗi: chụp dòng lệnh + mục cuối trong `%LOCALAPPDATA%\YFaster\journal.log`, gửi vào thread Thoát nước.
