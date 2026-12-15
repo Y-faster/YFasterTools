@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 
 namespace YFaster.UI.Forms
 {
@@ -145,12 +145,12 @@ namespace YFaster.UI.Forms
             //
             this.btnExport.AutoSize = true;
             this.btnExport.Location = new System.Drawing.Point(129, 3);
-            this.btnExport.MinimumSize = new System.Drawing.Size(96, 30);
+            this.btnExport.MinimumSize = new System.Drawing.Size(110, 30);
             this.btnExport.Name = "btnExport";
             this.btnExport.Padding = new System.Windows.Forms.Padding(6, 0, 6, 0);
             this.btnExport.Size = new System.Drawing.Size(96, 30);
             this.btnExport.TabIndex = 1;
-            this.btnExport.Text = "Xuất CSV...";
+            this.btnExport.Text = "Xuất Excel...";
             this.btnExport.UseVisualStyleBackColor = true;
             this.btnExport.Click += new System.EventHandler(this.btnExport_Click);
             //

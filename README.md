@@ -5,7 +5,7 @@ giao thông, cấp thoát nước, điện, PCCC và kiến trúc. Plugin tạo 
 có cả trong AutoCAD thuần) và **YT Civil 3D** (chỉ khi chạy trong Civil 3D, đứng trước), mỗi chuyên ngành một panel.
 Giao diện **WinForms** (mở được bằng Visual Studio Designer), theme sáng/tối theo `COLORTHEME` của AutoCAD.
 
-> Trạng thái: **v0.2.0, GĐ0 – nền tảng**. Biên dịch được cho cả 3 dòng phiên bản, có unit test cho phần lõi.
+> Trạng thái: **v0.3.0, GĐ1 – Khảo sát, San nền** (đặc tả `docs/specs/GD1-dac-ta.md`, nghiệm thu `docs/CHECKLIST_GD1.md`). Biên dịch được cho cả 3 dòng phiên bản, có unit test cho phần lõi.
 > Nhóm lệnh Civil 3D được biên dịch trên self-hosted runner (máy có Civil 3D). Nghiệm thu thật theo
 > `docs/CHECKLIST_GD0.md`; điểm còn phải kiểm chứng xem `docs/ASSUMPTIONS.md`.
 
@@ -40,8 +40,16 @@ YFaster.sln
 
 | Lệnh | Tab / Panel | Chức năng |
 |---|---|---|
+| `YT_KS_NHAPDIEM` | YT Civil 3D / Khảo sát | Nhập điểm đo TXT/CSV (tự nhận cột, X = Bắc), soát lỗi, tạo COGO point + Point Group |
+| `YT_KS_CHUDIEM` | YT Civil 3D / Khảo sát | Chữ cao độ (TEXT/MTEXT) trong bản vẽ thành COGO point |
+| `YT_KS_SOATDIEM` | YT Civil 3D / Khảo sát | Soát điểm: trùng tên/vị trí, cao độ trống, ngoài khoảng, đột biến |
+| `YT_KS_TAOMAT` | YT Civil 3D / Khảo sát | Dựng TinSurface từ tệp hoặc COGO point, bỏ điểm trống/trùng |
+| `YT_KS_BANGTOADO` | YT Civil 3D / Khảo sát | Bảng tọa độ X (Bắc) / Y (Đông) / Z, xuất Excel |
+| `YT_SN_KHOILUONG` | YT Civil 3D / San nền | Khối lượng đào đắp lưới ô vuông (đa giác theo mẫu bảng, ô vuông, chia tam giác; ghép ô lẻ), vẽ lưới, xuất bảng thống kê chi tiết Excel |
+| `YT_SN_DOCDOC` | YT Civil 3D / San nền | Độ dốc mặt thiết kế theo ô, báo ô nhỏ hơn tối thiểu / lớn hơn tối đa |
+| `YT_DIENTICH` | YT CAD / Thống kê | Tổng diện tích đường khép kín, hatch, region theo layer |
 | `YT_C3D_TUYEN` | YT Civil 3D / Giao thông | Danh sách Alignment: lý trình đầu/cuối dạng `Km1+234.56`, chiều dài |
-| `YT_TONGDAI` | YT CAD / Thống kê | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Sao chép sang Excel, xuất CSV |
+| `YT_TONGDAI` | YT CAD / Thống kê | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Xuất Excel |
 | `YT_ABOUT` | YT CAD / Hệ thống | Thông tin phiên bản và môi trường |
 | `YT_RIBBON` | YT CAD / Hệ thống | Dựng lại các tab (khi bị mất sau khi đổi workspace) |
 | `YT_DANHMUC` | YT CAD / Hệ thống | Xuất danh mục lệnh (kèm JSON schema đầu vào/đầu ra) ra `%LOCALAPPDATA%\YFaster\catalog.json` |
@@ -61,6 +69,10 @@ Yêu cầu: .NET SDK 10 (build được cả 3 target), PowerShell 7 hoặc Wind
 ./build/build.ps1 -Install      # build, chạy test, đóng gói dist/YFaster.bundle và cài cho người dùng hiện tại
 ./build/build.ps1 -Uninstall    # gỡ
 ```
+
+**Cài từ bản build CI (không cần build):** tab Actions → workflow `civil3d` → artifact `YFaster-civil3d`. Giải nén được thư mục
+`YFaster.bundle\` cùng `install.cmd`; đóng AutoCAD/Civil 3D rồi bấm đúp `install.cmd` (gỡ: `install.cmd -Uninstall`).
+Không đổi tên thư mục `YFaster.bundle`: Autoloader chỉ nạp thư mục có đuôi `.bundle`.
 
 Mở AutoCAD/Civil 3D, tab **YT CAD** (và **YT Civil 3D** trong Civil 3D) xuất hiện. Nếu không thấy, gõ `YT_RIBBON`. Gõ `APPAUTOLOADER` → `List`
 để kiểm tra bundle đã được nhận.

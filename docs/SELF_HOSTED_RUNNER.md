@@ -1,7 +1,7 @@
 # Self-hosted runner trên máy Yan (build có Civil 3D)
 
 Workflow `.github/workflows/civil3d.yml` chạy trên máy Windows của Yan để biên dịch `YFaster.Civil3D` với DLL
-Civil 3D thật, rồi tải bundle đầy đủ lên tab Actions (artifact `YFaster.bundle-civil3d`, giữ 14 ngày).
+Civil 3D thật, rồi tải bundle đầy đủ lên tab Actions (artifact `YFaster-civil3d`, giữ 14 ngày).
 Workflow `build.yml` (máy GitHub) vẫn chạy như cũ cho `push main` và `pull_request`, không có Civil 3D.
 
 Mọi lệnh dưới đây chạy trong **PowerShell 7 mở bằng "Run as administrator"** trừ khi ghi khác.
@@ -28,7 +28,7 @@ người lạ khiến được workflow chạy mã của họ (ví dụ qua pull
 | Runner chạy bằng tài khoản Windows cục bộ **ít quyền** (không phải Administrator, không phải tài khoản Yan) | Bước 3.2 | Nếu có mã lạ lọt vào, nó không đọc được tài liệu của Yan, không cài phần mềm, không sửa hệ thống |
 | **Không lưu bí mật** trên máy runner (không SSH key, không token GitHub, không mật khẩu trong biến môi trường) và không tạo GitHub Secrets cho workflow này | Quy ước | Không có gì để lấy cắp |
 | `concurrency` + `timeout-minutes: 30` | `civil3d.yml` | Job treo không chiếm máy mãi |
-| Ghim `actions/checkout` và `actions/upload-artifact` theo **SHA commit đầy đủ** (kèm chú thích `# v4.x.y`), không dùng tag `@v4` | `civil3d.yml` | Nếu tag của action bên thứ ba bị dời sang mã độc, máy Yan vẫn chạy đúng bản đã ghim. Khi nâng cấp: tra SHA mới (`git ls-remote https://github.com/actions/checkout refs/tags/v4`) rồi sửa cả SHA lẫn chú thích |
+| Ghim `actions/checkout` và `actions/upload-artifact` theo **SHA commit đầy đủ** (kèm chú thích `# v7.x.y`), không dùng tag `@v7` | `civil3d.yml` | Nếu tag của action bên thứ ba bị dời sang mã độc, máy Yan vẫn chạy đúng bản đã ghim. Khi nâng cấp: tra SHA mới (`git ls-remote https://github.com/actions/checkout refs/tags/v7*`) rồi sửa cả SHA lẫn chú thích. Từ 12/2026 các action chạy Node 24, cần runner ≥ 2.327.1 (runner tự cập nhật; nếu job báo lỗi phiên bản thì tải runner mới) |
 
 Rủi ro còn lại (chấp nhận được):
 
@@ -144,7 +144,9 @@ Thứ tự dò của `YFaster.Civil3D.csproj` cho mỗi series: `YT_C3D_DIR_<ser
    - Nếu R25 được build bằng DLL của Civil 3D 2026 (không có 2025), log có cảnh báo: bản R25 có thể không nạp được
      trên Civil 3D 2025. Chưa kiểm chứng; nếu đơn vị dùng 2025, cần thử riêng.
      `R26` báo "KHÔNG có Civil 3D" là bình thường khi chưa cài Civil 3D 2027.
-3. Cuối trang chạy, mục **Artifacts** có `YFaster.bundle-civil3d`. Tải về, giải nén, cài theo `docs/CHECKLIST_GD0.md`.
+3. Cuối trang chạy, mục **Artifacts** có `YFaster-civil3d`. Tải về, giải nén: được thư mục `YFaster.bundle\` cùng `install.cmd` và `install.ps1`.
+   Đóng AutoCAD/Civil 3D, bấm đúp `install.cmd` (chép vào `%APPDATA%\Autodesk\ApplicationPlugins\YFaster.bundle` và gỡ chặn file tải từ Internet).
+   Không đổi tên thư mục `YFaster.bundle`: Autoloader chỉ nạp thư mục có đuôi `.bundle`.
 
 ## 5. Vận hành
 
