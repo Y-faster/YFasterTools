@@ -48,7 +48,17 @@ namespace YFaster.Civil3D.SanNen
                     MinimumSize = new System.Drawing.Size(340, 420),
                 };
                 _ps.Add("San nền", _panel);
-                AcApp.DocumentManager.DocumentActivated += (s, e) => _panel?.RefreshSite();
+                AcApp.DocumentManager.DocumentActivated += (s, e) =>
+                {
+                    try
+                    {
+                        _panel?.OnDocumentChanged();
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Log.Error("YT_SN_QUANLY: đọc lại khi đổi bản vẽ thất bại", ex);
+                    }
+                };
                 HookCommandEnded(AcApp.DocumentManager.MdiActiveDocument);
                 AcApp.DocumentManager.DocumentCreated += (s, e) => HookCommandEnded(e.Document);
             }
@@ -61,8 +71,15 @@ namespace YFaster.Civil3D.SanNen
             if (doc == null) return;
             doc.CommandEnded += (s, e) =>
             {
-                if (e.GlobalCommandName.StartsWith("YT_SN_", StringComparison.OrdinalIgnoreCase) && _ps != null && _ps.Visible)
+                if (!e.GlobalCommandName.StartsWith("YT_SN_", StringComparison.OrdinalIgnoreCase) || _ps == null || !_ps.Visible) return;
+                try
+                {
                     _panel?.RefreshSite();
+                }
+                catch (System.Exception ex)
+                {
+                    Log.Error("YT_SN_QUANLY: đọc lại sau lệnh thất bại", ex);
+                }
             };
         }
 
@@ -92,7 +109,7 @@ namespace YFaster.Civil3D.SanNen
                 var site = LotCommands.LoadSite(doc.Database);
                 using (var tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
                 {
-                    foreach (var l in site.Lots)
+                    foreach (var l in site.Lots) // lô đọc lỗi bị bỏ: bảng điều khiển ghi "Không đọc được ranh"
                     {
                         try
                         {

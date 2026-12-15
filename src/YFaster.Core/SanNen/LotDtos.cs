@@ -33,6 +33,7 @@ namespace YFaster.Core.SanNen
         [Description("Tên mặt thiết kế chung, dùng cho lô không chọn mặt riêng.")] public string DesignSurfaceName { get; set; } = string.Empty;
         [Description("Cạnh ô lưới (m).")] public double CellSize { get; set; } = 20;
         [Description("Góc xoay lưới (độ, ngược chiều kim đồng hồ từ trục x bản vẽ).")] public double GridAngleDeg { get; set; }
+        [Description("Cách chọn góc lưới lần thiết lập gần nhất (TuDong / NhapTay), để giao diện mở lại đúng lựa chọn.")] public GridAngleMode AngleMode { get; set; } = GridAngleMode.TuDong;
         [Description("Gốc lưới X (tọa độ bản vẽ); một nút lưới nằm tại gốc.")] public double BaseX { get; set; }
         [Description("Gốc lưới Y (tọa độ bản vẽ).")] public double BaseY { get; set; }
         [Description("Cách tính khối lượng. Mặc định TamGiac.")] public GridVolumeMethod Method { get; set; } = GridVolumeMethod.TamGiac;

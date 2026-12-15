@@ -102,6 +102,7 @@ namespace YFaster.Civil3D.SanNen
                 ? new GridFrame(input.BaseX.Value, input.BaseY.Value, angle)
                 : GridFrame.Fit(allPts, angle);
             site.GridAngleDeg = frame.AngleDeg;
+            site.AngleMode = input.AngleMode;
             site.BaseX = frame.BaseX;
             site.BaseY = frame.BaseY;
             foreach (var l in site.Lots) l.LastResult = null;

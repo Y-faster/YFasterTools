@@ -22,7 +22,9 @@ namespace YFaster.UI.Controls
         private bool _showGrid = true;
         private MultiLotResult? _grid;
         private string _message = "Chưa có lô.";
-        private const int MaxPreviewCells = 20000;
+        private IReadOnlyList<string> _missing = Array.Empty<string>();
+        private List<(Pt2 A, Pt2 B)> _segments = new List<(Pt2 A, Pt2 B)>();
+        private const int MaxPreviewCells = 5000;
 
         public SitePreview()
         {
@@ -49,16 +51,19 @@ namespace YFaster.UI.Controls
         }
 
         /// <summary>Đặt dữ liệu: thiết lập (cạnh ô, góc, gốc, ngưỡng ghép) và ranh các lô theo tên.</summary>
-        public void SetData(SanNenSite? site, IReadOnlyDictionary<string, IReadOnlyList<Pt2>>? lots)
+        /// <param name="missing">Tên các lô không đọc được ranh (đã xóa, không khép kín): ghi chú dưới hình.</param>
+        public void SetData(SanNenSite? site, IReadOnlyDictionary<string, IReadOnlyList<Pt2>>? lots, IReadOnlyList<string>? missing = null)
         {
             _site = site;
             _lots = lots ?? new Dictionary<string, IReadOnlyList<Pt2>>();
+            _missing = missing ?? Array.Empty<string>();
             Rebuild();
         }
 
         private void Rebuild()
         {
             _grid = null;
+            _segments = new List<(Pt2 A, Pt2 B)>();
             _message = _lots.Count == 0 ? "Chưa có lô. Bấm Thêm ở tab Lô đất." : string.Empty;
             if (_showGrid && _site != null && _lots.Count > 0 && _site.CellSize > 0)
             {
@@ -75,13 +80,15 @@ namespace YFaster.UI.Controls
                     }
                     else
                     {
-                        var geo = _lots.Select(kv => new LotGeometry(new SanNenLot { Name = kv.Key }, kv.Value, (x, y) => 0.0)).ToList();
+                        // Lô thật (có ô ghép thủ công) để số ô ghép khớp với lúc Tính
+                        var geo = _lots.Select(kv => new LotGeometry(CloneForPreview(_site.FindLot(kv.Key), kv.Key), kv.Value, (x, y) => 0.0)).ToList();
                         var calc = new SanNenSite
                         {
                             CellSize = _site.CellSize, GridAngleDeg = _site.GridAngleDeg, BaseX = _site.BaseX, BaseY = _site.BaseY,
                             MergeBelowPercent = _site.MergeBelowPercent, Method = GridVolumeMethod.DaGiac,
                         };
                         _grid = MultiLotCalculator.Compute(calc, geo, (x, y) => 0.0);
+                        foreach (var b in _lots.Values) _segments.AddRange(MultiLotCalculator.GridSegments(_grid, b));
                     }
                 }
                 catch (Exception ex)
@@ -92,6 +99,9 @@ namespace YFaster.UI.Controls
             Invalidate();
         }
 
+        private static SanNenLot CloneForPreview(SanNenLot? lot, string name)
+            => new SanNenLot { Name = name, ManualMerges = lot?.ManualMerges.ToList() ?? new List<string>() };
+
         /// <summary>Số ô đầy, ô lẻ, ô ghép của bản xem trước (null = chưa dựng).</summary>
         public (int Full, int Partial, int Merged)? Counts
             => _grid == null ? ((int, int, int)?)null
@@ -101,7 +111,21 @@ namespace YFaster.UI.Controls
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics;
+            try
+            {
+                PaintPreview(e.Graphics);
+            }
+            catch (Exception ex)
+            {
+                // Không để lỗi vẽ làm sập AutoCAD (bảng điều khiển không chặn)
+                e.Graphics.Clear(BackColor);
+                using (var b = new SolidBrush(ForeColor))
+                    e.Graphics.DrawString("Không vẽ được hình xem trước: " + ex.Message, Font, b, new RectangleF(6, 6, Width - 12, Height - 12));
+            }
+        }
+
+        private void PaintPreview(Graphics g)
+        {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(BackColor);
             using (var small = new Font(Font.FontFamily, 8f))
@@ -109,7 +133,7 @@ namespace YFaster.UI.Controls
             {
                 if (_lots.Count == 0)
                 {
-                    DrawCentered(g, _message, small, textBrush);
+                    DrawCentered(g, _missing.Count > 0 ? "Không đọc được ranh lô: " + string.Join(", ", _missing) + " (đã xóa hoặc không khép kín). Sửa ranh bằng nút Sửa." : _message, small, textBrush);
                     return;
                 }
                 var all = _lots.Values.SelectMany(b => b).ToList();
@@ -137,9 +161,8 @@ namespace YFaster.UI.Controls
                     }
                     using (var gridPen = new Pen(Color.FromArgb(150, 0x9E, 0xA7, 0xB3), 1f))
                     {
-                        foreach (var b in _lots.Values)
-                            foreach (var (a, bb) in MultiLotCalculator.GridSegments(_grid, b))
-                                g.DrawLine(gridPen, P(a.X, a.Y), P(bb.X, bb.Y));
+                        foreach (var (a, bb) in _segments)
+                            g.DrawLine(gridPen, P(a.X, a.Y), P(bb.X, bb.Y));
                     }
                 }
 
@@ -172,12 +195,15 @@ namespace YFaster.UI.Controls
                     double len = Math.Max(a * 2, 40 / s);
                     var origin = f.ToWorld(o.X, o.Y);
                     var ax = f.ToWorld(o.X + len, o.Y);
-                    var ay = f.ToWorld(o.X, o.Y + len);
+                    // Hàng đánh số từ trên xuống (H1 trên cùng): mũi tên xanh từ góc trên trái đi xuống
+                    double top = o.Y + (_grid.Rows * a);
+                    var ay0 = f.ToWorld(o.X, top);
+                    var ay = f.ToWorld(o.X, top - len);
                     using (var axPen = new Pen(Color.FromArgb(0xEF, 0x53, 0x50), 2f) { EndCap = LineCap.ArrowAnchor })
                     using (var ayPen = new Pen(Color.FromArgb(0x66, 0xBB, 0x6A), 2f) { EndCap = LineCap.ArrowAnchor })
                     {
                         g.DrawLine(axPen, P(origin.X, origin.Y), P(ax.X, ax.Y));
-                        g.DrawLine(ayPen, P(origin.X, origin.Y), P(ay.X, ay.Y));
+                        g.DrawLine(ayPen, P(ay0.X, ay0.Y), P(ay.X, ay.Y));
                     }
                     var op = P(origin.X, origin.Y);
                     g.FillEllipse(Brushes.White, op.X - 3.5f, op.Y - 3.5f, 7, 7);
@@ -185,14 +211,18 @@ namespace YFaster.UI.Controls
                     var axp = P(ax.X, ax.Y);
                     g.DrawString("Cột tăng →  " + _grid.GridAngleDeg.ToString("0.#", CultureInfo.CurrentCulture) + "°", small, Brushes.Salmon, axp.X + 3, axp.Y - 6);
                     var ayp = P(ay.X, ay.Y);
-                    g.DrawString("Hàng", small, Brushes.LightGreen, ayp.X + 3, ayp.Y - 12);
+                    var hs = g.MeasureString("Hàng tăng", small);
+                    g.DrawString("Hàng tăng", small, Brushes.LightGreen, ayp.X + 4, ayp.Y - hs.Height);
 
                     // Ô H1:C1 = hàng trên cùng, cột trái cùng (theo hướng lưới), nếu nằm trong một lô
                     var first = _grid.Lots.SelectMany(l => l.Cells).OrderBy(c => c.J == _grid.Rows - 1 ? 0 : 1).ThenByDescending(c => c.J).ThenBy(c => c.I).FirstOrDefault();
                     if (first != null)
                     {
                         var lp = P(first.LabelX, first.LabelY);
-                        g.DrawString(first.Name, small, Brushes.Khaki, lp.X - 14, lp.Y - 6);
+                        var ns = g.MeasureString(first.Name, small);
+                        using (var bg = new SolidBrush(Color.FromArgb(170, BackColor)))
+                            g.FillRectangle(bg, lp.X - (ns.Width / 2), lp.Y - (ns.Height / 2), ns.Width, ns.Height);
+                        g.DrawString(first.Name, small, Brushes.Khaki, lp.X - (ns.Width / 2), lp.Y - (ns.Height / 2));
                     }
                 }
 
@@ -200,7 +230,8 @@ namespace YFaster.UI.Controls
                 DrawNorth(g, Width - 18, 10, small, textBrush);
                 string legend = _grid == null ? _message
                     : "Ô lẻ (xanh nhạt) · Ô ghép (vàng) · cạnh ô " + _grid.CellSize.ToString("0.##", CultureInfo.CurrentCulture) + " m";
-                if (!string.IsNullOrEmpty(legend)) g.DrawString(legend, small, textBrush, 4, Height - 16);
+                if (_missing.Count > 0) legend = "Không đọc được ranh: " + string.Join(", ", _missing) + ". " + legend;
+                if (!string.IsNullOrEmpty(legend)) g.DrawString(legend, small, _missing.Count > 0 ? Brushes.Salmon : textBrush, new RectangleF(4, Height - 30, Width - 8, 30));
             }
         }
 
@@ -232,7 +263,7 @@ namespace YFaster.UI.Controls
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
             BackColor = Color.FromArgb(0x21, 0x26, 0x2E);
             ForeColor = Color.Gainsboro;
-            MinimumSize = new Size(300, 320);
+            MinimumSize = new Size(300, 340);
         }
 
         [System.ComponentModel.Browsable(false), System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -254,15 +285,32 @@ namespace YFaster.UI.Controls
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
+            g.Clear(BackColor);
+            try
+            {
+                PaintLegend(g);
+            }
+            catch (Exception ex)
+            {
+                g.ResetTransform();
+                using (var b = new SolidBrush(ForeColor))
+                    g.DrawString("Không vẽ được hình minh họa: " + ex.Message, Font, b, new RectangleF(6, 6, Width - 12, Height - 12));
+            }
+        }
+
+        /// <summary>Vẽ theo đơn vị 96 dpi rồi phóng theo dpi màn hình (chữ dùng đơn vị pixel nên phóng cùng hình).</summary>
+        private void PaintLegend(Graphics g)
+        {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            g.Clear(BackColor);
-            using (var f8 = new Font(Font.FontFamily, 8f))
-            using (var f9b = new Font(Font.FontFamily, 9f, FontStyle.Bold))
+            float k = Math.Max(1f, g.DpiY / 96f);
+            g.ScaleTransform(k, k);
+            using (var f8 = new Font(Font.FontFamily, 11f, GraphicsUnit.Pixel))
+            using (var f9b = new Font(Font.FontFamily, 12f, FontStyle.Bold, GraphicsUnit.Pixel))
             using (var fg = new SolidBrush(ForeColor))
             using (var sep = new Pen(Color.FromArgb(0x3A, 0x41, 0x4C)))
             {
-                float w = Width, half = w / 2f;
+                float w = Width / k, half = w / 2f;
                 // Hàng 1: block ô (trái) và block nút (phải)
                 g.DrawString("Block ô YT_SN_O", f9b, fg, 6, 4);
                 g.DrawString("Block nút YT_SN_NUT", f9b, fg, half + 6, 4);
@@ -282,11 +330,11 @@ namespace YFaster.UI.Controls
                 using (var yel = new SolidBrush(Color.FromArgb(0xFF, 0xD5, 0x4F)))
                 {
                     g.FillRectangle(red, 8, y + 3, 10, 10);
-                    g.DrawString("Ô đào (V ròng < 0): chữ đỏ", f8, fg, 22, y);
+                    g.DrawString("Ô đào (V ròng < 0): chữ đỏ", f8, fg, new RectangleF(22, y, half - 24, 30));
                     g.FillRectangle(yel, half + 4, y + 3, 10, 10);
-                    g.DrawString("Ô đắp (V ròng > 0): chữ vàng", f8, fg, half + 18, y);
+                    g.DrawString("Ô đắp (V ròng > 0): chữ vàng", f8, fg, new RectangleF(half + 18, y, half - 20, 30));
                 }
-                g.DrawString("V ròng = V đắp − V đào của ô. Đắp, đào riêng có trong bảng Excel.", f8, fg, new RectangleF(8, y + 18, w - 16, 30));
+                g.DrawString("Chữ đỏ/vàng áp cho h TB và V ròng. V ròng = V đắp − V đào của ô (đắp, đào riêng có trong Excel). \"?\" = thiếu cao độ.", f8, fg, new RectangleF(8, y + 18, w - 16, 44));
             }
         }
 
@@ -315,7 +363,7 @@ namespace YFaster.UI.Controls
             }
             C("H3:C5", cy - (r * 0.62f), Color.FromArgb(0x66, 0xBB, 0x6A), "Tên ô", false);
             C(N(400), cy - (r * 0.14f), Color.FromArgb(0x4D, 0xD0, 0xE1), "S (m²)", true);
-            C(N(0.35), cy + (r * 0.16f), Color.FromArgb(0xFF, 0xD5, 0x4F), "h TB (m)", false);
+            C(0.35.ToString("F2", CultureInfo.InvariantCulture), cy + (r * 0.16f), Color.FromArgb(0xFF, 0xD5, 0x4F), "h TB (m)", false);
             C(N(140), cy + (r * 0.62f), Color.FromArgb(0xFF, 0xD5, 0x4F), "V ròng (m³)", true);
         }
 
@@ -365,7 +413,7 @@ namespace YFaster.UI.Controls
             using (var fg = new SolidBrush(ForeColor))
             {
                 g.FillRectangle(fill, sq);
-                g.FillPolygon(cut, cutPoly);
+                if (_method != GridVolumeMethod.OVuong) g.FillPolygon(cut, cutPoly);
                 g.DrawRectangle(pen, sq.X, sq.Y, sq.Width, sq.Height);
                 if (_method == GridVolumeMethod.TamGiac) g.DrawLine(pen, bl, tr);
                 if (_method != GridVolumeMethod.OVuong) g.DrawLine(zero, cutPoly[0], cutPoly[2]);
@@ -373,8 +421,8 @@ namespace YFaster.UI.Controls
                 g.DrawString("+0.2", f, fg, tr.X + 3, tr.Y - 6);
                 g.DrawString("−0.4", f, fg, br.X + 3, br.Y - 6);
                 g.DrawString("+0.1", f, fg, bl.X - 30, bl.Y - 6);
-                g.DrawString("đắp", f, fg, sq.Left + (s * 0.25f), sq.Top + (s * 0.3f));
-                g.DrawString("đào", f, fg, sq.Right - (s * 0.32f), sq.Bottom - (s * 0.25f));
+                g.DrawString(_method == GridVolumeMethod.OVuong ? "h TB\n4 góc" : "đắp", f, fg, sq.Left + (s * 0.25f), sq.Top + (s * 0.3f));
+                if (_method != GridVolumeMethod.OVuong) g.DrawString("đào", f, fg, sq.Right - (s * 0.32f), sq.Bottom - (s * 0.25f));
                 string desc = _method == GridVolumeMethod.TamGiac
                     ? "Chia 2 tam giác theo đường chéo, nội suy tuyến tính: diện tích và khối lượng đào/đắp chính xác. Mặc định."
                     : _method == GridVolumeMethod.DaGiac

@@ -55,6 +55,10 @@ namespace YFaster.UI.Controls
         private IReadOnlyDictionary<string, IReadOnlyList<Pt2>> _bounds = new Dictionary<string, IReadOnlyList<Pt2>>();
         private MultiLotResult? _last;
         private bool _loading;
+        private double _storedAngle;
+        private Font? _boldFont;
+        private TabPage? _gridPage;
+        private readonly Timer _previewTimer = new Timer { Interval = 250 };
 
         // Lô đất
         private readonly ListView _lots = new ListView { View = View.Details, FullRowSelect = true, HideSelection = false, Dock = DockStyle.Fill, MultiSelect = false };
@@ -98,10 +102,13 @@ namespace YFaster.UI.Controls
             _method.Items.AddRange(new object[] { "Tam giác", "Đa giác", "Ô vuông" });
             _method.SelectedIndex = 0;
             var tabs = new TabControl { Dock = DockStyle.Fill };
+            _previewTimer.Tick += (s, e) => { _previewTimer.Stop(); Safe(UpdateGridPreview); };
             tabs.TabPages.Add(LotsTab());
-            tabs.TabPages.Add(GridTab());
+            tabs.TabPages.Add(_gridPage = GridTab());
             tabs.TabPages.Add(CalcTab());
             tabs.TabPages.Add(TableTab());
+            foreach (TabPage tp in tabs.TabPages) tp.AutoScroll = true;
+            tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == _gridPage) SchedulePreview(); };
             Tabs = tabs;
             Controls.Add(tabs);
             Controls.Add(_status);
@@ -109,6 +116,39 @@ namespace YFaster.UI.Controls
 
         /// <summary>Các tab (để chụp ảnh tài liệu, chọn tab từ ngoài).</summary>
         public TabControl Tabs { get; }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _previewTimer.Dispose();
+                _tip.Dispose();
+                _boldFont?.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        /// <summary>Chạy một thao tác giao diện, bắt mọi lỗi (bảng không chặn: lỗi lọt ra có thể làm sập AutoCAD).</summary>
+        private void Safe(Action a)
+        {
+            try
+            {
+                a();
+            }
+            catch (Exception ex)
+            {
+                Cursor = Cursors.Default;
+                SetStatus("Lỗi: " + ex.Message);
+                MessageBox.Show(this, ex.Message, "San nền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void SchedulePreview()
+        {
+            if (_loading) return;
+            _previewTimer.Stop();
+            _previewTimer.Start();
+        }
 
         // ---------------- Tab Lô đất ----------------
 
@@ -169,9 +209,8 @@ namespace YFaster.UI.Controls
                                        + "Nhập góc: độ, ngược chiều kim đồng hồ từ trục X bản vẽ (0° = cột chạy theo hướng Đông).\n"
                                        + "Muốn lưới song song một cạnh ranh: dùng nút \"Theo cạnh / gốc trên bản vẽ…\".");
             Row("Tự ghép ô lẻ < (%)", _merge, "Ô lẻ (bị ranh cắt) có diện tích nhỏ hơn tỉ lệ này của ô đầy sẽ được ghép vào ô kề (viền vàng trên hình). 0 = không ghép. Mặc định 33,3 % (1/3 ô).");
-            _angleManual.CheckedChanged += (s, e) => { _angle.Enabled = _angleManual.Checked; UpdateGridPreview(); };
-            foreach (var c in new Control[] { _cell, _angle, _merge }) ((NumericUpDown)c).ValueChanged += (s, e) => UpdateGridPreview();
-            _angleAuto.CheckedChanged += (s, e) => UpdateGridPreview();
+            _angleManual.CheckedChanged += (s, e) => { _angle.Enabled = _angleManual.Checked; SchedulePreview(); };
+            foreach (var c in new[] { _cell, _angle, _merge }) c.ValueChanged += (s, e) => SchedulePreview();
 
             var bar = Buttons(
                 ("Áp dụng và vẽ lưới", "Lưu thiết lập vào bản vẽ, xóa lưới cũ của tool, vẽ lưới cắt theo ranh từng lô (layer YT_SN_LUOI).", ApplyGrid),
@@ -261,23 +300,40 @@ namespace YFaster.UI.Controls
             foreach (var (text, tip, click) in items)
             {
                 var b = new Button { Text = text, AutoSize = true, MinimumSize = new Size(64, 26) };
-                b.Click += (s, e) => click();
+                b.Click += (s, e) => Safe(click);
                 _tip.SetToolTip(b, tip);
                 bar.Controls.Add(b);
             }
             return bar;
         }
 
+        /// <summary>Dòng hướng dẫn: tự tăng chiều cao theo số dòng khi bảng hẹp hoặc phóng chữ.</summary>
         private static Label Help(string text)
-            => new Label
+        {
+            var l = new Label
             {
                 Text = text, Dock = DockStyle.Top, AutoSize = false, Height = 46, ForeColor = Color.DimGray,
-                Padding = new Padding(4, 2, 4, 2), Font = new Font("Segoe UI", 8.25f),
+                Padding = new Padding(4, 2, 4, 2),
             };
+            l.SizeChanged += (s, e) =>
+            {
+                int w = Math.Max(50, l.ClientSize.Width - l.Padding.Horizontal);
+                int h = TextRenderer.MeasureText(l.Text, l.Font, new Size(w, 0), TextFormatFlags.WordBreak).Height + l.Padding.Vertical + 2;
+                if (Math.Abs(h - l.Height) > 1) l.Height = h;
+            };
+            return l;
+        }
 
         // ---------------- Dữ liệu ----------------
 
         /// <summary>Đọc lại thiết lập từ bản vẽ hiện hành (gọi khi mở bảng, đổi bản vẽ, sau khi lệnh chạy xong).</summary>
+        /// <summary>Gọi khi đổi bản vẽ: bỏ kết quả tính của bản vẽ trước rồi đọc lại.</summary>
+        public void OnDocumentChanged()
+        {
+            _last = null;
+            RefreshSite();
+        }
+
         public void RefreshSite()
         {
             _loading = true;
@@ -296,7 +352,7 @@ namespace YFaster.UI.Controls
                 }
                 FillLots();
                 FillGridFields();
-                _lotPreview.SetData(_site, _bounds);
+                _lotPreview.SetData(_site, _bounds, MissingLots());
                 if (_last == null) FillTable(null);
                 if (_site != null) SetStatus(_site.Lots.Count == 0 ? "Chưa có lô. Bấm Thêm ở tab Lô đất." : _site.Lots.Count + " lô.");
             }
@@ -304,8 +360,11 @@ namespace YFaster.UI.Controls
             {
                 _loading = false;
             }
-            UpdateGridPreview();
+            SchedulePreview();
         }
+
+        private List<string> MissingLots()
+            => _site == null ? new List<string>() : _site.Lots.Where(l => !_bounds.ContainsKey(l.Name)).Select(l => l.Name).ToList();
 
         private void FillLots()
         {
@@ -339,18 +398,18 @@ namespace YFaster.UI.Controls
             {
                 cb.Items.Clear();
                 foreach (var n in names) cb.Items.Add(n);
-                if (!string.IsNullOrWhiteSpace(current) && !names.Contains(current)) cb.Items.Add(current);
-                cb.SelectedItem = string.IsNullOrWhiteSpace(current) ? null : current;
+                var match = names.FirstOrDefault(n => string.Equals(n, current, StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrWhiteSpace(current) && match == null) cb.Items.Add(match = current);
+                cb.SelectedItem = string.IsNullOrWhiteSpace(current) ? null : match;
             }
             Fill(_eg, _site?.ExistingSurfaceName ?? string.Empty);
             Fill(_fg, _site?.DesignSurfaceName ?? string.Empty);
             if (_site == null) return;
             _cell.Value = (decimal)Math.Max((double)_cell.Minimum, Math.Min((double)_cell.Maximum, _site.CellSize));
-            bool hasGrid = _site.BaseX != 0 || _site.BaseY != 0 || _site.GridAngleDeg != 0;
-            _angleManual.Checked = hasGrid;
-            _angleAuto.Checked = !hasGrid;
-            double ang = _site.GridAngleDeg > 180 ? _site.GridAngleDeg - 360 : _site.GridAngleDeg;
-            _angle.Value = (decimal)Math.Round(ang, 2);
+            _angleManual.Checked = _site.AngleMode == GridAngleMode.NhapTay;
+            _angleAuto.Checked = _site.AngleMode != GridAngleMode.NhapTay;
+            _storedAngle = _site.GridAngleDeg > 180 ? _site.GridAngleDeg - 360 : _site.GridAngleDeg;
+            _angle.Value = (decimal)Math.Round(_storedAngle, 2);
             _merge.Value = (decimal)Math.Max(0, Math.Min(99, _site.MergeBelowPercent ?? 0));
         }
 
@@ -358,45 +417,57 @@ namespace YFaster.UI.Controls
         private void UpdateGridPreview()
         {
             if (_loading) return;
+            if (Tabs.SelectedTab != _gridPage) return; // chỉ dựng khi đang xem tab Lưới
             if (_site == null || _bounds.Count == 0)
             {
-                _gridPreview.SetData(_site, _bounds);
+                _gridPreview.SetData(_site, _bounds, MissingLots());
                 _gridCount.Text = string.Empty;
                 return;
             }
             var pts = _bounds.Values.SelectMany(b => b).ToList();
-            double angle = _angleAuto.Checked ? GridFrame.MinAreaRectangleAngle(pts) : (double)_angle.Value;
-            bool keepBase = _angleManual.Checked && Math.Abs(GridFrame.NormalizeAngle(angle) - _site.GridAngleDeg) < 1e-9 && (_site.BaseX != 0 || _site.BaseY != 0);
+            bool keepBase = KeepStoredGrid();
+            double angle = _angleAuto.Checked ? GridFrame.MinAreaRectangleAngle(pts) : keepBase ? _site.GridAngleDeg : (double)_angle.Value;
             var frame = keepBase ? new GridFrame(_site.BaseX, _site.BaseY, angle) : GridFrame.Fit(pts, angle);
             var preview = new SanNenSite
             {
                 CellSize = (double)_cell.Value, GridAngleDeg = frame.AngleDeg, BaseX = frame.BaseX, BaseY = frame.BaseY,
-                MergeBelowPercent = (double)_merge.Value,
+                MergeBelowPercent = (double)_merge.Value, Lots = _site.Lots,
             };
-            _gridPreview.SetData(preview, _bounds);
+            _gridPreview.SetData(preview, _bounds, MissingLots());
             var c = _gridPreview.Counts;
             _gridCount.Text = c == null ? string.Empty
                 : "Xem trước: " + c.Value.Full + " ô đầy, " + c.Value.Partial + " ô lẻ, " + c.Value.Merged + " ô ghép · góc "
                   + frame.AngleDeg.ToString("0.##", _cu) + "°";
         }
 
+        /// <summary>
+        /// Nhập góc và góc trên ô bằng góc đã lưu (làm tròn 2 số lẻ): giữ nguyên góc chính xác và gốc lưới đã chọn
+        /// (ví dụ theo 2 điểm hoặc điểm gốc chọn trên bản vẽ), chỉ đổi cạnh ô / tỉ lệ ghép.
+        /// </summary>
+        private bool KeepStoredGrid()
+            => _site != null && _angleManual.Checked && (_site.BaseX != 0 || _site.BaseY != 0)
+               && Math.Abs((double)_angle.Value - Math.Round(_storedAngle, 2)) < 1e-9;
+
         private void ApplyGrid()
         {
             if (_site == null || _site.Lots.Count == 0) { SetStatus("Chưa có lô. Thêm lô ở tab Lô đất trước."); return; }
-            if (_eg.SelectedItem == null || _fg.SelectedItem == null) { SetStatus("Chọn mặt tự nhiên và mặt thiết kế chung."); return; }
+            if (_eg.SelectedItem == null) { SetStatus("Chọn mặt tự nhiên."); return; }
+            bool needCommon = _site.Lots.Any(l => !l.DesignElevation.HasValue && string.IsNullOrWhiteSpace(l.DesignSurfaceName));
+            if (needCommon && _fg.SelectedItem == null) { SetStatus("Có lô dùng mặt TK chung: chọn mặt thiết kế chung."); return; }
             var input = new GridSetupInput
             {
                 ExistingSurfaceName = _eg.SelectedItem.ToString(),
-                DesignSurfaceName = _fg.SelectedItem.ToString(),
+                DesignSurfaceName = _fg.SelectedItem?.ToString(),
                 CellSize = (double)_cell.Value,
                 AngleMode = _angleAuto.Checked ? GridAngleMode.TuDong : GridAngleMode.NhapTay,
                 GridAngleDeg = (double)_angle.Value,
                 MergeBelowPercent = (double)_merge.Value,
                 DrawGrid = true,
             };
-            // Giữ gốc đã chọn trên bản vẽ khi góc không đổi
-            if (_angleManual.Checked && Math.Abs(GridFrame.NormalizeAngle((double)_angle.Value) - _site.GridAngleDeg) < 1e-9 && (_site.BaseX != 0 || _site.BaseY != 0))
+            // Giữ góc chính xác và gốc đã chọn trên bản vẽ khi góc không đổi
+            if (KeepStoredGrid())
             {
+                input.GridAngleDeg = _site.GridAngleDeg;
                 input.BaseX = _site.BaseX;
                 input.BaseY = _site.BaseY;
             }
@@ -480,7 +551,7 @@ namespace YFaster.UI.Controls
             }
             foreach (var row in t.Rows) _table.Rows.Add(row.Cast<object>().ToArray());
             if (t.TotalRowIndex >= 0 && t.TotalRowIndex < _table.Rows.Count)
-                _table.Rows[t.TotalRowIndex].DefaultCellStyle.Font = new Font(Font, FontStyle.Bold);
+                _table.Rows[t.TotalRowIndex].DefaultCellStyle.Font = _boldFont ??= new Font(Font, FontStyle.Bold);
         }
 
         /// <summary>Bảng tổng hợp lấy từ kết quả đã lưu (khi chưa tính trong phiên này).</summary>
