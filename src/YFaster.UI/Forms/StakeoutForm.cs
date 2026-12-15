@@ -91,8 +91,8 @@ namespace YFaster.UI.Forms
             Place(gCoc, _txtPrefix, 446, 77);
             Place(gCoc, Lbl("+ số"), 512, 80);
             Place(gCoc, _chkCurveStep, 12, 108);
-            Place(gCoc, _numCurve, 236, 106);
-            Place(gCoc, Lbl("m (0 = không rải trong cong)"), 326, 109);
+            Place(gCoc, _numCurve, 262, 106);
+            Place(gCoc, Lbl("m (0 = không rải trong cong)"), 352, 109);
             y += gCoc.Height + 8;
 
             // ---- Cọc bổ sung
