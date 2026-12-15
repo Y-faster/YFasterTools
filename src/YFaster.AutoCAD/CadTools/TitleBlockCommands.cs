@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Runtime;
+using YFaster.AutoCAD.Infrastructure;
+using YFaster.AutoCAD.Services;
+using YFaster.Core;
+using YFaster.Core.Cad;
+using YFaster.Core.Services;
+using YFaster.UI.Cad;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
+
+[assembly: CommandClass(typeof(YFaster.AutoCAD.CadTools.TitleBlockCommands))]
+
+namespace YFaster.AutoCAD.CadTools
+{
+    /// <summary>YT_KHUNGTEN: sửa thuộc tính khung tên mọi tờ trên một bảng, đánh số tờ, xuất/nhập Excel.</summary>
+    public sealed class TitleBlockCommands
+    {
+        [CommandMethod("YT_KHUNGTEN")]
+        [RibbonCommand(Discipline.InAn, "Khung tên\nhàng loạt", Glyph = "KT", Order = 20,
+            TooltipTitle = "Điền khung tên hàng loạt",
+            Tooltip = "Mọi khung tên (Model và các layout) trên một bảng: sửa trực tiếp, đánh số tờ, điền xuống, xuất/nhập Excel, ghi lại bản vẽ.",
+            Description = "Đọc block khung tên (tên theo cài đặt YT_CAIDAT, rỗng = mọi block có thuộc tính) trong Model và mọi layout, "
+                + "theo thứ tự tờ. Dịch vụ đọc: TitleBlockReadService. Ghi: TitleBlockWriteService nhận danh sách (Handle, Tag, Value), "
+                + "chỉ ghi thuộc tính có giá trị khác, một lần U hoàn tác toàn bộ.",
+            Access = CommandAccess.Write,
+            Service = typeof(TitleBlockWriteService))]
+        public void KhungTen()
+        {
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            var ed = doc.Editor;
+            var settings = CadSettings.Load(CadSettings.DefaultPath, out var settingsError);
+            if (settingsError != null) ed.WriteMessage("\n[YFaster] " + settingsError);
+
+            TitleBlockReadResult read;
+            try
+            {
+                read = ServiceRunner.Run(new TitleBlockReadService(), new TitleBlockReadInput { NameFilter = settings.TitleBlockNames });
+            }
+            catch (ServiceException ex)
+            {
+                ed.WriteMessage("\n[YFaster] " + ex.Message);
+                return;
+            }
+            catch (System.Exception ex)
+            {
+                Log.Error("YT_KHUNGTEN: không đọc được khung tên", ex);
+                return;
+            }
+
+            if (read.Sheets.Count == 0)
+            {
+                ed.WriteMessage("\n[YFaster] Không tìm thấy khung tên"
+                    + (string.IsNullOrEmpty(settings.TitleBlockNames) ? " (block có thuộc tính)." : " khớp \"" + settings.TitleBlockNames + "\". Sửa tên block trong YT_CAIDAT."));
+                return;
+            }
+            ed.WriteMessage("\n[YFaster] {0} khung tên, {1} loại block.", read.Sheets.Count, read.BlockNames.Count);
+
+            HostInfo.ApplyThemeToUi();
+            using (var form = new TitleBlockForm(read.Sheets, System.IO.Path.GetFileNameWithoutExtension(doc.Name), settings.SheetNumberFormat))
+            {
+                // Ghi từ form (modal): ServiceRunner tự khóa document; mỗi lần ghi là một nhóm Undo riêng.
+                form.ApplyChanges = changes =>
+                {
+                    var res = ServiceRunner.RunDetailed(new TitleBlockWriteService(), new TitleBlockWriteInput { Changes = changes });
+                    ed.Regen();
+                    string msg = "Đã ghi " + res.Result.Updated + " thuộc tính trên " + res.Result.Sheets + " khung tên.";
+                    if (res.Result.Skipped.Count > 0) msg += " Bỏ qua " + res.Result.Skipped.Count + ": " + string.Join("; ", res.Result.Skipped.Take(5));
+                    ed.WriteMessage("\n[YFaster] " + msg);
+                    return res.Result;
+                };
+                AcApp.ShowModalDialog(form);
+            }
+        }
+    }
+
+    /// <summary>Đọc khung tên (chỉ đọc). Dùng cho YT_KHUNGTEN và YT_IN_PDF.</summary>
+    public sealed class TitleBlockReadService : CommandService<TitleBlockReadInput, TitleBlockReadResult>
+    {
+        public override string CommandName => "YT_KHUNGTEN";
+        public override CommandAccess Access => CommandAccess.ReadOnly;
+
+        protected override TitleBlockReadResult Execute(TitleBlockReadInput input, ServiceContext context)
+        {
+            var ctx = context as AcadServiceContext ?? throw new ServiceException(CommandName + " cần chạy trong AutoCAD.");
+            var sheets = Read(ctx.Transaction, ctx.Database, input.NameFilter, input.IncludeModel, input.IncludeLayouts, SheetOrder.Rows);
+            return new TitleBlockReadResult
+            {
+                Sheets = sheets,
+                BlockNames = sheets.Select(s => s.BlockName).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            };
+        }
+
+        /// <summary>Đọc và sắp khung tên theo thứ tự tờ.</summary>
+        internal static List<TitleBlockSheet> Read(Transaction tr, Database db, string? nameFilter, bool includeModel,
+                                                   bool includeLayouts, SheetOrder order)
+        {
+            var match = WildcardMatcher.Create(nameFilter);
+            bool anyBlock = string.IsNullOrWhiteSpace(nameFilter);
+            var list = new List<TitleBlockSheet>();
+            foreach (var sp in CadBlockReader.Spaces(tr, db, includeModel, includeLayouts))
+            {
+                var btr = (BlockTableRecord)tr.GetObject(sp.BlockTableRecordId, OpenMode.ForRead);
+                foreach (ObjectId id in btr)
+                {
+                    if (id.ObjectClass.DxfName != "INSERT") continue;
+                    var br = (BlockReference)tr.GetObject(id, OpenMode.ForRead);
+                    BlockTableRecord def;
+                    try { def = CadBlockReader.EffectiveDefinition(tr, br); }
+                    catch (Autodesk.AutoCAD.Runtime.Exception) { continue; }
+                    if (!CadBlockReader.IsCountable(def, false) || !match(def.Name)) continue;
+                    if (anyBlock && !CadBlockReader.HasEditableAttributes(br)) continue;
+
+                    var locked = new List<string>();
+                    var sheet = new TitleBlockSheet
+                    {
+                        Handle = br.Handle.ToString(),
+                        BlockName = def.Name,
+                        Space = sp.Name,
+                        TabOrder = sp.TabOrder,
+                        Attributes = CadBlockReader.ReadAttributes(tr, br, locked),
+                        LockedTags = locked,
+                    };
+                    if (CadBlockReader.TryFrameGeometry(tr, br, out var box, out _, out _, out _))
+                    {
+                        sheet.MinX = box.MinX;
+                        sheet.MinY = box.MinY;
+                        sheet.MaxX = box.MaxX;
+                        sheet.MaxY = box.MaxY;
+                    }
+                    list.Add(sheet);
+                }
+            }
+            return TitleBlockTable.OrderSheets(list, order);
+        }
+    }
+
+    /// <summary>Ghi giá trị thuộc tính khung tên (YT_KHUNGTEN).</summary>
+    public sealed class TitleBlockWriteService : CommandService<TitleBlockWriteInput, TitleBlockWriteResult>
+    {
+        public override string CommandName => "YT_KHUNGTEN";
+        public override CommandAccess Access => CommandAccess.Write;
+
+        protected override TitleBlockWriteResult Execute(TitleBlockWriteInput input, ServiceContext context)
+        {
+            var ctx = context as AcadServiceContext ?? throw new ServiceException(CommandName + " cần chạy trong AutoCAD.");
+            var tr = ctx.Transaction;
+            var db = ctx.Database;
+            var result = new TitleBlockWriteResult();
+            var touched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var byHandle in (input.Changes ?? new List<AttributeChange>()).GroupBy(c => c.Handle ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+            {
+                ObjectId id;
+                try { id = DrawingHelpers.FromHandle(db, byHandle.Key, "khung tên"); }
+                catch (ServiceException)
+                {
+                    foreach (var c in byHandle) result.Skipped.Add(c.Handle + ":" + c.Tag + " không còn trong bản vẽ");
+                    continue;
+                }
+                if (!(tr.GetObject(id, OpenMode.ForRead) is BlockReference br))
+                {
+                    foreach (var c in byHandle) result.Skipped.Add(c.Handle + ":" + c.Tag + " không phải block");
+                    continue;
+                }
+
+                var refs = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
+                foreach (ObjectId aid in br.AttributeCollection)
+                {
+                    if (aid.IsErased) continue;
+                    var ar = (AttributeReference)tr.GetObject(aid, OpenMode.ForRead);
+                    if (!refs.ContainsKey(ar.Tag)) refs[ar.Tag] = aid;
+                }
+
+                bool onLockedLayer = IsOnLockedLayer(tr, br);
+                foreach (var c in byHandle)
+                {
+                    if (!refs.TryGetValue(c.Tag ?? string.Empty, out var aid))
+                    {
+                        result.Skipped.Add(c.Handle + ":" + c.Tag + " không có thẻ (hoặc thẻ hằng)");
+                        continue;
+                    }
+                    var ar = (AttributeReference)tr.GetObject(aid, OpenMode.ForRead);
+                    if (onLockedLayer || IsOnLockedLayer(tr, ar))
+                    {
+                        result.Skipped.Add(c.Handle + ":" + c.Tag + " nằm trên layer khóa");
+                        continue;
+                    }
+                    string value = c.Value ?? string.Empty;
+                    if (string.Equals(CadBlockReader.AttributeText(ar), value, StringComparison.Ordinal)) continue;
+                    if (context.DryRun) { result.Updated++; touched.Add(c.Handle!); continue; }
+
+                    ar.UpgradeOpen();
+                    if (ar.IsMTextAttribute)
+                    {
+                        var mt = ar.MTextAttribute;
+                        mt.Contents = value.Replace("\r\n", "\\P").Replace("\n", "\\P");
+                        ar.MTextAttribute = mt;
+                        ar.UpdateMTextAttribute();
+                    }
+                    else
+                    {
+                        ar.TextString = value;
+                    }
+                    ar.AdjustAlignment(db);
+                    result.Updated++;
+                    touched.Add(c.Handle!);
+                }
+            }
+            result.Sheets = touched.Count;
+            return result;
+        }
+
+        private static bool IsOnLockedLayer(Transaction tr, Entity ent)
+        {
+            var ltr = (LayerTableRecord)tr.GetObject(ent.LayerId, OpenMode.ForRead);
+            return ltr.IsLocked;
+        }
+    }
+}
