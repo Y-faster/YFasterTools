@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
@@ -8,6 +9,7 @@ using Autodesk.AutoCAD.Runtime;
 using Autodesk.AutoCAD.Windows;
 using YFaster.AutoCAD.Infrastructure;
 using YFaster.AutoCAD.Services;
+using YFaster.Civil3D.Common;
 using YFaster.Core;
 using YFaster.Core.Export;
 using YFaster.Core.Geometry;
@@ -80,6 +82,63 @@ namespace YFaster.Civil3D.SanNen
             {
                 var doc = AcApp.DocumentManager.MdiActiveDocument;
                 return doc == null ? null : LotCommands.LoadSite(doc.Database);
+            }
+
+            public IReadOnlyDictionary<string, IReadOnlyList<Pt2>> LotBoundaries()
+            {
+                var res = new Dictionary<string, IReadOnlyList<Pt2>>(StringComparer.OrdinalIgnoreCase);
+                var doc = AcApp.DocumentManager.MdiActiveDocument;
+                if (doc == null) return res;
+                var site = LotCommands.LoadSite(doc.Database);
+                using (var tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
+                {
+                    foreach (var l in site.Lots)
+                    {
+                        try
+                        {
+                            res[l.Name] = DrawingHelpers.ReadClosedBoundary(tr, DrawingHelpers.FromHandle(doc.Database, l.BoundaryHandle, "ranh lô " + l.Name));
+                        }
+                        catch (System.Exception)
+                        {
+                            // ranh đã bị xóa hoặc không khép kín: bỏ qua trong hình xem trước
+                        }
+                    }
+                    tr.Commit();
+                }
+                return res;
+            }
+
+            public IReadOnlyList<string> SurfaceNames()
+            {
+                var doc = AcApp.DocumentManager.MdiActiveDocument;
+                if (doc == null) return new List<string>();
+                using (var tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
+                {
+                    var names = CivilHelpers.SurfaceNames(doc.Database, tr);
+                    tr.Commit();
+                    return names;
+                }
+            }
+
+            public GridSetupResult? SetupGrid(GridSetupInput input)
+            {
+                try
+                {
+                    var res = ServiceRunner.Run(new GridSetupService(), input);
+                    AcApp.DocumentManager.MdiActiveDocument?.Editor.Regen();
+                    return res;
+                }
+                catch (ServiceException ex)
+                {
+                    MessageBox.Show(ex.Message, "San nền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return null;
+                }
+                catch (System.Exception ex)
+                {
+                    Log.Error("YT_SN_QUANLY: thiết lập lưới thất bại", ex);
+                    MessageBox.Show("Lỗi: " + ex.Message, "San nền", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return null;
+                }
             }
 
             public void SendCommand(string commandLine)

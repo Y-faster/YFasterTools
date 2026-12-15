@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using YFaster.Core.Export;
+using YFaster.Core.Geometry;
 using YFaster.Core.SanNen;
 
 namespace YFaster.UI.Controls
@@ -15,6 +16,12 @@ namespace YFaster.UI.Controls
         /// <summary>Thiết lập san nền của bản vẽ hiện hành; null = không có bản vẽ.</summary>
         SanNenSite? LoadSite();
 
+        /// <summary>Ranh các lô (tọa độ bản vẽ) theo tên lô; lô đọc lỗi thì bỏ qua.</summary>
+        IReadOnlyDictionary<string, IReadOnlyList<Pt2>> LotBoundaries();
+
+        /// <summary>Tên các mặt Civil 3D trong bản vẽ.</summary>
+        IReadOnlyList<string> SurfaceNames();
+
         /// <summary>Gửi lệnh tới dòng lệnh (lệnh có chọn đối tượng chạy theo cách thông thường).</summary>
         void SendCommand(string commandLine);
 
@@ -23,6 +30,9 @@ namespace YFaster.UI.Controls
 
         /// <summary>Xóa lô (đã hỏi xác nhận). Trả false nếu lỗi.</summary>
         bool DeleteLot(string lotName);
+
+        /// <summary>Lưu thiết lập lưới và vẽ lưới; null nếu lỗi (host đã báo lỗi).</summary>
+        GridSetupResult? SetupGrid(GridSetupInput input);
 
         /// <summary>Tính khối lượng; null nếu lỗi (host đã báo lỗi).</summary>
         MultiLotResult? Compute(MultiLotInput input);
@@ -33,48 +43,74 @@ namespace YFaster.UI.Controls
 
     /// <summary>
     /// Bảng điều khiển San nền (YT_SN_QUANLY): 4 tab Lô đất, Lưới, Tính toán, Bảng &amp; xuất.
+    /// Mỗi tab có khung xem trước hoặc hình minh họa và chú thích cho từng ô nhập.
     /// Dựng bằng mã (không Designer) để host trong PaletteSet của AutoCAD.
     /// </summary>
     public sealed class SanNenPanel : UserControl
     {
         private readonly ISanNenPanelHost _host;
         private readonly CultureInfo _cu = CultureInfo.CurrentCulture;
+        private readonly ToolTip _tip = new ToolTip { AutoPopDelay = 20000, InitialDelay = 300, ReshowDelay = 100, ShowAlways = true };
         private SanNenSite? _site;
+        private IReadOnlyDictionary<string, IReadOnlyList<Pt2>> _bounds = new Dictionary<string, IReadOnlyList<Pt2>>();
         private MultiLotResult? _last;
+        private bool _loading;
 
+        // Lô đất
         private readonly ListView _lots = new ListView { View = View.Details, FullRowSelect = true, HideSelection = false, Dock = DockStyle.Fill, MultiSelect = false };
-        private readonly Label _gridInfo = new Label { Dock = DockStyle.Fill, AutoSize = false };
+        private readonly SitePreview _lotPreview = new SitePreview { Dock = DockStyle.Fill, ShowGrid = false };
+
+        // Lưới
+        private readonly ComboBox _eg = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
+        private readonly ComboBox _fg = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
+        private readonly NumericUpDown _cell = new NumericUpDown { Minimum = 1, Maximum = 500, DecimalPlaces = 1, Increment = 5, Value = 20, Width = 70 };
+        private readonly RadioButton _angleAuto = new RadioButton { Text = "Tự động theo lô", AutoSize = true, Checked = true };
+        private readonly RadioButton _angleManual = new RadioButton { Text = "Nhập góc", AutoSize = true };
+        private readonly NumericUpDown _angle = new NumericUpDown { Minimum = -360, Maximum = 360, DecimalPlaces = 2, Increment = 5, Width = 80, Enabled = false };
+        private readonly NumericUpDown _merge = new NumericUpDown { Minimum = 0, Maximum = 99, DecimalPlaces = 1, Value = 33.3m, Width = 70 };
+        private readonly SitePreview _gridPreview = new SitePreview { Dock = DockStyle.Fill };
+        private readonly Label _gridCount = new Label { AutoSize = true, ForeColor = Color.DimGray };
+
+        // Tính toán
         private readonly CheckedListBox _calcLots = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
-        private readonly ComboBox _method = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
-        private readonly NumericUpDown _decimals = new NumericUpDown { Minimum = 0, Maximum = 6, Value = 2, Width = 60 };
+        private readonly ComboBox _method = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 };
+        private readonly NumericUpDown _decimals = new NumericUpDown { Minimum = 0, Maximum = 6, Value = 2, Width = 50 };
         private readonly CheckBox _deleteOld = new CheckBox { Text = "Xóa kết quả cũ trước khi tính", Checked = true, AutoSize = true };
         private readonly CheckBox _drawGrid = new CheckBox { Text = "Vẽ lưới", Checked = true, AutoSize = true };
         private readonly CheckBox _drawCells = new CheckBox { Text = "Block ô", Checked = true, AutoSize = true };
         private readonly CheckBox _drawNodes = new CheckBox { Text = "Block nút", Checked = true, AutoSize = true };
+        private readonly SanNenLegend _legend = new SanNenLegend { Dock = DockStyle.Fill };
+
+        // Bảng
         private readonly DataGridView _table = new DataGridView
         {
             Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
             AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
         };
-        private readonly Label _status = new Label { Dock = DockStyle.Bottom, Height = 36, AutoEllipsis = true };
+
+        private readonly Label _status = new Label { Dock = DockStyle.Bottom, Height = 34, AutoEllipsis = true, Padding = new Padding(4, 2, 4, 2) };
 
         public SanNenPanel(ISanNenPanelHost host)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             Dock = DockStyle.Fill;
             Font = new Font("Segoe UI", 9f);
+            _method.Items.AddRange(new object[] { "Tam giác", "Đa giác", "Ô vuông" });
+            _method.SelectedIndex = 0;
             var tabs = new TabControl { Dock = DockStyle.Fill };
             tabs.TabPages.Add(LotsTab());
             tabs.TabPages.Add(GridTab());
             tabs.TabPages.Add(CalcTab());
             tabs.TabPages.Add(TableTab());
+            Tabs = tabs;
             Controls.Add(tabs);
             Controls.Add(_status);
-            _method.Items.AddRange(new object[] { "Tam giác", "Đa giác", "Ô vuông" });
-            _method.SelectedIndex = 0;
         }
 
-        // ---------------- Tab ----------------
+        /// <summary>Các tab (để chụp ảnh tài liệu, chọn tab từ ngoài).</summary>
+        public TabControl Tabs { get; }
+
+        // ---------------- Tab Lô đất ----------------
 
         private TabPage LotsTab()
         {
@@ -83,126 +119,292 @@ namespace YFaster.UI.Controls
             _lots.Columns.Add("Mặt TK", 90);
             _lots.Columns.Add("V đắp (m³)", 80, HorizontalAlignment.Right);
             _lots.Columns.Add("V đào (m³)", 80, HorizontalAlignment.Right);
-            _lots.Columns.Add("Trạng thái", 90);
+            _lots.Columns.Add("Trạng thái", 80);
+            _lots.SelectedIndexChanged += (s, e) => _lotPreview.SelectedLot = _lots.SelectedItems.Count > 0 ? _lots.SelectedItems[0].Text : null;
             _lots.DoubleClick += (s, e) => { var n = SelectedLot(); if (n != null) _host.ZoomLot(n); };
+            _tip.SetToolTip(_lots, "Danh sách lô lưu trong bản vẽ. Nhấp đúp để phóng tới lô.\nMặt TK: \"Chung\" = mặt thiết kế chung (tab Lưới); tên mặt = mặt riêng; \"Cốt\" = cốt san phẳng.");
+
             var bar = Buttons(
-                ("Thêm", () => _host.SendCommand("YT_SN_LO\nThem\n")),
-                ("Sửa", () => { var n = SelectedLot(); if (n != null) _host.SendCommand("YT_SN_LO\nSua\n" + n + "\n"); }),
-                ("Xóa", DeleteSelected),
-                ("Phóng tới", () => { var n = SelectedLot(); if (n != null) _host.ZoomLot(n); }),
-                ("Làm mới", RefreshSite));
+                ("Thêm", "Chọn polyline khép kín trên bản vẽ làm lô mới, đặt tên, chọn mặt thiết kế (chung, riêng hoặc cốt san phẳng).", () => _host.SendCommand("YT_SN_LO\nThem\n")),
+                ("Sửa", "Đổi ranh, mặt thiết kế hoặc ô ghép thủ công của lô đang chọn.", () => { var n = SelectedLot(); if (n != null) _host.SendCommand("YT_SN_LO\nSua\n" + n + "\n"); }),
+                ("Xóa", "Xóa lô đang chọn cùng mọi lưới, block mà tool đã vẽ cho lô. Đối tượng bạn tự vẽ không bị xóa.", DeleteSelected),
+                ("Phóng tới", "Phóng màn hình tới lô đang chọn.", () => { var n = SelectedLot(); if (n != null) _host.ZoomLot(n); }),
+                ("Làm mới", "Đọc lại dữ liệu từ bản vẽ.", RefreshSite));
+
+            var help = Help("① Bấm Thêm, chọn polyline ranh lô trên bản vẽ.  ② Đặt tên lô (ví dụ A2_2).  ③ Chọn mặt thiết kế: mặt chung, mặt riêng hoặc cốt san phẳng. "
+                            + "Hình dưới: ranh các lô, lô đang chọn tô cam.");
+            _lots.Dock = DockStyle.Top;
+            _lots.Height = 130;
+            page.Controls.Add(_lotPreview);
             page.Controls.Add(_lots);
+            page.Controls.Add(help);
             page.Controls.Add(bar);
             return page;
         }
+
+        // ---------------- Tab Lưới ----------------
 
         private TabPage GridTab()
         {
             var page = new TabPage("Lưới");
-            _gridInfo.Padding = new Padding(6);
-            var bar = Buttons(("Thiết lập lưới…", () => _host.SendCommand("YT_SN_LUOI\n")), ("Làm mới", RefreshSite));
-            page.Controls.Add(_gridInfo);
+            var form = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(4) };
+            form.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            void Row(string label, Control c, string tip)
+            {
+                var l = new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left, Padding = new Padding(0, 4, 0, 0) };
+                form.Controls.Add(l);
+                form.Controls.Add(c);
+                _tip.SetToolTip(l, tip);
+                _tip.SetToolTip(c, tip);
+            }
+            Row("Mặt tự nhiên", _eg, "Mặt TIN địa hình hiện trạng (TN). Cao độ tự nhiên tại nút lưới lấy từ mặt này.");
+            Row("Mặt TK chung", _fg, "Mặt thiết kế dùng cho mọi lô chọn \"Mặt chung\". Lô có mặt riêng hoặc cốt san phẳng không dùng mặt này.");
+            Row("Cạnh ô (m)", _cell, "Kích thước ô lưới vuông. Thường 10 m hoặc 20 m. Ô nhỏ chính xác hơn nhưng bản vẽ nặng hơn.");
+            var anglePanel = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+            anglePanel.Controls.Add(_angleAuto);
+            anglePanel.Controls.Add(_angleManual);
+            anglePanel.Controls.Add(_angle);
+            Row("Góc xoay", anglePanel, "Tự động: lưới song song cạnh dài của hình chữ nhật bao nhỏ nhất các lô (ít ô lẻ nhất).\n"
+                                       + "Nhập góc: độ, ngược chiều kim đồng hồ từ trục X bản vẽ (0° = cột chạy theo hướng Đông).\n"
+                                       + "Muốn lưới song song một cạnh ranh: dùng nút \"Theo cạnh / gốc trên bản vẽ…\".");
+            Row("Tự ghép ô lẻ < (%)", _merge, "Ô lẻ (bị ranh cắt) có diện tích nhỏ hơn tỉ lệ này của ô đầy sẽ được ghép vào ô kề (viền vàng trên hình). 0 = không ghép. Mặc định 33,3 % (1/3 ô).");
+            _angleManual.CheckedChanged += (s, e) => { _angle.Enabled = _angleManual.Checked; UpdateGridPreview(); };
+            foreach (var c in new Control[] { _cell, _angle, _merge }) ((NumericUpDown)c).ValueChanged += (s, e) => UpdateGridPreview();
+            _angleAuto.CheckedChanged += (s, e) => UpdateGridPreview();
+
+            var bar = Buttons(
+                ("Áp dụng và vẽ lưới", "Lưu thiết lập vào bản vẽ, xóa lưới cũ của tool, vẽ lưới cắt theo ranh từng lô (layer YT_SN_LUOI).", ApplyGrid),
+                ("Theo cạnh / gốc trên bản vẽ…", "Chạy YT_SN_LUOI trên dòng lệnh: chọn 2 điểm làm hướng lưới hoặc chọn điểm gốc lưới.", () => _host.SendCommand("YT_SN_LUOI\n")),
+                ("Làm mới", "Đọc lại dữ liệu từ bản vẽ.", RefreshSite));
+            var help = Help("Hình xem trước cập nhật ngay khi đổi cạnh ô, góc, tỉ lệ ghép (chưa ghi vào bản vẽ). Mũi tên đỏ = hướng cột tăng (C1, C2…), "
+                            + "xanh = hướng hàng; H1 là hàng trên cùng. Bấm \"Áp dụng và vẽ lưới\" để ghi.");
+            var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true };
+            bottom.Controls.Add(_gridCount);
+            page.Controls.Add(_gridPreview);
+            page.Controls.Add(bottom);
+            page.Controls.Add(help);
+            page.Controls.Add(form);
             page.Controls.Add(bar);
             return page;
         }
 
+        // ---------------- Tab Tính toán ----------------
+
         private TabPage CalcTab()
         {
             var page = new TabPage("Tính toán");
-            var opts = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(4) };
-            var r1 = new FlowLayoutPanel { AutoSize = true };
-            r1.Controls.Add(new Label { Text = "Cách tính", AutoSize = true, Padding = new Padding(0, 6, 0, 0) });
+            var opts = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(4) };
+            var r1 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            var lm = new Label { Text = "Cách tính", AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
+            var ld = new Label { Text = "Số lẻ", AutoSize = true, Padding = new Padding(8, 6, 0, 0) };
+            r1.Controls.Add(lm);
             r1.Controls.Add(_method);
-            r1.Controls.Add(new Label { Text = "Số lẻ", AutoSize = true, Padding = new Padding(8, 6, 0, 0) });
+            r1.Controls.Add(ld);
             r1.Controls.Add(_decimals);
-            var r2 = new FlowLayoutPanel { AutoSize = true };
+            var r2 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
             r2.Controls.Add(_drawGrid);
             r2.Controls.Add(_drawCells);
             r2.Controls.Add(_drawNodes);
             opts.Controls.Add(r1);
             opts.Controls.Add(r2);
             opts.Controls.Add(_deleteOld);
-            var bar = Buttons(("Tính", Compute), ("Tính lại", () => _host.SendCommand("YT_SN_TINHLAI\n")), ("Chọn hết", () => CheckAll(true)), ("Bỏ chọn", () => CheckAll(false)));
+            const string methodTip = "Tam giác (mặc định): chia ô thành 2 tam giác, tính chính xác diện tích và khối lượng đào/đắp.\n"
+                                     + "Đa giác: như bảng thống kê mẫu, V = S × chiều cao TB các đỉnh.\nÔ vuông: công thức giáo trình từ 4 góc.";
+            _tip.SetToolTip(lm, methodTip);
+            _tip.SetToolTip(_method, methodTip);
+            _tip.SetToolTip(ld, "Số chữ số thập phân của diện tích và khối lượng trên block, bảng và Excel.");
+            _tip.SetToolTip(_decimals, "Số chữ số thập phân của diện tích và khối lượng trên block, bảng và Excel.");
+            _tip.SetToolTip(_deleteOld, "Xóa lưới, block ô, block nút, viền ô ghép mà tool đã vẽ cho các lô được chọn rồi vẽ lại. Không đụng tới đối tượng bạn tự vẽ.");
+            _tip.SetToolTip(_drawGrid, "Vẽ lại đường lưới cắt theo ranh lô.");
+            _tip.SetToolTip(_drawCells, "Block YT_SN_O tại mỗi ô: tên ô, diện tích, khối lượng ròng, chiều cao TB (hình minh họa bên dưới).");
+            _tip.SetToolTip(_drawNodes, "Block YT_SN_NUT tại mỗi nút lưới trong lô: cao độ tự nhiên, thiết kế, chênh cao.");
+            _tip.SetToolTip(_calcLots, "Tích chọn các lô cần tính. Lô không chọn giữ nguyên kết quả cũ.");
+            _method.SelectedIndexChanged += (s, e) => _legend.Method = SelectedMethod();
+            _decimals.ValueChanged += (s, e) => _legend.Decimals = (int)_decimals.Value;
+
+            var bar = Buttons(
+                ("Tính", "Tính các lô đã tích, vẽ block, hiện bảng tổng hợp ở tab Bảng & xuất.", Compute),
+                ("Tính lại", "Tính lại mọi lô đã tính bằng thiết lập đã lưu (khi mặt TN/TK vừa sửa).", () => _host.SendCommand("YT_SN_TINHLAI\n")),
+                ("Chọn hết", "Tích mọi lô.", () => CheckAll(true)),
+                ("Bỏ chọn", "Bỏ tích mọi lô.", () => CheckAll(false)));
+            _calcLots.Dock = DockStyle.Top;
+            _calcLots.Height = 90;
+            page.Controls.Add(_legend);
             page.Controls.Add(_calcLots);
             page.Controls.Add(opts);
             page.Controls.Add(bar);
             return page;
         }
 
+        // ---------------- Tab Bảng & xuất ----------------
+
         private TabPage TableTab()
         {
-            var page = new TabPage("Bảng & xuất");
-            var bar = Buttons(("Xuất Excel…", ExportExcel), ("Chèn bảng tổng hợp", () => InsertTable(false)), ("Chèn bảng theo cột", () => InsertTable(true)));
+            var page = new TabPage("Bảng && xuất");
+            var bar = Buttons(
+                ("Xuất Excel…", "Sheet TONG HOP, THEO COT và mỗi lô một sheet thống kê chi tiết theo mẫu.", ExportExcel),
+                ("Chèn bảng tổng hợp", "Chèn \"BẢNG TỔNG HỢP KHỐI LƯỢNG\" theo lô vào bản vẽ (bảng AutoCAD).", () => InsertTable(false)),
+                ("Chèn bảng theo cột", "Chèn \"BẢNG KHỐI LƯỢNG\" theo cột lưới (Cột 1…n + TỔNG) vào bản vẽ.", () => InsertTable(true)));
+            var help = Help("Bảng tổng hợp theo lô của lần tính gần nhất. Bảng theo cột lưới và Excel chi tiết cần bấm Tính trong phiên làm việc này.");
             page.Controls.Add(_table);
+            page.Controls.Add(help);
             page.Controls.Add(bar);
             return page;
         }
 
-        private static FlowLayoutPanel Buttons(params (string Text, Action Click)[] items)
+        // ---------------- Tiện ích dựng giao diện ----------------
+
+        private FlowLayoutPanel Buttons(params (string Text, string Tip, Action Click)[] items)
         {
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(2) };
-            foreach (var (text, click) in items)
+            foreach (var (text, tip, click) in items)
             {
                 var b = new Button { Text = text, AutoSize = true, MinimumSize = new Size(64, 26) };
                 b.Click += (s, e) => click();
+                _tip.SetToolTip(b, tip);
                 bar.Controls.Add(b);
             }
             return bar;
         }
+
+        private static Label Help(string text)
+            => new Label
+            {
+                Text = text, Dock = DockStyle.Top, AutoSize = false, Height = 46, ForeColor = Color.DimGray,
+                Padding = new Padding(4, 2, 4, 2), Font = new Font("Segoe UI", 8.25f),
+            };
 
         // ---------------- Dữ liệu ----------------
 
         /// <summary>Đọc lại thiết lập từ bản vẽ hiện hành (gọi khi mở bảng, đổi bản vẽ, sau khi lệnh chạy xong).</summary>
         public void RefreshSite()
         {
+            _loading = true;
             try
             {
-                _site = _host.LoadSite();
+                try
+                {
+                    _site = _host.LoadSite();
+                    _bounds = _site == null ? new Dictionary<string, IReadOnlyList<Pt2>>() : _host.LotBoundaries();
+                }
+                catch (Exception ex)
+                {
+                    _site = null;
+                    _bounds = new Dictionary<string, IReadOnlyList<Pt2>>();
+                    SetStatus("Không đọc được dữ liệu san nền: " + ex.Message);
+                }
+                FillLots();
+                FillGridFields();
+                _lotPreview.SetData(_site, _bounds);
+                if (_last == null) FillTable(null);
+                if (_site != null) SetStatus(_site.Lots.Count == 0 ? "Chưa có lô. Bấm Thêm ở tab Lô đất." : _site.Lots.Count + " lô.");
             }
-            catch (Exception ex)
+            finally
             {
-                _site = null;
-                SetStatus("Không đọc được dữ liệu san nền: " + ex.Message);
+                _loading = false;
             }
+            UpdateGridPreview();
+        }
+
+        private void FillLots()
+        {
             var checkedNames = new HashSet<string>(_calcLots.CheckedItems.Cast<object>().Select(o => o.ToString() ?? string.Empty), StringComparer.OrdinalIgnoreCase);
             bool first = _calcLots.Items.Count == 0;
             _lots.Items.Clear();
             _calcLots.Items.Clear();
-            if (_site == null)
-            {
-                _gridInfo.Text = "Không có bản vẽ.";
-                FillTable(null);
-                return;
-            }
+            if (_site == null) return;
             foreach (var l in _site.Lots)
             {
                 string design = l.DesignElevation.HasValue ? "Cốt " + l.DesignElevation.Value.ToString("0.00", _cu)
                     : string.IsNullOrWhiteSpace(l.DesignSurfaceName) ? "Chung" : l.DesignSurfaceName!;
-                var it = new ListViewItem(new[]
+                _lots.Items.Add(new ListViewItem(new[]
                 {
                     l.Name, design,
                     l.LastResult == null ? string.Empty : l.LastResult.Fill.ToString("N2", _cu),
                     l.LastResult == null ? string.Empty : l.LastResult.Cut.ToString("N2", _cu),
                     l.LastResult == null ? "Chưa tính" : "Đã tính",
-                });
-                _lots.Items.Add(it);
+                }));
                 _calcLots.Items.Add(l.Name, first || checkedNames.Contains(l.Name));
             }
             _method.SelectedIndex = _site.Method == GridVolumeMethod.DaGiac ? 1 : _site.Method == GridVolumeMethod.OVuong ? 2 : 0;
             _decimals.Value = Math.Max(0, Math.Min(6, _site.Decimals));
-            _gridInfo.Text =
-                "Mặt tự nhiên: " + Or(_site.ExistingSurfaceName) + Environment.NewLine +
-                "Mặt thiết kế chung: " + Or(_site.DesignSurfaceName) + Environment.NewLine +
-                "Cạnh ô: " + _site.CellSize.ToString("0.##", _cu) + " m" + Environment.NewLine +
-                "Góc xoay: " + _site.GridAngleDeg.ToString("0.###", _cu) + "°" + Environment.NewLine +
-                "Gốc lưới: " + _site.BaseX.ToString("0.###", _cu) + ", " + _site.BaseY.ToString("0.###", _cu) + Environment.NewLine +
-                "Tự ghép ô lẻ < " + (_site.MergeBelowPercent ?? 0).ToString("0.##", _cu) + " % ô đầy" + Environment.NewLine +
-                "Số lô: " + _site.Lots.Count;
-            if (_last == null) FillTable(null);
-            SetStatus(_site.Lots.Count == 0 ? "Chưa có lô. Bấm Thêm ở tab Lô đất." : _site.Lots.Count + " lô.");
         }
 
-        private static string Or(string? s) => string.IsNullOrWhiteSpace(s) ? "(chưa chọn)" : s!;
+        private void FillGridFields()
+        {
+            var names = new List<string>();
+            try { if (_site != null) names = _host.SurfaceNames().ToList(); } catch (Exception) { /* không có Civil 3D */ }
+            void Fill(ComboBox cb, string current)
+            {
+                cb.Items.Clear();
+                foreach (var n in names) cb.Items.Add(n);
+                if (!string.IsNullOrWhiteSpace(current) && !names.Contains(current)) cb.Items.Add(current);
+                cb.SelectedItem = string.IsNullOrWhiteSpace(current) ? null : current;
+            }
+            Fill(_eg, _site?.ExistingSurfaceName ?? string.Empty);
+            Fill(_fg, _site?.DesignSurfaceName ?? string.Empty);
+            if (_site == null) return;
+            _cell.Value = (decimal)Math.Max((double)_cell.Minimum, Math.Min((double)_cell.Maximum, _site.CellSize));
+            bool hasGrid = _site.BaseX != 0 || _site.BaseY != 0 || _site.GridAngleDeg != 0;
+            _angleManual.Checked = hasGrid;
+            _angleAuto.Checked = !hasGrid;
+            double ang = _site.GridAngleDeg > 180 ? _site.GridAngleDeg - 360 : _site.GridAngleDeg;
+            _angle.Value = (decimal)Math.Round(ang, 2);
+            _merge.Value = (decimal)Math.Max(0, Math.Min(99, _site.MergeBelowPercent ?? 0));
+        }
+
+        /// <summary>Bản xem trước lưới theo các ô nhập hiện tại (chưa ghi bản vẽ).</summary>
+        private void UpdateGridPreview()
+        {
+            if (_loading) return;
+            if (_site == null || _bounds.Count == 0)
+            {
+                _gridPreview.SetData(_site, _bounds);
+                _gridCount.Text = string.Empty;
+                return;
+            }
+            var pts = _bounds.Values.SelectMany(b => b).ToList();
+            double angle = _angleAuto.Checked ? GridFrame.MinAreaRectangleAngle(pts) : (double)_angle.Value;
+            bool keepBase = _angleManual.Checked && Math.Abs(GridFrame.NormalizeAngle(angle) - _site.GridAngleDeg) < 1e-9 && (_site.BaseX != 0 || _site.BaseY != 0);
+            var frame = keepBase ? new GridFrame(_site.BaseX, _site.BaseY, angle) : GridFrame.Fit(pts, angle);
+            var preview = new SanNenSite
+            {
+                CellSize = (double)_cell.Value, GridAngleDeg = frame.AngleDeg, BaseX = frame.BaseX, BaseY = frame.BaseY,
+                MergeBelowPercent = (double)_merge.Value,
+            };
+            _gridPreview.SetData(preview, _bounds);
+            var c = _gridPreview.Counts;
+            _gridCount.Text = c == null ? string.Empty
+                : "Xem trước: " + c.Value.Full + " ô đầy, " + c.Value.Partial + " ô lẻ, " + c.Value.Merged + " ô ghép · góc "
+                  + frame.AngleDeg.ToString("0.##", _cu) + "°";
+        }
+
+        private void ApplyGrid()
+        {
+            if (_site == null || _site.Lots.Count == 0) { SetStatus("Chưa có lô. Thêm lô ở tab Lô đất trước."); return; }
+            if (_eg.SelectedItem == null || _fg.SelectedItem == null) { SetStatus("Chọn mặt tự nhiên và mặt thiết kế chung."); return; }
+            var input = new GridSetupInput
+            {
+                ExistingSurfaceName = _eg.SelectedItem.ToString(),
+                DesignSurfaceName = _fg.SelectedItem.ToString(),
+                CellSize = (double)_cell.Value,
+                AngleMode = _angleAuto.Checked ? GridAngleMode.TuDong : GridAngleMode.NhapTay,
+                GridAngleDeg = (double)_angle.Value,
+                MergeBelowPercent = (double)_merge.Value,
+                DrawGrid = true,
+            };
+            // Giữ gốc đã chọn trên bản vẽ khi góc không đổi
+            if (_angleManual.Checked && Math.Abs(GridFrame.NormalizeAngle((double)_angle.Value) - _site.GridAngleDeg) < 1e-9 && (_site.BaseX != 0 || _site.BaseY != 0))
+            {
+                input.BaseX = _site.BaseX;
+                input.BaseY = _site.BaseY;
+            }
+            var r = _host.SetupGrid(input);
+            if (r == null) return;
+            SetStatus("Đã lưu lưới và vẽ " + r.SegmentCount + " đoạn. " + string.Join(" ", r.Notes));
+            RefreshSite();
+        }
 
         private string? SelectedLot()
         {
@@ -223,6 +425,9 @@ namespace YFaster.UI.Controls
             for (int i = 0; i < _calcLots.Items.Count; i++) _calcLots.SetItemChecked(i, on);
         }
 
+        private GridVolumeMethod SelectedMethod()
+            => _method.SelectedIndex == 1 ? GridVolumeMethod.DaGiac : _method.SelectedIndex == 2 ? GridVolumeMethod.OVuong : GridVolumeMethod.TamGiac;
+
         private void Compute()
         {
             var names = _calcLots.CheckedItems.Cast<object>().Select(o => o.ToString() ?? string.Empty).Where(s => s.Length > 0).ToList();
@@ -230,7 +435,7 @@ namespace YFaster.UI.Controls
             var input = new MultiLotInput
             {
                 LotNames = names,
-                Method = _method.SelectedIndex == 1 ? GridVolumeMethod.DaGiac : _method.SelectedIndex == 2 ? GridVolumeMethod.OVuong : GridVolumeMethod.TamGiac,
+                Method = SelectedMethod(),
                 Decimals = (int)_decimals.Value,
                 DeleteOld = _deleteOld.Checked,
                 DrawGrid = _drawGrid.Checked,
@@ -253,6 +458,13 @@ namespace YFaster.UI.Controls
             RefreshSite();
         }
 
+        /// <summary>Hiện kết quả tính (dùng khi host tính ngoài bảng, ví dụ để chụp ảnh tài liệu).</summary>
+        public void ShowResult(MultiLotResult r)
+        {
+            _last = r ?? throw new ArgumentNullException(nameof(r));
+            FillTable(r);
+        }
+
         private void FillTable(MultiLotResult? r)
         {
             _table.Columns.Clear();
@@ -261,8 +473,14 @@ namespace YFaster.UI.Controls
             if (r != null) t = MultiLotCalculator.LotSummaryTable(r);
             else if (_site != null && _site.Lots.Any(l => l.LastResult != null)) t = SummaryFromSite(_site);
             else return;
-            foreach (var h in t.Headers) _table.Columns.Add(h, h);
+            for (int i = 0; i < t.Headers.Count; i++)
+            {
+                int k = _table.Columns.Add("c" + i.ToString(CultureInfo.InvariantCulture), t.Headers[i]);
+                if (t.NumericColumns.Contains(i)) _table.Columns[k].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            }
             foreach (var row in t.Rows) _table.Rows.Add(row.Cast<object>().ToArray());
+            if (t.TotalRowIndex >= 0 && t.TotalRowIndex < _table.Rows.Count)
+                _table.Rows[t.TotalRowIndex].DefaultCellStyle.Font = new Font(Font, FontStyle.Bold);
         }
 
         /// <summary>Bảng tổng hợp lấy từ kết quả đã lưu (khi chưa tính trong phiên này).</summary>
