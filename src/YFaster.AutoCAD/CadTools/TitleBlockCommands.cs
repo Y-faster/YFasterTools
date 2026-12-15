@@ -62,7 +62,8 @@ namespace YFaster.AutoCAD.CadTools
             HostInfo.ApplyThemeToUi();
             using (var form = new TitleBlockForm(read.Sheets, System.IO.Path.GetFileNameWithoutExtension(doc.Name), settings.SheetNumberFormat))
             {
-                // Ghi từ form (modal): ServiceRunner tự khóa document; mỗi lần ghi là một nhóm Undo riêng.
+                // Ghi từ form (modal): ServiceRunner tự khóa document. Mọi lần bấm Ghi đều nằm trong lệnh YT_KHUNGTEN
+                // nên một lần U sau khi đóng form hoàn tác toàn bộ các lần ghi của phiên này.
                 form.ApplyChanges = changes =>
                 {
                     var res = ServiceRunner.RunDetailed(new TitleBlockWriteService(), new TitleBlockWriteInput { Changes = changes });
@@ -158,12 +159,12 @@ namespace YFaster.AutoCAD.CadTools
                 try { id = DrawingHelpers.FromHandle(db, byHandle.Key, "khung tên"); }
                 catch (ServiceException)
                 {
-                    foreach (var c in byHandle) result.Skipped.Add(c.Handle + ":" + c.Tag + " không còn trong bản vẽ");
+                    foreach (var c in byHandle) Skip(result, c, "không còn trong bản vẽ");
                     continue;
                 }
                 if (!(tr.GetObject(id, OpenMode.ForRead) is BlockReference br))
                 {
-                    foreach (var c in byHandle) result.Skipped.Add(c.Handle + ":" + c.Tag + " không phải block");
+                    foreach (var c in byHandle) Skip(result, c, "không phải block");
                     continue;
                 }
 
@@ -180,13 +181,13 @@ namespace YFaster.AutoCAD.CadTools
                 {
                     if (!refs.TryGetValue(c.Tag ?? string.Empty, out var aid))
                     {
-                        result.Skipped.Add(c.Handle + ":" + c.Tag + " không có thẻ (hoặc thẻ hằng)");
+                        Skip(result, c, "không có thẻ (hoặc thẻ hằng)");
                         continue;
                     }
                     var ar = (AttributeReference)tr.GetObject(aid, OpenMode.ForRead);
                     if (onLockedLayer || IsOnLockedLayer(tr, ar))
                     {
-                        result.Skipped.Add(c.Handle + ":" + c.Tag + " nằm trên layer khóa");
+                        Skip(result, c, "nằm trên layer khóa");
                         continue;
                     }
                     string value = c.Value ?? string.Empty;
@@ -196,16 +197,18 @@ namespace YFaster.AutoCAD.CadTools
                     ar.UpgradeOpen();
                     if (ar.IsMTextAttribute)
                     {
-                        var mt = ar.MTextAttribute;
-                        mt.Contents = value.Replace("\r\n", "\\P").Replace("\n", "\\P");
-                        ar.MTextAttribute = mt;
+                        using (var mt = ar.MTextAttribute)
+                        {
+                            mt.Contents = EscapeMText(value);
+                            ar.MTextAttribute = mt;
+                        }
                         ar.UpdateMTextAttribute();
                     }
                     else
                     {
                         ar.TextString = value;
                     }
-                    ar.AdjustAlignment(db);
+                    if (!ar.IsMTextAttribute) ar.AdjustAlignment(db);
                     result.Updated++;
                     touched.Add(c.Handle!);
                 }
@@ -213,6 +216,17 @@ namespace YFaster.AutoCAD.CadTools
             result.Sheets = touched.Count;
             return result;
         }
+
+        private static void Skip(TitleBlockWriteResult result, AttributeChange c, string reason)
+        {
+            result.Skipped.Add(c.Handle + ":" + c.Tag + " " + reason);
+            result.SkippedChanges.Add(c);
+        }
+
+        /// <summary>Chữ thường → nội dung MText: thoát \ { } để không bị hiểu là mã định dạng, xuống dòng → \P.</summary>
+        internal static string EscapeMText(string value) =>
+            value.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}")
+                 .Replace("\r\n", "\\P").Replace("\n", "\\P");
 
         private static bool IsOnLockedLayer(Transaction tr, Entity ent)
         {

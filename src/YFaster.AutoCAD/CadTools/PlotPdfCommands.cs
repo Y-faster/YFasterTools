@@ -214,7 +214,7 @@ namespace YFaster.AutoCAD.CadTools
             if (string.IsNullOrWhiteSpace(input.DefaultMedia)) input.DefaultMedia = s.DefaultPaper;
             if (string.IsNullOrWhiteSpace(input.OutputFolder)) input.OutputFolder = s.OutputFolder;
             if (string.IsNullOrWhiteSpace(input.FileNamePattern)) input.FileNamePattern = s.FileNamePattern;
-            if (string.IsNullOrWhiteSpace(input.FrameBlockFilter)) input.FrameBlockFilter = s.TitleBlockNames;
+            if (string.IsNullOrWhiteSpace(input.FrameBlockFilter)) input.FrameBlockFilter = s.EffectivePlotFrameNames;
         }
 
         private static string DefaultMedia(List<string> medias, string wanted)

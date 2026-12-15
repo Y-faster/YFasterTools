@@ -76,6 +76,8 @@ namespace YFaster.Core.Cad
         public int Sheets { get; set; }
         [Description("Thay đổi không áp được (handle không tồn tại, thẻ không có hoặc bị khóa), dạng \"handle:TAG lý do\".")]
         public List<string> Skipped { get; set; } = new List<string>();
+        [Description("Các thay đổi không áp được (để giao diện giữ trạng thái chưa ghi).")]
+        public List<AttributeChange> SkippedChanges { get; set; } = new List<AttributeChange>();
     }
 
     /// <summary>Báo cáo nhập bảng (Excel/CSV) vào <see cref="TitleBlockTable"/>.</summary>
@@ -154,10 +156,17 @@ namespace YFaster.Core.Cad
         }
 
         /// <summary>Coi giá trị hiện tại là gốc (sau khi đã ghi vào bản vẽ thành công).</summary>
-        public void AcceptChanges()
+        public void AcceptChanges() => AcceptChanges(null);
+
+        /// <summary>Như <see cref="AcceptChanges()"/> nhưng giữ trạng thái "đã sửa" cho các ô ghi không thành công.</summary>
+        public void AcceptChanges(IEnumerable<AttributeChange>? notApplied)
         {
+            var skip = new HashSet<string>((notApplied ?? Enumerable.Empty<AttributeChange>())
+                                           .Select(c => (c.Handle ?? string.Empty) + "\n" + (c.Tag ?? string.Empty)),
+                                           StringComparer.OrdinalIgnoreCase);
             foreach (var r in _rows)
-                foreach (var kv in r.Current) r.Original[kv.Key] = kv.Value;
+                foreach (var kv in r.Current)
+                    if (!skip.Contains(r.Sheet.Handle + "\n" + kv.Key)) r.Original[kv.Key] = kv.Value;
         }
 
         /// <summary>Bỏ mọi sửa đổi, trở về giá trị gốc.</summary>
@@ -169,14 +178,16 @@ namespace YFaster.Core.Cad
 
         /// <summary>
         /// Đánh số tờ cho các dòng (theo thứ tự truyền vào). Định dạng kiểu string.Format: {0} = số tờ, {1} = tổng số tờ.
-        /// Tổng số tờ = <paramref name="total"/> hoặc (số dòng + start − 1). Dòng có thẻ chỉ đọc được bỏ qua (không tính số).
+        /// Tổng số tờ = <paramref name="total"/>; bỏ trống = max(số dòng đánh số + start − 1, số khung tên có thẻ này trong bảng),
+        /// để khi chỉ đánh số vài tờ đang chọn, {1} vẫn là tổng số tờ của bộ bản vẽ. Dòng có thẻ chỉ đọc bị bỏ qua.
         /// </summary>
         /// <returns>Số ô đã đặt.</returns>
         public int Number(IEnumerable<int> rows, string tag, string format, int start = 1, int? total = null)
         {
             if (string.IsNullOrWhiteSpace(tag)) throw new ArgumentException("Chưa chọn thẻ đánh số.", nameof(tag));
             var targets = (rows ?? Enumerable.Empty<int>()).Where(r => r >= 0 && r < _rows.Count && !IsReadOnly(r, tag)).ToList();
-            int tot = total ?? (targets.Count + start - 1);
+            int all = Enumerable.Range(0, _rows.Count).Count(r => !IsReadOnly(r, tag));
+            int tot = total ?? Math.Max(targets.Count + start - 1, all);
             string fmt = string.IsNullOrWhiteSpace(format) ? "{0}" : format;
             int n = start, done = 0;
             foreach (int r in targets)

@@ -15,7 +15,7 @@ qua `CommandNameRules`, mọi lệnh có dịch vụ headless `CommandService<TI
 |---|---|---|---|---|
 | `YT_DEMBLOCK` | Thống kê | Không | `BlockCountService` / `BlockCountInput` → `BlockCountResult` | Đếm block theo tên (cả block động), layer, giá trị thuộc tính; xuất Excel |
 | `YT_KHUNGTEN` | In ấn | Có | `TitleBlockReadService` / `TitleBlockReadInput` → `TitleBlockReadResult`; `TitleBlockWriteService` / `TitleBlockWriteInput` → `TitleBlockWriteResult` | Sửa thuộc tính khung tên mọi tờ trên một bảng, đánh số tờ, xuất/nhập Excel, ghi lại bản vẽ |
-| `YT_IN_PDF` | In ấn | Không | `PlotPdfService` / `PlotPdfInput` → `PlotPdfResult` | In PDF hàng loạt theo layout hoặc theo khung tên trong Model, gộp 1 tệp hoặc mỗi tờ 1 tệp |
+| `YT_IN_PDF` | In ấn | Không sửa đối tượng (tạm đổi layout hiện hành nên dịch vụ khai báo `Write`) | `PlotPdfService` / `PlotPdfInput` → `PlotPdfResult` | In PDF hàng loạt theo layout hoặc theo khung tên trong Model, gộp 1 tệp hoặc mỗi tờ 1 tệp |
 | `YT_CAIDAT` | Hệ thống | Không (ghi tệp cài đặt) | — | Cài đặt chung khối CAD (máy in PDF, nét in, thư mục, mẫu tên tệp, tên block khung tên) |
 
 ## 1. `YT_DEMBLOCK` — Đếm block
@@ -56,6 +56,9 @@ qua `CommandNameRules`, mọi lệnh có dịch vụ headless `CommandService<TI
     Vùng in = khung bao của block. Khổ giấy tự chọn theo kích thước **định nghĩa** block (chưa nhân tỉ lệ): khớp với khổ
     gần nhất trong danh sách khổ của máy in PDF (sai lệch ≤ 5 %, thử cả đơn vị mm và m), xoay giấy theo chiều khung. Không khớp
     → dùng khổ mặc định trong cài đặt, in vừa khổ (Fit). Tỉ lệ in: vừa khổ giấy.
+- Mỗi tệp PDF là một lần in riêng (`BeginPlot…EndPlot`); ghi ra tệp tạm `~yt_<tên>.pdf`, in trọn vẹn mới thay tệp đích, nên
+  in lỗi không làm mất bản PDF cũ. Tờ lỗi trong tệp gộp → cả tệp gộp không được tạo, bảng kết quả báo từng tờ.
+- Tên block khung khi in theo Model lấy từ cài đặt `PlotFrameNames`, trống thì dùng `TitleBlockNames` của YT_KHUNGTEN.
 - Thứ tự tờ: Layout theo tab; Model theo hàng (trên → dưới, trái → phải, dung sai hàng = 1/2 chiều cao khung nhỏ nhất), có
   thể kéo lên/xuống trong form.
 - Đầu ra: **gộp 1 tệp PDF nhiều trang** (mặc định) hoặc **mỗi tờ 1 tệp**. Thư mục mặc định = thư mục bản vẽ. Mẫu tên tệp:

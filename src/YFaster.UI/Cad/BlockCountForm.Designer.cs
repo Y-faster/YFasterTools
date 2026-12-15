@@ -62,7 +62,7 @@ namespace YFaster.UI.Cad
             this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            this.layoutRoot.Size = new System.Drawing.Size(704, 481);
+            this.layoutRoot.Size = new System.Drawing.Size(784, 501);
             this.layoutRoot.TabIndex = 0;
             //
             // lblTitle
@@ -255,7 +255,7 @@ namespace YFaster.UI.Cad
             this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
             this.CancelButton = this.btnClose;
-            this.ClientSize = new System.Drawing.Size(704, 481);
+            this.ClientSize = new System.Drawing.Size(784, 501);
             this.Controls.Add(this.layoutRoot);
             this.MinimizeBox = false;
             this.MinimumSize = new System.Drawing.Size(560, 360);

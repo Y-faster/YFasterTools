@@ -89,10 +89,10 @@ namespace YFaster.UI.Cad
             this.layoutRoot.Padding = new System.Windows.Forms.Padding(12);
             this.layoutRoot.RowCount = 6;
             this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 96F));
             this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 184F));
             this.layoutRoot.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.layoutRoot.TabIndex = 0;
             this.layoutRoot.Location = new System.Drawing.Point(0, 0);
@@ -109,8 +109,6 @@ namespace YFaster.UI.Cad
             //
             // grpSource
             //
-            this.grpSource.AutoSize = true;
-            this.grpSource.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             this.grpSource.Controls.Add(this.layoutSource);
             this.grpSource.Dock = System.Windows.Forms.DockStyle.Fill;
             this.grpSource.Name = "grpSource";
@@ -154,7 +152,7 @@ namespace YFaster.UI.Cad
             this.rbLayouts.Name = "rbLayouts";
             this.rbLayouts.TabIndex = 0;
             this.rbLayouts.TabStop = true;
-            this.rbLayouts.Text = "Các layout giấy (theo thứ tự tab, giữ thiết lập trang)";
+            this.rbLayouts.Text = "Layout giấy (theo thứ tự tab)";
             this.rbLayouts.UseVisualStyleBackColor = true;
             this.rbLayouts.CheckedChanged += new System.EventHandler(this.Source_CheckedChanged);
             //
@@ -165,7 +163,7 @@ namespace YFaster.UI.Cad
             this.rbModel.Name = "rbModel";
             this.rbModel.TabIndex = 1;
             this.rbModel.TabStop = true;
-            this.rbModel.Text = "Khung tên trong Model (mỗi khung một tờ)";
+            this.rbModel.Text = "Khung tên trong Model (mỗi khung 1 tờ)";
             this.rbModel.UseVisualStyleBackColor = true;
             this.rbModel.CheckedChanged += new System.EventHandler(this.Source_CheckedChanged);
             //
@@ -345,8 +343,6 @@ namespace YFaster.UI.Cad
             //
             // grpOutput
             //
-            this.grpOutput.AutoSize = true;
-            this.grpOutput.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             this.grpOutput.Controls.Add(this.layoutOutput);
             this.grpOutput.Dock = System.Windows.Forms.DockStyle.Fill;
             this.grpOutput.Margin = new System.Windows.Forms.Padding(3, 8, 3, 3);

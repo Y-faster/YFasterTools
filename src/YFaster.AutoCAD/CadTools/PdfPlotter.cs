@@ -220,6 +220,8 @@ namespace YFaster.AutoCAD.CadTools
 
         /// <summary>
         /// In các tờ. Gộp = 1 tệp nhiều trang (<paramref name="files"/> có 1 phần tử), không gộp = mỗi tờ 1 tệp.
+        /// Mỗi tệp PDF là một lần BeginPlot…EndPlot riêng (đúng mẫu của Autodesk: một document cho mỗi lần plot).
+        /// Ghi ra tệp tạm, in xong trọn vẹn mới thay tệp đích (in lỗi không làm mất bản PDF cũ).
         /// Tạm đặt BACKGROUNDPLOT = 0, đổi layout hiện hành khi cần rồi trả lại như cũ.
         /// </summary>
         public static PlotPdfResult Plot(Transaction tr, Database db, string documentName, List<PlotJob> jobs, IList<string> files,
@@ -230,15 +232,76 @@ namespace YFaster.AutoCAD.CadTools
             if (PlotFactory.ProcessPlotState != ProcessPlotState.NotPlotting)
                 throw new ServiceException("AutoCAD đang in một lệnh khác. Đợi in xong rồi chạy lại.");
 
+            // Nhóm tờ theo tệp đích
+            var groups = new List<KeyValuePair<string, List<PlotJob>>>();
+            if (combine) groups.Add(new KeyValuePair<string, List<PlotJob>>(files[0], jobs));
+            else for (int i = 0; i < jobs.Count; i++) groups.Add(new KeyValuePair<string, List<PlotJob>>(files[i], new List<PlotJob> { jobs[i] }));
+
             object oldBg = AcApp.GetSystemVariable("BACKGROUNDPLOT");
             var lm = LayoutManager.Current;
             string oldLayout = lm.CurrentLayout;
-            bool styleWarned = false;
+            bool styleWarned = false, cancelled = false;
+            int done = 0;
             try
             {
                 AcApp.SetSystemVariable("BACKGROUNDPLOT", (short)0);
+                foreach (var g in groups)
+                {
+                    if (cancelled)
+                    {
+                        foreach (var j in g.Value) Fail(result, j, "Đã hủy.");
+                        continue;
+                    }
+                    string error = PlotOneFile(tr, documentName, g.Key, g.Value, device, styleSheet, ref styleWarned, ref cancelled,
+                                               done, jobs.Count, lm, context);
+                    if (error == null)
+                    {
+                        foreach (var j in g.Value)
+                        {
+                            result.Sheets.Add(new PlotSheetResult { Name = j.Name, Media = j.Media, MediaMatched = j.MediaMatched, File = g.Key, Success = true });
+                            result.Plotted++;
+                        }
+                        result.Files.Add(g.Key);
+                    }
+                    else
+                    {
+                        foreach (var j in g.Value) Fail(result, j, error);
+                    }
+                    done += g.Value.Count;
+                }
+            }
+            finally
+            {
+                try
+                {
+                    if (!string.Equals(lm.CurrentLayout, oldLayout, StringComparison.OrdinalIgnoreCase)) lm.CurrentLayout = oldLayout;
+                }
+                catch (Exception) { /* không trả được layout cũ: người dùng tự chuyển tab */ }
+                AcApp.SetSystemVariable("BACKGROUNDPLOT", oldBg);
+            }
+            return result;
+        }
+
+        private static void Fail(PlotPdfResult result, PlotJob j, string message)
+        {
+            result.Sheets.Add(new PlotSheetResult { Name = j.Name, Media = j.Media, MediaMatched = j.MediaMatched, Message = message });
+            result.Failed++;
+        }
+
+        /// <summary>In một tệp PDF (1 hoặc nhiều trang). Trả null nếu đạt, ngược lại là thông điệp lỗi.</summary>
+        private static string? PlotOneFile(Transaction tr, string documentName, string file, List<PlotJob> pages, string device,
+                                           string styleSheet, ref bool styleWarned, ref bool cancelled, int doneBefore, int total,
+                                           LayoutManager lm, ServiceContext context)
+        {
+            string temp = TempPath(file);
+            var keep = new List<PlotSettings>(); // giữ sống tới EndPlot vì PlotInfo của document tham chiếu tới
+            bool docOpen = false, plotOpen = false;
+            string? error = null;
+            try
+            {
+                DeleteQuietly(temp);
                 using (var engine = PlotFactory.CreatePublishEngine())
-                using (var dlg = new PlotProgressDialog(false, jobs.Count, true))
+                using (var dlg = new PlotProgressDialog(false, pages.Count, true))
                 {
                     dlg.set_PlotMsgString(PlotMessageIndex.DialogTitle, "YFaster — In PDF hàng loạt");
                     dlg.set_PlotMsgString(PlotMessageIndex.CancelJobButtonMessage, "Hủy toàn bộ");
@@ -251,108 +314,104 @@ namespace YFaster.AutoCAD.CadTools
                     dlg.OnBeginPlot();
                     dlg.IsVisible = true;
                     engine.BeginPlot(dlg, null);
+                    plotOpen = true;
 
-                    bool docOpen = false;
-                    for (int i = 0; i < jobs.Count; i++)
+                    try
                     {
-                        var job = jobs[i];
-                        var sheet = new PlotSheetResult { Name = job.Name, Media = job.Media, MediaMatched = job.MediaMatched };
-                        result.Sheets.Add(sheet);
-                        if (dlg.IsPlotCancelled)
+                        for (int i = 0; i < pages.Count; i++)
                         {
-                            sheet.Message = "Đã hủy.";
-                            result.Failed++;
-                            continue;
-                        }
-                        try
-                        {
+                            if (dlg.IsPlotCancelled) { cancelled = true; error = "Đã hủy."; break; }
+                            var job = pages[i];
                             if (!string.Equals(lm.CurrentLayout, job.LayoutName, StringComparison.OrdinalIgnoreCase))
                                 lm.CurrentLayout = job.LayoutName;
 
-                            using (var ps = BuildSettings(tr, job, device, styleSheet, ref styleWarned, context))
+                            var ps = BuildSettings(tr, job, device, styleSheet, ref styleWarned, context);
+                            keep.Add(ps);
+                            var pi = new PlotInfo { Layout = job.LayoutId, OverrideSettings = ps };
+                            var piv = new PlotInfoValidator { MediaMatchingPolicy = MatchingPolicy.MatchEnabled };
+                            piv.Validate(pi);
+
+                            if (i == 0)
                             {
-                                var pi = new PlotInfo { Layout = job.LayoutId, OverrideSettings = ps };
-                                var piv = new PlotInfoValidator { MediaMatchingPolicy = MatchingPolicy.MatchEnabled };
-                                piv.Validate(pi);
-
-                                bool first = combine ? i == 0 : true;
-                                bool last = combine ? i == jobs.Count - 1 : true;
-                                string file = combine ? files[0] : files[i];
-                                if (first)
-                                {
-                                    PrepareFile(file);
-                                    engine.BeginDocument(pi, documentName, null, 1, true, file);
-                                    docOpen = true;
-                                }
-
-                                dlg.set_PlotMsgString(PlotMessageIndex.Status, "Đang in " + job.Name + " (" + (i + 1) + "/" + jobs.Count + ")");
-                                dlg.OnBeginSheet();
-                                dlg.LowerSheetProgressRange = 0;
-                                dlg.UpperSheetProgressRange = 100;
-                                dlg.SheetProgressPos = 0;
-
-                                using (var ppi = new PlotPageInfo())
-                                    engine.BeginPage(ppi, pi, last, null);
-                                engine.BeginGenerateGraphics(null);
-                                dlg.SheetProgressPos = 50;
-                                engine.EndGenerateGraphics(null);
-                                engine.EndPage(null);
-                                dlg.SheetProgressPos = 100;
-                                dlg.OnEndSheet();
-
-                                if (last)
-                                {
-                                    engine.EndDocument(null);
-                                    docOpen = false;
-                                    if (!result.Files.Contains(file)) result.Files.Add(file);
-                                }
-                                sheet.File = file;
-                                sheet.Success = true;
-                                result.Plotted++;
+                                engine.BeginDocument(pi, documentName, null, 1, true, temp);
+                                docOpen = true;
                             }
-                        }
-                        catch (Exception ex)
-                        {
-                            sheet.Message = ex.Message;
-                            result.Failed++;
-                            if (combine)
-                            {
-                                // Tệp gộp hỏng giữa chừng: dừng, báo các tờ còn lại chưa in.
-                                for (int k = i + 1; k < jobs.Count; k++)
-                                {
-                                    result.Sheets.Add(new PlotSheetResult { Name = jobs[k].Name, Media = jobs[k].Media, Message = "Chưa in (tệp gộp bị dừng)." });
-                                    result.Failed++;
-                                }
-                                break;
-                            }
-                        }
-                        finally
-                        {
-                            dlg.PlotProgressPos = (int)(100.0 * (i + 1) / jobs.Count);
+                            dlg.set_PlotMsgString(PlotMessageIndex.Status,
+                                "Đang in " + job.Name + " (" + (doneBefore + i + 1) + "/" + total + ")");
+                            dlg.OnBeginSheet();
+                            dlg.LowerSheetProgressRange = 0;
+                            dlg.UpperSheetProgressRange = 100;
+                            dlg.SheetProgressPos = 0;
+                            using (var ppi = new PlotPageInfo())
+                                engine.BeginPage(ppi, pi, i == pages.Count - 1, null);
+                            engine.BeginGenerateGraphics(null);
+                            dlg.SheetProgressPos = 50;
+                            engine.EndGenerateGraphics(null);
+                            engine.EndPage(null);
+                            dlg.SheetProgressPos = 100;
+                            dlg.OnEndSheet();
+                            dlg.PlotProgressPos = (int)(100.0 * (i + 1) / pages.Count);
                         }
                     }
-
-                    if (docOpen)
+                    catch (Exception ex)
                     {
-                        try { engine.EndDocument(null); } catch (Exception) { /* đã báo lỗi ở tờ */ }
+                        error = ex.Message;
                     }
-                    dlg.PlotProgressPos = 100;
-                    dlg.OnEndPlot();
-                    engine.EndPlot(null);
+                    finally
+                    {
+                        if (docOpen)
+                        {
+                            try { engine.EndDocument(null); }
+                            catch (Exception ex) { error ??= "Không đóng được tệp PDF: " + ex.Message; }
+                        }
+                        try
+                        {
+                            dlg.PlotProgressPos = 100;
+                            dlg.OnEndPlot();
+                            if (plotOpen) engine.EndPlot(null);
+                        }
+                        catch (Exception ex) { error ??= "Lỗi kết thúc in: " + ex.Message; }
+                    }
                 }
+            }
+            catch (Exception ex)
+            {
+                error ??= ex.Message;
             }
             finally
             {
-                try
-                {
-                    if (!string.Equals(lm.CurrentLayout, oldLayout, StringComparison.OrdinalIgnoreCase)) lm.CurrentLayout = oldLayout;
-                }
-                catch (Exception) { /* không trả được layout cũ: người dùng tự chuyển tab */ }
-                AcApp.SetSystemVariable("BACKGROUNDPLOT", oldBg);
+                foreach (var ps in keep) ps.Dispose();
             }
 
-            if (combine && result.Failed > 0) result.Files.Clear(); // tệp gộp không trọn vẹn
-            return result;
+            if (error != null || !File.Exists(temp))
+            {
+                DeleteQuietly(temp);
+                return error ?? "Máy in không tạo ra tệp PDF.";
+            }
+            try
+            {
+                if (File.Exists(file)) File.Delete(file);
+                File.Move(temp, file);
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return "Đã in ra " + temp + " nhưng không thay được " + file + " (tệp đang mở?): " + ex.Message;
+            }
+        }
+
+        /// <summary>Tệp tạm cạnh tệp đích (cùng ổ đĩa để đổi tên nhanh).</summary>
+        private static string TempPath(string file)
+        {
+            var dir = Path.GetDirectoryName(file);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            return Path.Combine(dir ?? string.Empty, "~yt_" + Path.GetFileNameWithoutExtension(file) + ".pdf");
+        }
+
+        private static void DeleteQuietly(string file)
+        {
+            try { if (File.Exists(file)) File.Delete(file); }
+            catch (Exception) { /* bỏ qua */ }
         }
 
         private static PlotSettings BuildSettings(Transaction tr, PlotJob job, string device, string styleSheet, ref bool styleWarned,
@@ -362,6 +421,7 @@ namespace YFaster.AutoCAD.CadTools
             var ps = new PlotSettings(lo.ModelType);
             ps.CopyFrom(lo);
             var psv = PlotSettingsValidator.Current;
+            psv.RefreshLists(ps);
             psv.SetPlotConfigurationName(ps, device, job.Media);
 
             if (job.IsModel)
@@ -400,17 +460,6 @@ namespace YFaster.AutoCAD.CadTools
                 case PlotRotation.Degrees180: return PlotRotation.Degrees270;
                 default: return PlotRotation.Degrees000;
             }
-        }
-
-        /// <summary>Tạo thư mục, xóa tệp cũ (tệp đang mở trong trình xem PDF → báo lỗi rõ ràng).</summary>
-        private static void PrepareFile(string file)
-        {
-            var dir = Path.GetDirectoryName(file);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            if (!File.Exists(file)) return;
-            try { File.Delete(file); }
-            catch (IOException) { throw new ServiceException("Tệp " + file + " đang mở ở chương trình khác. Đóng tệp rồi in lại."); }
-            catch (UnauthorizedAccessException) { throw new ServiceException("Không có quyền ghi đè " + file + "."); }
         }
 
         private static List<string> ToList(StringCollection? sc)

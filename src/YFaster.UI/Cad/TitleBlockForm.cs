@@ -223,7 +223,7 @@ namespace YFaster.UI.Cad
             var headers = _table.ExportHeaders();
             var rows = _table.ExportRows().Select(r => (IReadOnlyList<string>)r).ToList();
             string? path = CadUi.SaveTable(this, "Khung tên " + _drawingName, "Khung tên", headers, rows);
-            if (path != null) lblStatus.Text = "Đã lưu: " + path + ". Sửa trong Excel, giữ cột Handle, rồi bấm Nhập Excel.";
+            if (path != null) lblStatus.Text = "Đã lưu: " + path + ". Sửa trong Excel (giữ cột Handle; ô số/ngày nên gõ dạng chữ), rồi bấm Nhập Excel.";
         }
 
         private void btnImport_Click(object? sender, EventArgs e)
@@ -275,10 +275,10 @@ namespace YFaster.UI.Cad
             {
                 Cursor = Cursors.WaitCursor;
                 var res = ApplyChanges(changes);
-                _table.AcceptChanges();
+                _table.AcceptChanges(res.SkippedChanges);
                 RefreshCells();
                 lblStatus.Text = "Đã ghi " + res.Updated + " thuộc tính trên " + res.Sheets + " khung tên."
-                                 + (res.Skipped.Count > 0 ? " Bỏ qua " + res.Skipped.Count + " (xem dòng lệnh)." : string.Empty);
+                                 + (res.Skipped.Count > 0 ? " " + res.Skipped.Count + " ô KHÔNG ghi được (vẫn tô vàng, xem dòng lệnh)." : string.Empty);
             }
             catch (Exception ex)
             {

@@ -19,6 +19,7 @@ namespace YFaster.UI.Cad
         private readonly string _drawingFolder = string.Empty;
         private List<PlotSheetInfo> _sheets = new List<PlotSheetInfo>();
         private bool _loading;
+        private string _loadedKey = string.Empty;
 
         /// <summary>Chỉ dùng cho Visual Studio Designer.</summary>
         public PlotPdfForm()
@@ -47,7 +48,7 @@ namespace YFaster.UI.Cad
             txtPattern.Text = Settings.FileNamePattern;
             chkCombine.Checked = Settings.CombineToOneFile;
             chkOpenFolder.Checked = Settings.OpenFolderAfterPlot;
-            txtFrameFilter.Text = Settings.TitleBlockNames;
+            txtFrameFilter.Text = Settings.EffectivePlotFrameNames;
             cboOrder.Items.AddRange(new object[] { "Theo hàng (trên → dưới, trái → phải)", "Theo cột (trái → phải, trên → dưới)" });
             cboOrder.SelectedIndex = Settings.ModelSheetOrder == SheetOrder.Columns ? 1 : 0;
             rbLayouts.Checked = true;
@@ -103,6 +104,7 @@ namespace YFaster.UI.Cad
             try
             {
                 Cursor = Cursors.WaitCursor;
+                _loadedKey = LoadKey();
                 _sheets = LoadSheets(Source, txtFrameFilter.Text.Trim(), Order, cboDevice.Text.Trim(), cboPaper.Text.Trim());
                 FillList();
                 lblStatus.Text = _sheets.Count == 0
@@ -120,6 +122,9 @@ namespace YFaster.UI.Cad
                 Cursor = Cursors.Default;
             }
         }
+
+        /// <summary>Các tham số quyết định danh sách tờ; khác lần nạp trước → phải nạp lại trước khi in.</summary>
+        private string LoadKey() => string.Join("|", Source, txtFrameFilter.Text.Trim(), Order, cboDevice.Text.Trim(), cboPaper.Text.Trim());
 
         private void FillList()
         {
@@ -252,6 +257,12 @@ namespace YFaster.UI.Cad
 
         private void btnPlot_Click(object? sender, EventArgs e)
         {
+            if (LoadSheets != null && LoadKey() != _loadedKey)
+            {
+                ReloadSheets();
+                lblStatus.Text = "Đã nạp lại danh sách theo thay đổi (máy in, khổ, tên khung). Kiểm tra rồi bấm In PDF lần nữa.";
+                return;
+            }
             var chosen = lvSheets.Items.Cast<ListViewItem>().Where(i => i.Checked).Select(i => (PlotSheetInfo)i.Tag!).ToList();
             if (chosen.Count == 0) return;
 
@@ -264,7 +275,7 @@ namespace YFaster.UI.Cad
             Settings.OpenFolderAfterPlot = chkOpenFolder.Checked;
             Settings.ModelSheetOrder = Order;
             if (Source == PlotSource.ModelFrames && !string.IsNullOrWhiteSpace(txtFrameFilter.Text))
-                Settings.TitleBlockNames = txtFrameFilter.Text.Trim();
+                Settings.PlotFrameNames = txtFrameFilter.Text.Trim();
             Settings.Normalize();
 
             Result = new PlotPdfInput

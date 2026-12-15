@@ -149,6 +149,26 @@ namespace YFaster.Core.Tests
         }
 
         [Fact]
+        public void Number_SubsetKeepsWholeSetTotal()
+        {
+            var t = Table();
+            t.Number(new[] { 1, 2 }, "SO_TO", "{0}/{1}", start: 2);
+            Assert.Equal("2/3", t.Get(1, "SO_TO"));
+            Assert.Equal("3/3", t.Get(2, "SO_TO"));
+        }
+
+        [Fact]
+        public void AcceptChanges_KeepsSkippedAsChanged()
+        {
+            var t = Table();
+            t.Set(0, "TEN_BV", "A");
+            t.Set(1, "TEN_BV", "B");
+            t.AcceptChanges(new[] { new AttributeChange("1B", "ten_bv", "B") });
+            Assert.False(t.IsChanged(0, "TEN_BV"));
+            Assert.True(t.IsChanged(1, "TEN_BV"));
+        }
+
+        [Fact]
         public void Number_BadFormat_Throws()
         {
             Assert.Throws<FormatException>(() => Table().Number(new[] { 0 }, "SO_TO", "{0:00"));
@@ -407,6 +427,9 @@ namespace YFaster.Core.Tests
                 Assert.Equal(CadSettings.DefaultDevice, bad.PdfDevice);
 
                 Assert.Equal("{0:00}/{1:00}", new CadSettings().Clone().SheetNumberFormat);
+                Assert.Equal("KHUNG*", r.EffectivePlotFrameNames);
+                r.PlotFrameNames = "KT_IN";
+                Assert.Equal("KT_IN", r.EffectivePlotFrameNames);
             }
             finally
             {

@@ -49,6 +49,10 @@ namespace YFaster.Core.Cad
         [Description("Rows: theo hàng (trên xuống, trái sang). Columns: theo cột (trái sang, trên xuống).")]
         public SheetOrder ModelSheetOrder { get; set; } = SheetOrder.Rows;
 
+        [Category("1. In PDF"), DisplayName("Tên block khung in (Model)")]
+        [Description("Mẫu tên block khung tên dùng khi in theo khung trong Model (* ?, ngăn bằng dấu phẩy). Để trống = dùng \"Tên block khung tên\" ở nhóm 2.")]
+        public string PlotFrameNames { get; set; } = string.Empty;
+
         [Category("2. Khung tên"), DisplayName("Tên block khung tên")]
         [Description("Mẫu tên block khung tên, dùng ký tự đại diện * và ?, nhiều mẫu ngăn bằng dấu phẩy. Ví dụ: KHUNG*,KT_A?. Để trống = mọi block có thuộc tính.")]
         public string TitleBlockNames { get; set; } = string.Empty;
@@ -91,6 +95,9 @@ namespace YFaster.Core.Cad
 
         public void Save() => Save(DefaultPath);
 
+        /// <summary>Mẫu tên block khung khi in theo Model: PlotFrameNames, trống thì TitleBlockNames.</summary>
+        public string EffectivePlotFrameNames => string.IsNullOrWhiteSpace(PlotFrameNames) ? TitleBlockNames : PlotFrameNames;
+
         /// <summary>Bản sao độc lập (form sửa trên bản sao, Hủy thì bỏ).</summary>
         public CadSettings Clone() => JsonDto.Deserialize<CadSettings>(JsonDto.Serialize(this, false));
 
@@ -104,6 +111,7 @@ namespace YFaster.Core.Cad
             if (string.IsNullOrWhiteSpace(SheetNumberFormat)) SheetNumberFormat = "{0:00}/{1:00}";
             OutputFolder = (OutputFolder ?? string.Empty).Trim();
             TitleBlockNames = (TitleBlockNames ?? string.Empty).Trim();
+            PlotFrameNames = (PlotFrameNames ?? string.Empty).Trim();
             PdfDevice = PdfDevice.Trim();
             PlotStyle = PlotStyle.Trim();
         }

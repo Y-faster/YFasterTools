@@ -77,7 +77,17 @@ namespace YFaster.UI.Cad
         public static List<List<string>> ReadTable(string path)
         {
             if (string.Equals(Path.GetExtension(path), ".csv", StringComparison.OrdinalIgnoreCase))
-                return ReadCsv(File.ReadAllText(path, Encoding.UTF8));
+            {
+                var bytes = File.ReadAllBytes(path);
+                string text;
+                try { text = new UTF8Encoding(false, true).GetString(bytes); }
+                catch (DecoderFallbackException)
+                {
+                    throw new InvalidDataException("Tệp CSV không phải UTF-8 nên tiếng Việt sẽ bị lỗi. Trong Excel chọn Lưu dạng "
+                                                   + "\"CSV UTF-8\" hoặc dùng tệp .xlsx.");
+                }
+                return ReadCsv(text);
+            }
             return XlsxReader.ReadSheet(path);
         }
 
