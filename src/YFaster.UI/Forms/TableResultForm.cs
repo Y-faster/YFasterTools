@@ -49,6 +49,66 @@ namespace YFaster.UI.Forms
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Func<XlsxWorkbook>? ExcelWorkbookFactory { get; set; }
 
+        /// <summary>
+        /// Bật nút "Chèn bảng vào CAD". Null = dùng bảng đang hiển thị (<see cref="CurrentTable"/>).
+        /// Nút đóng form và đặt <see cref="CadTableToInsert"/>; lệnh gọi form tự hỏi điểm chèn sau khi form đóng.
+        /// </summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public Func<TableData>? CadTableFactory { get; set; }
+
+        /// <summary>Hiện nút "Chèn bảng vào CAD" (mặc định bật khi chạy trong AutoCAD).</summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool AllowCadInsert
+        {
+            get => btnCad.Visible;
+            set => btnCad.Visible = value;
+        }
+
+        /// <summary>Bảng người dùng yêu cầu chèn vào bản vẽ (null = không yêu cầu).</summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public TableData? CadTableToInsert { get; private set; }
+
+        /// <summary>Bảng đang hiển thị (tiêu đề, cột, dòng; dòng chân trang nếu có) dạng <see cref="TableData"/>.</summary>
+        public TableData CurrentTable()
+        {
+            var t = new TableData(lblTitle.Visible ? lblTitle.Text : Text, resultGrid.Headers);
+            foreach (var r in resultGrid.Rows)
+            {
+                var cells = new string[t.ColumnCount];
+                for (int i = 0; i < cells.Length; i++) cells[i] = r != null && i < r.Count ? r[i] ?? string.Empty : string.Empty;
+                t.AddRow(cells);
+                for (int i = 0; i < cells.Length; i++)
+                    if (ToCellValue(cells[i]) is double) t.NumericColumns.Add(i);
+            }
+            if (lblFooter.Visible && t.ColumnCount > 0)
+            {
+                var cells = new string[t.ColumnCount];
+                for (int i = 0; i < cells.Length; i++) cells[i] = string.Empty;
+                cells[0] = lblFooter.Text;
+                t.AddRow(cells);
+                t.TotalRowIndex = t.Rows.Count - 1;
+                if (t.ColumnCount > 1) t.Merges.Add(new TableMerge(t.TotalRowIndex, 0, 1, t.ColumnCount));
+            }
+            return t;
+        }
+
+        private void btnCad_Click(object? sender, EventArgs e)
+        {
+            try
+            {
+                CadTableToInsert = CadTableFactory?.Invoke() ?? CurrentTable();
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Không tạo được bảng: " + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
         private void btnCopy_Click(object? sender, EventArgs e)
         {
             try

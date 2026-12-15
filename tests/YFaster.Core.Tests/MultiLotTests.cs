@@ -177,5 +177,94 @@ namespace YFaster.Core.Tests
             Assert.Equal(100, f.BaseX, 6);
             Assert.Equal(100, f.BaseY, 6);
         }
+
+        [Fact]
+        public void GridSegments_ClippedToLot_TotalLength()
+        {
+            // Lô 40 × 40 xoay 30°, lưới 20 m thẳng theo lô: 3 đường dọc + 3 đường ngang, mỗi đường dài 40
+            var b = Rotated(40, 40, 30, 100, 200);
+            var r = MultiLotCalculator.Compute(Site(30, 100, 200), new[] { new LotGeometry(new SanNenLot { Name = "A" }, b, (x, y) => 1.0) }, (x, y) => 0.0);
+            var segs = MultiLotCalculator.GridSegments(r, b);
+            double len = segs.Sum(s => Math.Sqrt(Math.Pow(s.B.X - s.A.X, 2) + Math.Pow(s.B.Y - s.A.Y, 2)));
+            Assert.Equal(240, len, 6);
+            Assert.Equal(9, MultiLotCalculator.NodesInside(r.Lots[0], b).Count);
+        }
+
+        [Fact]
+        public void ClipGridLines_ConcaveLot()
+        {
+            // Chữ L: lưới 10 m; đường x = 10 nằm trong đoạn y 0..30, đường y = 10 nằm trong đoạn x 0..30
+            var l = new List<Pt2> { new Pt2(0, 0), new Pt2(30, 0), new Pt2(30, 10), new Pt2(10, 10), new Pt2(10, 30), new Pt2(0, 30) };
+            var g = new GridDefinition(0, 0, 10, 3, 3);
+            var segs = MultiLotCalculator.ClipGridLines(l, g);
+            Assert.Contains(segs, s => s.A.X == 10 && s.B.X == 10 && Math.Abs(s.A.Y) < 1e-9 && Math.Abs(s.B.Y - 30) < 1e-9);
+            Assert.DoesNotContain(segs, s => s.A.X == 20 && s.B.Y > 10 + 1e-9);
+            Assert.Contains(segs, s => s.A.Y == 20 && Math.Abs(s.A.X) < 1e-9 && Math.Abs(s.B.X - 10) < 1e-9);
+        }
+
+        [Fact]
+        public void Site_JsonRoundTrip_KeepsLotsAndStatus()
+        {
+            var site = new SanNenSite
+            {
+                ExistingSurfaceName = "TN", DesignSurfaceName = "TK", CellSize = 10, GridAngleDeg = 295, BaseX = 1.5, BaseY = -2.25,
+                Method = GridVolumeMethod.DaGiac, MergeBelowPercent = 0, Decimals = 3, BlockScale = 0.85,
+            };
+            site.Lots.Add(new SanNenLot { Name = "A2_2", BoundaryHandle = "2F1", DesignElevation = 12.5, ManualMerges = { "H3:C12>H3:C11" },
+                                          LastResult = new LotSummary { ComputedUtc = "2026-12-15T00:00:00Z", Fill = 3829.04, CellCount = 101 } });
+            site.Lots.Add(new SanNenLot { Name = "B", BoundaryHandle = "300", DesignSurfaceName = "TK_B" });
+            var back = YFaster.Core.Json.JsonDto.Deserialize<SanNenSite>(YFaster.Core.Json.JsonDto.Serialize(site, false));
+            Assert.Equal(295, back.GridAngleDeg);
+            Assert.Equal(GridVolumeMethod.DaGiac, back.Method);
+            Assert.Equal(0, back.MergeBelowPercent);
+            Assert.Equal(0.85, back.EffectiveBlockScale());
+            Assert.Equal(2, back.Lots.Count);
+            Assert.Equal(12.5, back.FindLot("a2_2")!.DesignElevation);
+            Assert.Equal("H3:C12>H3:C11", back.Lots[0].ManualMerges.Single());
+            Assert.Equal(3829.04, back.Lots[0].LastResult!.Fill);
+            Assert.Null(back.Lots[1].LastResult);
+            Assert.Equal("TK_B", back.Lots[1].DesignSurfaceName);
+            Assert.Equal(0.85, new SanNenSite { CellSize = 10 }.EffectiveBlockScale(), 9);
+        }
+
+        [Theory]
+        [InlineData(0.7)]
+        [InlineData(0.0)]
+        [InlineData(-0.4)]
+        public void TamGiac_ConcaveBoundary_ExactForConstantHeight(double h)
+        {
+            // Ranh lõm hình răng cưa cắt qua nhiều ô: diện tích đắp + đào phải bằng diện tích ranh, V = S × h
+            var b = new List<Pt2>
+            {
+                new Pt2(0, 0), new Pt2(47, 0), new Pt2(47, 33), new Pt2(38, 12), new Pt2(29, 31), new Pt2(21, 8),
+                new Pt2(13, 29), new Pt2(6, 9), new Pt2(0, 26),
+            };
+            double area = Polygon2D.Area(b);
+            foreach (var m in new double?[] { null, 100.0 / 3 })
+            {
+                var r = GridVolumeCalculator.Compute(b, 10, true, GridVolumeMethod.TamGiac, (x, y) => 5.0, (x, y) => 5.0 + h, m);
+                Assert.Equal(area, r.TotalFillArea + r.TotalCutArea, 6);
+                Assert.Equal(Math.Max(0, h) * area, r.TotalFill, 6);
+                Assert.Equal(Math.Max(0, -h) * area, r.TotalCut, 6);
+            }
+        }
+
+        [Fact]
+        public void TamGiac_ConcaveBoundary_MatchesFineReference_ForSlopedSurfaces()
+        {
+            var b = new List<Pt2>
+            {
+                new Pt2(0, 0), new Pt2(47, 0), new Pt2(47, 33), new Pt2(38, 12), new Pt2(29, 31), new Pt2(21, 8),
+                new Pt2(13, 29), new Pt2(6, 9), new Pt2(0, 26),
+            };
+            // Mặt phẳng: phép nội suy tuyến tính đúng tuyệt đối → mọi cạnh ô cho cùng kết quả
+            double E(double x, double y) => 10 + (0.02 * x) - (0.01 * y);
+            double D(double x, double y) => 10.1 + (0.005 * y) - (0.004 * x);
+            var r10 = GridVolumeCalculator.Compute(b, 10, true, GridVolumeMethod.TamGiac, (x, y) => E(x, y), (x, y) => D(x, y));
+            var r1 = GridVolumeCalculator.Compute(b, 1, true, GridVolumeMethod.TamGiac, (x, y) => E(x, y), (x, y) => D(x, y));
+            Assert.Equal(r1.TotalFill, r10.TotalFill, 6);
+            Assert.Equal(r1.TotalCut, r10.TotalCut, 6);
+            Assert.Equal(r1.TotalFillArea, r10.TotalFillArea, 6);
+        }
     }
 }

@@ -24,21 +24,18 @@ namespace YFaster.Civil3D.SanNen
     {
         private static readonly CultureInfo Cu = CultureInfo.CurrentCulture;
 
-        [CommandMethod("YT_SN_KHOILUONG")]
-        [RibbonCommand(Discipline.SanNen, "Khối lượng\nlưới ô vuông", Glyph = "▦", Order = 10,
-            TooltipTitle = "Khối lượng san nền theo lưới ô vuông",
-            Tooltip = "Chọn mặt tự nhiên, mặt thiết kế (hoặc mặt phẳng), ranh giới, cạnh ô. Tính đào/đắp từng ô, vẽ lưới và cao độ nút, xuất Excel.",
-            Description = "Tính khối lượng đào đắp san nền theo lưới ô vuông trong ranh giới khép kín: cao độ tự nhiên lấy từ mặt "
-                + "ExistingSurfaceName, cao độ thiết kế từ mặt DesignSurfaceName hoặc mặt phẳng (Z0 tại X0,Y0 và độ dốc %). "
-                + "Bảng theo mẫu thống kê chi tiết: đa giác ô cắt theo ranh, cao độ từng đỉnh. Method TamGiac (mặc định): chia 2 tam giác, "
-                + "tính chính xác khối lượng và diện tích đào/đắp; DaGiac: V = S × chiều cao trung bình các đỉnh. "
-                + "Ô GHÉP: tự động khi ô lẻ < MergeBelowPercent (mặc định 33,33 %) và thủ công qua ManualMerges \"H3:C12>H3:C11\"; AreaName = tên sheet. "
-                + "Method OVuong: công thức ô vuông (ô chuyển tiếp a²(Σh⁺)²/4Σ|h|), ô lẻ theo tỉ lệ diện tích; TamGiac: chia 2 tam giác, "
-                + "tính chính xác cả ô lẻ. h = Z thiết kế − Z tự nhiên (dương = đắp). Vẽ lưới, cao độ nút, khối lượng ô (layer YT_SN_*) "
-                + "nếu DrawGrid; ghi .xlsx nếu có ExcelPath. Ghi vào bản vẽ.",
+        [CommandMethod("YT_SN_KLNHANH")]
+        [RibbonCommand(Discipline.SanNen, "Khối lượng\nnhanh", Glyph = "▦", Order = 40, Large = false,
+            TooltipTitle = "Khối lượng san nền nhanh (một ranh, lưới thẳng)",
+            Tooltip = "Cách làm v1: chọn mặt tự nhiên, mặt thiết kế hoặc mặt phẳng nghiêng, một ranh giới, cạnh ô. Không lưu lô. Dùng YT_SN_KHOILUONG cho nhiều lô, lưới xoay, block ô.",
+            Description = "Tính khối lượng đào đắp san nền theo lưới ô vuông thẳng (không xoay) trong một ranh giới khép kín, không lưu lô vào bản vẽ: "
+                + "cao độ tự nhiên từ mặt ExistingSurfaceName, cao độ thiết kế từ mặt DesignSurfaceName hoặc mặt phẳng (Z0 tại X0,Y0 và độ dốc %). "
+                + "Method TamGiac (mặc định), DaGiac, OVuong. Ô GHÉP tự động khi ô lẻ < MergeBelowPercent (mặc định 33,33 %) và thủ công qua "
+                + "ManualMerges \"H3:C12>H3:C11\"; AreaName = tên sheet. Vẽ lưới, cao độ nút, khối lượng ô (layer YT_SN_*) nếu DrawGrid; "
+                + "ghi .xlsx nếu có ExcelPath. Ghi vào bản vẽ.",
             Access = CommandAccess.Write,
             Service = typeof(GridVolumeService))]
-        public void KhoiLuong()
+        public void KhoiLuongNhanh()
         {
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             var ed = doc?.Editor;
@@ -77,7 +74,7 @@ namespace YFaster.Civil3D.SanNen
             if (draw == null) return;
             input.DrawGrid = draw.Value;
 
-            var res = KhaoSatCommands.Run(ed, "YT_SN_KHOILUONG", () => ServiceRunner.Run(new GridVolumeService(), input));
+            var res = KhaoSatCommands.Run(ed, "YT_SN_KLNHANH", () => ServiceRunner.Run(new GridVolumeService(), input));
             if (res == null) return;
 
             var headers = new[] { "Tên ô", "Loại ô", "Số đỉnh", "S (m²)", "S đắp (m²)", "CĐ TB đắp (m)", "V đắp (m³)", "S đào (m²)", "CĐ TB đào (m)", "V đào (m³)", "Ghi chú" };
@@ -104,7 +101,7 @@ namespace YFaster.Civil3D.SanNen
                        "Đào " + res.TotalCut.ToString("N2", Cu) + " m³ · Đắp " + res.TotalFill.ToString("N2", Cu) + " m³ · Đắp − đào " + res.Balance.ToString("N2", Cu) + " m³"))
             {
                 form.ExcelWorkbookFactory = () => GridVolumeCalculator.ToWorkbook(res);
-                AcApp.ShowModalDialog(form);
+                ResultDialogs.Show(form);
             }
         }
 
@@ -157,7 +154,7 @@ namespace YFaster.Civil3D.SanNen
             using (var form = new TableResultForm("Kiểm tra độ dốc san nền", res.Issues.Count + " ô vi phạm / " + res.CellCount + " ô",
                                                   headers, rows, string.Join(" ", res.Notes)))
             {
-                AcApp.ShowModalDialog(form);
+                ResultDialogs.Show(form);
             }
         }
 

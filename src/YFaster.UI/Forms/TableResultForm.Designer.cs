@@ -33,6 +33,7 @@ namespace YFaster.UI.Forms
             this.layoutButtons = new System.Windows.Forms.TableLayoutPanel();
             this.btnCopy = new System.Windows.Forms.Button();
             this.btnExport = new System.Windows.Forms.Button();
+            this.btnCad = new System.Windows.Forms.Button();
             this.lblStatus = new System.Windows.Forms.Label();
             this.btnClose = new System.Windows.Forms.Button();
             this.layoutRoot.SuspendLayout();
@@ -109,15 +110,17 @@ namespace YFaster.UI.Forms
             //
             this.layoutButtons.AutoSize = true;
             this.layoutButtons.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.layoutButtons.ColumnCount = 4;
+            this.layoutButtons.ColumnCount = 5;
+            this.layoutButtons.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
             this.layoutButtons.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
             this.layoutButtons.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
             this.layoutButtons.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.layoutButtons.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
             this.layoutButtons.Controls.Add(this.btnCopy, 0, 0);
             this.layoutButtons.Controls.Add(this.btnExport, 1, 0);
-            this.layoutButtons.Controls.Add(this.lblStatus, 2, 0);
-            this.layoutButtons.Controls.Add(this.btnClose, 3, 0);
+            this.layoutButtons.Controls.Add(this.btnCad, 2, 0);
+            this.layoutButtons.Controls.Add(this.lblStatus, 3, 0);
+            this.layoutButtons.Controls.Add(this.btnClose, 4, 0);
             this.layoutButtons.Dock = System.Windows.Forms.DockStyle.Fill;
             this.layoutButtons.Location = new System.Drawing.Point(12, 384);
             this.layoutButtons.Margin = new System.Windows.Forms.Padding(0, 8, 0, 0);
@@ -153,6 +156,20 @@ namespace YFaster.UI.Forms
             this.btnExport.Text = "Xuất Excel...";
             this.btnExport.UseVisualStyleBackColor = true;
             this.btnExport.Click += new System.EventHandler(this.btnExport_Click);
+            //
+            // btnCad
+            //
+            this.btnCad.AutoSize = true;
+            this.btnCad.Location = new System.Drawing.Point(231, 3);
+            this.btnCad.MinimumSize = new System.Drawing.Size(110, 30);
+            this.btnCad.Name = "btnCad";
+            this.btnCad.Padding = new System.Windows.Forms.Padding(6, 0, 6, 0);
+            this.btnCad.Size = new System.Drawing.Size(130, 30);
+            this.btnCad.TabIndex = 2;
+            this.btnCad.Text = "Chèn bảng vào CAD";
+            this.btnCad.UseVisualStyleBackColor = true;
+            this.btnCad.Visible = false;
+            this.btnCad.Click += new System.EventHandler(this.btnCad_Click);
             //
             // lblStatus
             //
@@ -207,6 +224,7 @@ namespace YFaster.UI.Forms
         private System.Windows.Forms.TableLayoutPanel layoutButtons;
         private System.Windows.Forms.Button btnCopy;
         private System.Windows.Forms.Button btnExport;
+        private System.Windows.Forms.Button btnCad;
         private System.Windows.Forms.Label lblStatus;
         private System.Windows.Forms.Button btnClose;
     }

@@ -132,6 +132,99 @@ namespace YFaster.Core.SanNen
         public static Pt2 OriginLocal(MultiLotResult r)
             => r.Lots.Count == 0 ? new Pt2(0, 0) : new Pt2(r.Lots[0].OriginX, r.Lots[0].OriginY);
 
+        /// <summary>
+        /// Đoạn đường lưới nằm trong ranh lô (tọa độ bản vẽ): mỗi đường lưới dọc/ngang cắt với ranh, giữ các đoạn bên trong.
+        /// Dùng để vẽ lưới đã cắt theo lô.
+        /// </summary>
+        public static List<(Pt2 A, Pt2 B)> GridSegments(MultiLotResult r, IReadOnlyList<Pt2> boundaryWorld)
+        {
+            if (r == null) throw new ArgumentNullException(nameof(r));
+            var f = new GridFrame(r.BaseX, r.BaseY, r.GridAngleDeg);
+            var poly = Polygon2D.Normalize(f.ToLocal(boundaryWorld ?? throw new ArgumentNullException(nameof(boundaryWorld))));
+            var o = OriginLocal(r);
+            var grid = new GridDefinition(o.X, o.Y, r.CellSize, r.Columns, r.Rows);
+            return ClipGridLines(poly, grid).Select(s => (f.ToWorld(s.A), f.ToWorld(s.B))).ToList();
+        }
+
+        /// <summary>Cắt các đường lưới bởi đa giác (cùng hệ tọa độ với lưới). Đoạn dài dưới 1e-9 bị bỏ.</summary>
+        public static List<(Pt2 A, Pt2 B)> ClipGridLines(IReadOnlyList<Pt2> poly, GridDefinition grid)
+        {
+            var segs = new List<(Pt2, Pt2)>();
+            if (poly == null || poly.Count < 3) return segs;
+            double minX = poly.Min(p => p.X), maxX = poly.Max(p => p.X), minY = poly.Min(p => p.Y), maxY = poly.Max(p => p.Y);
+            for (int i = 0; i <= grid.Columns; i++)
+            {
+                double x = grid.NodeX(i);
+                if (x < minX - 1e-9 || x > maxX + 1e-9) continue;
+                foreach (var (a, b) in Chords(poly, x, true)) segs.Add((new Pt2(x, a), new Pt2(x, b)));
+            }
+            for (int j = 0; j <= grid.Rows; j++)
+            {
+                double y = grid.NodeY(j);
+                if (y < minY - 1e-9 || y > maxY + 1e-9) continue;
+                foreach (var (a, b) in Chords(poly, y, false)) segs.Add((new Pt2(a, y), new Pt2(b, y)));
+            }
+            return segs;
+        }
+
+        /// <summary>
+        /// Các đoạn của đường thẳng x = c (vertical) hoặc y = c nằm trong đa giác. Đường trùng cạnh ranh được giữ
+        /// (lấy điểm giữa của mỗi khoảng để kiểm tra trong/ngoài, có xét điểm trên biên).
+        /// </summary>
+        private static IEnumerable<(double, double)> Chords(IReadOnlyList<Pt2> poly, double c, bool vertical)
+        {
+            var ts = new List<double>();
+            for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+            {
+                double a1 = vertical ? poly[j].X : poly[j].Y, b1 = vertical ? poly[j].Y : poly[j].X;
+                double a2 = vertical ? poly[i].X : poly[i].Y, b2 = vertical ? poly[i].Y : poly[i].X;
+                if (Math.Abs(a1 - c) < 1e-9 && Math.Abs(a2 - c) < 1e-9) { ts.Add(b1); ts.Add(b2); continue; }
+                if ((a1 - c) * (a2 - c) > 0) continue;
+                if (Math.Abs(a2 - a1) < 1e-15) continue;
+                ts.Add(b1 + ((c - a1) * (b2 - b1) / (a2 - a1)));
+            }
+            ts.Sort();
+            var uniq = new List<double>();
+            foreach (var t in ts) if (uniq.Count == 0 || t - uniq[uniq.Count - 1] > 1e-9) uniq.Add(t);
+            double? start = null, end = null;
+            for (int k = 0; k + 1 < uniq.Count; k++)
+            {
+                double m = (uniq[k] + uniq[k + 1]) / 2;
+                var p = vertical ? new Pt2(c, m) : new Pt2(m, c);
+                if (!InsideOrOnBoundary(poly, p))
+                {
+                    if (start.HasValue) yield return (start.Value, end!.Value);
+                    start = null;
+                    continue;
+                }
+                // Nối các khoảng liền nhau (đỉnh ranh nằm trên đường lưới) thành một đoạn
+                if (!start.HasValue) start = uniq[k];
+                end = uniq[k + 1];
+            }
+            if (start.HasValue) yield return (start.Value, end!.Value);
+        }
+
+        /// <summary>Điểm trong đa giác hoặc nằm trên cạnh (sai số 1e-7).</summary>
+        public static bool InsideOrOnBoundary(IReadOnlyList<Pt2> poly, Pt2 p, double tol = 1e-7)
+        {
+            if (Polygon2D.Contains(poly, p.X, p.Y)) return true;
+            for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+            {
+                double ex = poly[i].X - poly[j].X, ey = poly[i].Y - poly[j].Y;
+                double len2 = (ex * ex) + (ey * ey);
+                if (len2 < 1e-24) continue;
+                double t = (((p.X - poly[j].X) * ex) + ((p.Y - poly[j].Y) * ey)) / len2;
+                if (t < -1e-12 || t > 1 + 1e-12) continue;
+                double dx = poly[j].X + (t * ex) - p.X, dy = poly[j].Y + (t * ey) - p.Y;
+                if ((dx * dx) + (dy * dy) <= tol * tol) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Nút lưới nằm trong hoặc trên ranh lô (để đặt block cao độ nút).</summary>
+        public static List<GridNode> NodesInside(GridVolumeResult lot, IReadOnlyList<Pt2> boundaryWorld)
+            => lot.Nodes.Where(n => InsideOrOnBoundary(boundaryWorld, new Pt2(n.X, n.Y), 1e-6)).ToList();
+
         // ---------------- Bảng ----------------
 
         private static string F(double v, int d)

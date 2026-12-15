@@ -184,7 +184,7 @@ namespace YFaster.Civil3D.KhaoSat
                     CoordinateTable.ToSheet(wb, res.Rows, input.Title, input.CoordinateDecimals, input.ElevationDecimals);
                     return wb;
                 };
-                AcApp.ShowModalDialog(form);
+                ResultDialogs.Show(form);
             }
         }
 
@@ -227,7 +227,7 @@ namespace YFaster.Civil3D.KhaoSat
             using (var form = new TableResultForm(title, subtitle, IssueHeaders, rows,
                        (check.ErrorCount + parseErrors.Count) + " lỗi, " + check.WarningCount + " cảnh báo / " + check.PointCount + " điểm"))
             {
-                AcApp.ShowModalDialog(form);
+                ResultDialogs.Show(form);
             }
         }
     }

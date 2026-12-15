@@ -46,7 +46,7 @@ namespace YFaster.Core.SanNen
             => Z0 + (SlopeXPercent / 100.0 * (x - X0)) + (SlopeYPercent / 100.0 * (y - Y0));
     }
 
-    [Description("Tham số YT_SN_KHOILUONG: tính khối lượng san nền theo lưới ô vuông.")]
+    [Description("Tham số YT_SN_KLNHANH: tính khối lượng san nền một ranh theo lưới ô vuông thẳng.")]
     public sealed class GridVolumeInput
     {
         [Description("Tên mặt tự nhiên (TinSurface).")] public string ExistingSurfaceName { get; set; } = "TN";
@@ -128,7 +128,7 @@ namespace YFaster.Core.SanNen
         [Description("Khối lượng ròng = đắp − đào (m³): dương = ô đắp, âm = ô đào.")] public double Net { get; set; }
     }
 
-    [Description("Kết quả YT_SN_KHOILUONG.")]
+    [Description("Kết quả khối lượng lưới ô vuông của một ranh/lô (YT_SN_KLNHANH, từng lô của YT_SN_KHOILUONG).")]
     public sealed class GridVolumeResult
     {
         public double CellSize { get; set; }

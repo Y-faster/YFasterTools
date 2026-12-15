@@ -1,0 +1,145 @@
+using System;
+using System.Linq;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
+using YFaster.Core.Export;
+using YFaster.UI.Forms;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
+
+namespace YFaster.AutoCAD.Infrastructure
+{
+    /// <summary>Chèn <see cref="TableData"/> vào bản vẽ thành bảng AutoCAD (ACAD_TABLE).</summary>
+    public static class CadTableWriter
+    {
+        public const string DefaultLayer = "YT_BANG";
+
+        /// <summary>
+        /// Tạo bảng: hàng 0 = tiêu đề (gộp hết cột), hàng 1 = tiêu đề cột, sau đó các dòng dữ liệu.
+        /// Cột số căn phải, chữ căn giữa; hàng tổng in đậm bằng màu chữ; vùng gộp theo <see cref="TableData.Merges"/>.
+        /// </summary>
+        public static ObjectId Insert(Transaction tr, Database db, TableData data, Point3d position, double textHeight,
+                                      string layer = DefaultLayer, double rotation = 0)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (!(textHeight > 0)) throw new ArgumentOutOfRangeException(nameof(textHeight), "Chiều cao chữ phải > 0.");
+            DrawingHelpers.EnsureLayer(tr, db, layer, 7);
+            var style = DrawingHelpers.EnsureUnicodeTextStyle(tr, db);
+            int nCols = data.ColumnCount, nRows = data.Rows.Count + 2;
+
+            var tb = new Table
+            {
+                TableStyle = db.Tablestyle,
+                Position = position,
+                Layer = layer,
+            };
+            tb.SetSize(nRows, nCols);
+            if (Math.Abs(rotation) > 1e-12) tb.Rotation = rotation;
+
+            double rowH = textHeight * 2.2;
+            for (int r = 0; r < nRows; r++) tb.Rows[r].Height = r == 0 ? textHeight * 3 : rowH;
+            for (int c = 0; c < nCols; c++)
+            {
+                int len = Math.Max(data.Headers[c].Length, data.Rows.Count == 0 ? 0 : data.Rows.Max(row => (row[c] ?? string.Empty).Length));
+                tb.Columns[c].Width = Math.Max(textHeight * 6, (len * textHeight * 0.85) + (textHeight * 2));
+            }
+
+            void Put(int r, int c, string text, double h, CellAlignment align)
+            {
+                var cell = tb.Cells[r, c];
+                cell.TextString = text ?? string.Empty;
+                cell.TextStyleId = style;
+                cell.TextHeight = h;
+                cell.Alignment = align;
+            }
+
+            TryMerge(tb, 0, 0, 0, nCols - 1);
+            Put(0, 0, data.Title, textHeight * 1.4, CellAlignment.MiddleCenter);
+            for (int c = 0; c < nCols; c++) Put(1, c, data.Headers[c], textHeight, CellAlignment.MiddleCenter);
+            for (int i = 0; i < data.Rows.Count; i++)
+            {
+                for (int c = 0; c < nCols; c++)
+                {
+                    var align = data.NumericColumns.Contains(c) ? CellAlignment.MiddleRight : CellAlignment.MiddleCenter;
+                    Put(i + 2, c, data.Rows[i][c], textHeight, align);
+                    if (i == data.TotalRowIndex) tb.Cells[i + 2, c].ContentColor = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 2);
+                }
+            }
+            foreach (var m in data.Merges)
+                TryMerge(tb, m.Row + 2, m.Col, m.Row + 2 + m.RowSpan - 1, m.Col + m.ColSpan - 1);
+
+            tb.GenerateLayout();
+            return DrawingHelpers.AddToModelSpace(tr, db, tb);
+        }
+
+        private static void TryMerge(Table tb, int r1, int c1, int r2, int c2)
+        {
+            if (r2 <= r1 && c2 <= c1) return;
+            try
+            {
+                tb.MergeCells(CellRange.Create(tb, r1, c1, r2, c2));
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception)
+            {
+                // Vùng đã gộp sẵn theo kiểu bảng (hàng tiêu đề) — bỏ qua
+            }
+        }
+
+        /// <summary>
+        /// Hỏi điểm chèn và chiều cao chữ trên dòng lệnh rồi chèn bảng (khóa tài liệu, một transaction).
+        /// Trả false nếu người dùng hủy.
+        /// </summary>
+        public static bool PromptAndInsert(TableData data, double defaultTextHeight = 2.5, string layer = DefaultLayer)
+        {
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            var ed = doc?.Editor;
+            if (doc == null || ed == null) return false;
+            var pr = ed.GetPoint("\nĐiểm chèn bảng \"" + data.Title + "\" (góc trên trái): ");
+            if (pr.Status != PromptStatus.OK) return false;
+            var ho = new PromptDoubleOptions("\nChiều cao chữ trong bảng") { AllowNone = true, AllowNegative = false, AllowZero = false, DefaultValue = defaultTextHeight, UseDefaultValue = true };
+            var hr = ed.GetDouble(ho);
+            if (hr.Status != PromptStatus.OK && hr.Status != PromptStatus.None) return false;
+            double h = hr.Status == PromptStatus.OK ? hr.Value : defaultTextHeight;
+            var at = pr.Value.TransformBy(ed.CurrentUserCoordinateSystem);
+            using (doc.LockDocument())
+            using (var tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                Insert(tr, doc.Database, data, at, h, layer);
+                tr.Commit();
+            }
+            ed.WriteMessage("\n[YFaster] Đã chèn bảng \"" + data.Title + "\" (" + data.Rows.Count + " dòng) vào layer " + layer + ".");
+            return true;
+        }
+    }
+
+    /// <summary>Hiện form bảng kết quả kèm nút "Chèn bảng vào CAD"; chèn bảng sau khi form đóng.</summary>
+    public static class ResultDialogs
+    {
+        /// <summary>Form bảng kết quả dựng từ <see cref="TableData"/>; nút Chèn bảng vào CAD chèn đúng bảng này.</summary>
+        public static TableResultForm FromTable(TableData t, string subtitle, string footer)
+        {
+            if (t == null) throw new ArgumentNullException(nameof(t));
+            var rows = t.Rows.Select(r => (System.Collections.Generic.IReadOnlyList<string>)r).ToList();
+            var form = new TableResultForm(t.Title, subtitle, t.Headers, rows, footer) { CadTableFactory = () => t };
+            return form;
+        }
+
+        public static void Show(TableResultForm form, double defaultTextHeight = 2.5)
+        {
+            if (form == null) throw new ArgumentNullException(nameof(form));
+            form.AllowCadInsert = true;
+            AcApp.ShowModalDialog(form);
+            var t = form.CadTableToInsert;
+            if (t == null) return;
+            try
+            {
+                CadTableWriter.PromptAndInsert(t, defaultTextHeight);
+            }
+            catch (System.Exception ex)
+            {
+                Log.Error("Chèn bảng vào CAD thất bại", ex);
+                AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage("\n[YFaster] Không chèn được bảng: " + ex.Message);
+            }
+        }
+    }
+}
