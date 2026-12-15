@@ -197,7 +197,8 @@ namespace YFaster.Civil3D.GiaoThong
             {
                 if (!(input.TickLength > 0) || !(input.TextHeight > 0)) throw new ServiceException("Chiều dài vạch cọc và chiều cao chữ phải > 0.");
                 string layer = string.IsNullOrWhiteSpace(input.LayerName) ? "YT_GT_COC" : input.LayerName.Trim();
-                if (input.ReplaceOld) res.ErasedCount = EraseOld(ctx, al.Handle.ToString());
+                if (IsLayerLocked(tr, ctx.Database, layer)) throw new ServiceException("Layer \"" + layer + "\" đang khóa: mở khóa rồi chạy lại.");
+                if (input.ReplaceOld) res.ErasedCount = EraseOld(ctx, al.Handle.ToString(), al.Name, res.Notes);
                 res.DrawnCount = Draw(ctx, al, geom, res.Stakes, layer, input.TickLength, input.TextHeight);
             }
 
@@ -221,8 +222,16 @@ namespace YFaster.Civil3D.GiaoThong
             catch (Exception) { return null; } // ngoài phạm vi / trắc dọc có khoảng trống
         }
 
-        private static int EraseOld(AcadServiceContext ctx, string alignmentHandle)
+        private static bool IsLayerLocked(Transaction tr, Database db, string layer)
         {
+            var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+            return lt.Has(layer) && ((LayerTableRecord)tr.GetObject(lt[layer], OpenMode.ForRead)).IsLocked;
+        }
+
+        /// <summary>Xóa vạch/tên cọc YFaster của tuyến (khớp handle hoặc tên tuyến). Đối tượng trên layer khóa: giữ, có ghi chú.</summary>
+        private static int EraseOld(AcadServiceContext ctx, string alignmentHandle, string alignmentName, List<string> notes)
+        {
+            int locked = 0;
             var tr = ctx.Transaction;
             var bt = (BlockTable)tr.GetObject(ctx.Database.BlockTableId, OpenMode.ForRead);
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
@@ -235,14 +244,19 @@ namespace YFaster.Civil3D.GiaoThong
                 {
                     if (rb == null) continue;
                     var v = rb.AsArray();
-                    if (v.Length >= 3 && Equals(v[1].Value, "COC") && Equals(v[2].Value, alignmentHandle))
+                    bool mine = v.Length >= 3 && Equals(v[1].Value, "COC")
+                                && (Equals(v[2].Value, alignmentHandle) || (v.Length >= 5 && Equals(v[4].Value, alignmentName)));
+                    if (mine)
                     {
+                        var ltr = (LayerTableRecord)tr.GetObject(ent.LayerId, OpenMode.ForRead);
+                        if (ltr.IsLocked) { locked++; continue; }
                         ent.UpgradeOpen();
                         ent.Erase();
                         n++;
                     }
                 }
             }
+            if (locked > 0) notes.Add(locked + " đối tượng cọc cũ nằm trên layer khóa: không xóa.");
             return n;
         }
 
@@ -269,7 +283,7 @@ namespace YFaster.Civil3D.GiaoThong
                 var a = new Point3d(c.X + (nx * half), c.Y + (ny * half), 0);
                 var b = new Point3d(c.X - (nx * half), c.Y - (ny * half), 0);
                 var line = new Line(a, b) { Layer = layer };
-                Tag(line, handle, s.Name);
+                Tag(line, handle, s.Name, al.Name);
                 DrawingHelpers.AddToModelSpace(tr, db, line);
 
                 // Chữ đặt nối tiếp đầu vạch phía trái, chạy theo pháp tuyến; lật 180° nếu bị ngược để luôn đọc được.
@@ -287,7 +301,7 @@ namespace YFaster.Civil3D.GiaoThong
                     Justify = flip ? AttachmentPoint.MiddleRight : AttachmentPoint.MiddleLeft,
                     AlignmentPoint = at,
                 };
-                Tag(text, handle, s.Name);
+                Tag(text, handle, s.Name, al.Name);
                 DrawingHelpers.AddToModelSpace(tr, db, text);
                 text.AdjustAlignment(db);
                 count++;
@@ -305,13 +319,15 @@ namespace YFaster.Civil3D.GiaoThong
             tr.AddNewlyCreatedDBObject(r, true);
         }
 
-        private static void Tag(Entity e, string alignmentHandle, string stakeName)
+        // XData: [app, "COC", handle tuyến, tên cọc, tên tuyến]. Khớp theo tên khi handle đổi (WBLOCK, chép sang bản vẽ khác).
+        private static void Tag(Entity e, string alignmentHandle, string stakeName, string alignmentName)
         {
             e.XData = new ResultBuffer(
                 new TypedValue((int)DxfCode.ExtendedDataRegAppName, XDataApp),
                 new TypedValue((int)DxfCode.ExtendedDataAsciiString, "COC"),
                 new TypedValue((int)DxfCode.ExtendedDataAsciiString, alignmentHandle),
-                new TypedValue((int)DxfCode.ExtendedDataAsciiString, stakeName));
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, stakeName),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, alignmentName));
         }
     }
 }

@@ -40,7 +40,7 @@ Cả hai nhận tuyến đã chọn sẵn (PICKFIRST). `YT_GT_COC` mở hộp th
 | Yếu tố | Cách tính |
 |---|---|
 | Đỉnh | Giao tiếp tuyến tại TĐ và tại TC |
-| α, hướng rẽ | Góc giữa hai tiếp tuyến; dương (ngược chiều kim đồng hồ) = rẽ trái. Hiển thị độ-phút-giây |
+| α, hướng rẽ | Cộng dồn góc quay của hướng tuyến lấy mẫu mỗi ≤ 2 m từ TĐ tới TC (đúng cả cong quay > 180°); dương (ngược chiều kim đồng hồ) = rẽ trái. Hiển thị độ-phút-giây. α ≥ 179° không tính đỉnh |
 | T1, T2 | Khoảng cách TĐ→Đỉnh, Đỉnh→TC. Hiển thị "T1 / T2" khi lệch > 1 cm |
 | P (phân cự) | Khoảng cách Đỉnh → điểm giữa lý trình (TĐ+TC)/2. Đúng cho cong đối xứng; không đối xứng thì ghi chú gần đúng |
 | K | TC − TĐ (kể cả chuyển tiếp) |
@@ -55,7 +55,7 @@ p = L²/24R − L⁴/2688R³, t = L/2 − L³/240R² (sai số < 1 cm).
 | Loại | Tên | Vị trí |
 |---|---|---|
 | Km | `Km1` | Bội 1000 m |
-| H | `H1`..`H9` | Bội 100 m không phải bội 1000 |
+| H | `H1`..`H9` | Bội 100 m không phải bội 1000. Lý trình âm đặt tên đối xứng như `-Km0+100.00`: `-H1`, `-Km1` |
 | Đường cong | `TĐn`, `NĐn`, `Pn`, `NCn`, `TCn` (n = số đỉnh) | Theo đỉnh; NĐ/NC chỉ khi có chuyển tiếp |
 | Bổ sung | Tên người dùng | Lý trình nhập (ngoài tuyến → bỏ, ghi chú) |
 | Đầu/cuối tuyến | `Đầu tuyến`, `Cuối tuyến` | Lý trình đầu/cuối |
@@ -71,7 +71,7 @@ p = L²/24R − L⁴/2688R³, t = L/2 − L³/240R² (sai số < 1 cm).
 
 - Vạch cọc dài `TickLength`, vuông góc tuyến, chia đều hai bên tim; tên cọc đặt nối tiếp đầu vạch phía trái tuyến, chạy theo vạch,
   tự lật 180° để luôn đọc được. Layer `LayerName` (mặc định `YT_GT_COC`, màu 1), kiểu chữ `YT_Arial`.
-- Mọi vạch/chữ gắn XData ứng dụng `YT_GT`: `COC`, handle tuyến, tên cọc. `ReplaceOld` xóa đối tượng có XData của cùng tuyến trước khi vẽ.
+- Mọi vạch/chữ gắn XData ứng dụng `YT_GT`: `COC`, handle tuyến, tên cọc. Thêm tên tuyến ở cuối XData. `ReplaceOld` xóa đối tượng có XData của cùng tuyến (khớp handle hoặc tên) trước khi vẽ; đối tượng trên layer khóa được giữ lại kèm ghi chú; layer vẽ đang khóa thì lệnh dừng và báo.
 - Cả lệnh nằm trong 1 transaction: một lần `U` hoàn tác toàn bộ.
 
 ## Câu hỏi cần bộ môn Giao thông chốt (ghi trong CHECKLIST_GT)

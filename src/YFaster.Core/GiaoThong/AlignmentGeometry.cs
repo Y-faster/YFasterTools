@@ -167,7 +167,7 @@ namespace YFaster.Core.GiaoThong
                     };
                     if (first < a - 1 || last > a + 1) g.Notes.Add("Nhiều đoạn chuyển tiếp liền nhau.");
                     if (k > 0 && arcIdx[k - 1] + 1 == a) g.Notes.Add("Nối trực tiếp với cung trước (cong ghép/ngược chiều, không có đoạn chêm).");
-                    if (k > 0 && (a - arcIdx[k - 1] - 1) % 2 == 1) g.Notes.Add("Chuyển tiếp lẻ giữa hai cung: đã gắn vào cung trước.");
+                    if (k < arcIdx.Count - 1 && (arcIdx[k + 1] - a - 1) % 2 == 1) g.Notes.Add("Chuyển tiếp lẻ giữa đỉnh này và đỉnh sau: đã gắn vào đỉnh này.");
                     groups.Add(g);
                 }
             }

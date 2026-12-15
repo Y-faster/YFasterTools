@@ -108,6 +108,7 @@ namespace YFaster.Core.Tests
             Assert.Null(g[0].ArcStartStation);
             Assert.Equal(50, g[1].StartStation);
             Assert.Contains(g[1].Notes, n => n.Contains("cong ghép"));
+            Assert.Empty(g[0].Notes);
         }
 
         [Fact]
@@ -200,6 +201,19 @@ namespace YFaster.Core.Tests
             Assert.Equal("Phải", list[1].Turn);
             Assert.Equal(60.0 / 150 * 180 / Math.PI, list[0].Deflection, 3);
             Assert.Equal(150 * Math.Tan(0.2), list[1].Tangent1!.Value, 3);
+        }
+
+        [Fact]
+        public void Hairpin_Over180_KeepsTurnAndSkipsPI()
+        {
+            double r = 30, a = 200 * Math.PI / 180;
+            var path = new TestPath(0, 0, 0).Line(40).Arc(r * a, r).Line(40);
+            var geom = path.Geometry();
+            var c = Assert.Single(CurveElementCalculator.Compute("T", geom, CurveGrouper.Group(geom.Segments)));
+            Assert.Equal("Trái", c.Turn);
+            Assert.Equal(200, c.Deflection, 2);
+            Assert.Null(c.Tangent1);
+            Assert.Contains("179", c.Note);
         }
 
         [Fact]
@@ -310,9 +324,11 @@ namespace YFaster.Core.Tests
         [Fact]
         public void NegativeStartStation_KmNaming()
         {
-            var rows = StakeoutBuilder.Build(-150, 120, new List<CurveGroup>(), new StakeoutInput { DetailInterval = 0, IncludeStartEnd = false });
-            Assert.Equal(new[] { "H9", "Km0", "H1" }, rows.Select(r => r.Name).ToArray());
+            var rows = StakeoutBuilder.Build(-1150, 120, new List<CurveGroup>(), new StakeoutInput { DetailInterval = 0, IncludeStartEnd = false });
+            Assert.Equal(new[] { "-H1", "-Km1", "-H9", "-H8", "-H7", "-H6", "-H5", "-H4", "-H3", "-H2", "-H1", "Km0", "H1" }, rows.Select(r => r.Name).ToArray());
+            rows = rows.Where(r => r.Station > -150).ToList();
             Assert.Equal("-Km0+100.00", rows[0].StationText);
+            Assert.Equal("-H1", rows[0].Name);
         }
 
         [Fact]

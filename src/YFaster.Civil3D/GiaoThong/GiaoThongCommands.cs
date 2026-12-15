@@ -142,19 +142,15 @@ namespace YFaster.Civil3D.GiaoThong
 
         // ---------- dùng chung ----------
 
-        /// <summary>Tuyến trong tập chọn sẵn (PICKFIRST), nếu có đúng một.</summary>
+        /// <summary>Tuyến trong tập chọn sẵn (PICKFIRST) nếu có đúng một tuyến; xóa tập chọn sẵn khi đã dùng.</summary>
         private static string? PickedAlignmentName(Editor ed, Database db)
         {
             var sel = ed.SelectImplied();
             if (sel.Status != PromptStatus.OK || sel.Value == null) return null;
-            var ids = sel.Value.GetObjectIds();
+            var names = sel.Value.GetObjectIds().Select(id => NameOf(db, id)).Where(n => n != null).Distinct().ToList();
+            if (names.Count != 1) return null;
             ed.SetImpliedSelection(new ObjectId[0]);
-            foreach (var id in ids)
-            {
-                string? n = NameOf(db, id);
-                if (n != null) return n;
-            }
-            return null;
+            return names[0];
         }
 
         private static string? NameOf(Database db, ObjectId id)

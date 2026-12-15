@@ -87,8 +87,7 @@ namespace YFaster.Core.GiaoThong
                 Pt2 pTD = geom.PointAt(g.StartStation), pTC = geom.PointAt(g.EndStation);
                 Pt2 dIn = geom.DirectionAt(g.StartStation, true), dOut = geom.DirectionAt(g.EndStation, false);
                 double cross = (dIn.X * dOut.Y) - (dIn.Y * dOut.X);
-                double dot = (dIn.X * dOut.X) + (dIn.Y * dOut.Y);
-                double alpha = Math.Atan2(cross, dot);
+                double alpha = TotalDeflection(geom, g.StartStation, g.EndStation, dIn, dOut);
                 e.Deflection = Math.Abs(alpha) * 180.0 / Math.PI;
                 e.DeflectionText = AngleFormatter.Dms(e.Deflection);
                 e.Turn = alpha > 0 ? "Trái" : "Phải";
@@ -100,6 +99,10 @@ namespace YFaster.Core.GiaoThong
                 else if (e.Deflection >= 179.0)
                 {
                     notes.Add("Góc chuyển hướng ≥ 179°: không tính đỉnh (đường cong vòng).");
+                }
+                else if (Math.Abs(cross) < 1e-9)
+                {
+                    notes.Add("Hai tiếp tuyến song song: không xác định đỉnh.");
                 }
                 else
                 {
@@ -121,6 +124,24 @@ namespace YFaster.Core.GiaoThong
                 list.Add(e);
             }
             return list;
+        }
+
+        /// <summary>
+        /// Góc chuyển hướng có dấu (rad), cộng dồn góc quay giữa các hướng lấy mẫu mỗi ≤ 2 m dọc đường cong,
+        /// nên đúng cả đường cong quay quá 180° (cong vòng, đường đèo).
+        /// </summary>
+        private static double TotalDeflection(AlignmentGeometry geom, double s0, double s1, Pt2 dIn, Pt2 dOut)
+        {
+            int n = Math.Max(1, (int)Math.Ceiling((s1 - s0) / 2.0));
+            double total = 0;
+            Pt2 prev = dIn;
+            for (int i = 1; i <= n; i++)
+            {
+                Pt2 d = i == n ? dOut : geom.DirectionAt(s0 + ((s1 - s0) * i / n), true);
+                total += Math.Atan2((prev.X * d.Y) - (prev.Y * d.X), (prev.X * d.X) + (prev.Y * d.Y));
+                prev = d;
+            }
+            return total;
         }
 
         private static double Dist(Pt2 a, Pt2 b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));

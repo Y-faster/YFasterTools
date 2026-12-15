@@ -25,8 +25,8 @@ namespace YFaster.UI.Forms
         private readonly CheckBox _chkCurve = Check("Cọc đường cong TĐ, NĐ, P, NC, TC");
         private readonly CheckBox _chkStartEnd = Check("Cọc đầu, cuối tuyến");
         private readonly NumericUpDown _numDetail = Num(0, 1000, 1);
-        private readonly CheckBox _chkCurveStep = Check("Trong cong rải dày hơn, cách");
-        private readonly NumericUpDown _numCurve = Num(0.5m, 1000, 1);
+        private readonly CheckBox _chkCurveStep = Check("Trong cong dùng khoảng cách riêng");
+        private readonly NumericUpDown _numCurve = Num(0, 1000, 1);
         private readonly TextBox _txtPrefix = new TextBox { Width = 60 };
         private readonly DataGridView _gridExtra = new DataGridView();
         private readonly CheckBox _chkDraw = Check("Vẽ vạch cọc và tên cọc lên bản vẽ");
@@ -92,7 +92,7 @@ namespace YFaster.UI.Forms
             Place(gCoc, Lbl("+ số"), 512, 80);
             Place(gCoc, _chkCurveStep, 12, 108);
             Place(gCoc, _numCurve, 236, 106);
-            Place(gCoc, Lbl("m"), 326, 109);
+            Place(gCoc, Lbl("m (0 = không rải trong cong)"), 326, 109);
             y += gCoc.Height + 8;
 
             // ---- Cọc bổ sung
@@ -166,11 +166,11 @@ namespace YFaster.UI.Forms
             _chkCurve.Checked = i.IncludeCurvePoints;
             _chkStartEnd.Checked = i.IncludeStartEnd;
             _numDetail.Value = Clamp(_numDetail, i.DetailInterval);
-            _chkCurveStep.Checked = i.CurveInterval.HasValue && i.CurveInterval.Value > 0;
+            _chkCurveStep.Checked = i.CurveInterval.HasValue;
             _numCurve.Value = Clamp(_numCurve, i.CurveInterval ?? (i.DetailInterval > 0 ? i.DetailInterval / 2 : 10));
             _txtPrefix.Text = i.DetailPrefix ?? string.Empty;
             foreach (var x in i.ExtraStakes ?? new List<ExtraStake>())
-                _gridExtra.Rows.Add(x.Name, x.Station.ToString("0.###", CultureInfo.CurrentCulture));
+                _gridExtra.Rows.Add(x.Name, x.Station.ToString("0.######", CultureInfo.CurrentCulture));
             _chkDraw.Checked = i.Draw;
             _chkReplace.Checked = i.ReplaceOld;
             _txtLayer.Text = i.LayerName;
@@ -255,7 +255,7 @@ namespace YFaster.UI.Forms
             => new NumericUpDown { Minimum = min, Maximum = max, DecimalPlaces = decimals, Width = 84, Increment = decimals > 1 ? 0.5m : 1 };
 
         private static decimal Clamp(NumericUpDown n, double v)
-            => Math.Min(n.Maximum, Math.Max(n.Minimum, double.IsNaN(v) ? n.Minimum : (decimal)v));
+            => double.IsNaN(v) || v <= (double)n.Minimum ? n.Minimum : v >= (double)n.Maximum ? n.Maximum : (decimal)v;
 
         private GroupBox Group(string text, int x, int y, int w, int h)
         {

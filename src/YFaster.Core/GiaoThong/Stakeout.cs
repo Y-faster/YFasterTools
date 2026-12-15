@@ -145,10 +145,11 @@ namespace YFaster.Core.GiaoThong
                 if (last - first > MaxStakes) throw new ArgumentException("Tuyến quá dài.");
                 for (long i = first; i <= last; i++)
                 {
-                    long h = ((i % 10) + 10) % 10;
-                    long km = (i - h) / 10;
-                    if (h == 0 && options.IncludeKm) Add(i * 100.0, StakeKind.Km, "Km" + km.ToString(CultureInfo.InvariantCulture));
-                    else if (h != 0 && options.IncludeH) Add(i * 100.0, StakeKind.H, "H" + h.ToString(CultureInfo.InvariantCulture));
+                    // Lý trình âm đặt tên đối xứng như StationFormatter: −100 = "-Km0+100" → H1, −1000 → "-Km1"
+                    long abs = Math.Abs(i), h = abs % 10, km = abs / 10;
+                    string sign = i < 0 ? "-" : string.Empty;
+                    if (h == 0 && options.IncludeKm) Add(i * 100.0, StakeKind.Km, sign + "Km" + km.ToString(CultureInfo.InvariantCulture));
+                    else if (h != 0 && options.IncludeH) Add(i * 100.0, StakeKind.H, sign + "H" + h.ToString(CultureInfo.InvariantCulture));
                 }
             }
 
