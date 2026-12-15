@@ -98,5 +98,26 @@ namespace YFaster.Core.Geometry
         }
 
         private static bool Near(Pt2 a, Pt2 b, double tol) => Math.Abs(a.X - b.X) <= tol && Math.Abs(a.Y - b.Y) <= tol;
+
+        /// <summary>Trọng tâm diện tích; đa giác suy biến thì trả trung bình đỉnh.</summary>
+        public static Pt2 Centroid(IReadOnlyList<Pt2> poly)
+        {
+            if (poly == null || poly.Count == 0) throw new ArgumentException("Đa giác rỗng.", nameof(poly));
+            double a = SignedArea(poly);
+            if (Math.Abs(a) < 1e-12)
+            {
+                double sx = 0, sy = 0;
+                foreach (var p in poly) { sx += p.X; sy += p.Y; }
+                return new Pt2(sx / poly.Count, sy / poly.Count);
+            }
+            double cx = 0, cy = 0;
+            for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+            {
+                double f = (poly[j].X * poly[i].Y) - (poly[i].X * poly[j].Y);
+                cx += (poly[j].X + poly[i].X) * f;
+                cy += (poly[j].Y + poly[i].Y) * f;
+            }
+            return new Pt2(cx / (6 * a), cy / (6 * a));
+        }
     }
 }

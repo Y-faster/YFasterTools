@@ -12,6 +12,42 @@ namespace YFaster.Core.Tests
 {
     public class GridVolumeTests
     {
+        private static readonly Pt2[] Saw =
+        {
+            new Pt2(0, 0), new Pt2(47, 0), new Pt2(47, 33), new Pt2(38, 12), new Pt2(29, 31), new Pt2(21, 8),
+            new Pt2(13, 29), new Pt2(6, 9), new Pt2(0, 26),
+        };
+
+        [Theory]
+        [InlineData(0.7)]
+        [InlineData(0.0)]
+        [InlineData(-0.4)]
+        public void TamGiac_ConcaveBoundary_ExactForConstantHeight(double h)
+        {
+            // Ranh lõm răng cưa cắt qua nhiều ô: tổng diện tích đắp + đào = diện tích ranh, V = S × h
+            double area = Polygon2D.Area(Saw);
+            foreach (var m in new double?[] { null, 100.0 / 3 })
+            {
+                var r = GridVolumeCalculator.Compute(Saw, 10, true, GridVolumeMethod.TamGiac, (x, y) => 5.0, (x, y) => 5.0 + h, m);
+                Assert.Equal(area, r.TotalFillArea + r.TotalCutArea, 6);
+                Assert.Equal(Math.Max(0, h) * area, r.TotalFill, 6);
+                Assert.Equal(Math.Max(0, -h) * area, r.TotalCut, 6);
+                Assert.All(r.Cells, c => Assert.True(c.FillArea + c.CutArea <= c.Area + 1e-6));
+            }
+        }
+
+        [Fact]
+        public void TamGiac_ConcaveBoundary_PlaneSurfaces_IndependentOfCellSize()
+        {
+            double E(double x, double y) => 10 + (0.02 * x) - (0.01 * y);
+            double D(double x, double y) => 10.1 + (0.005 * y) - (0.004 * x);
+            var r10 = GridVolumeCalculator.Compute(Saw, 10, true, GridVolumeMethod.TamGiac, (x, y) => E(x, y), (x, y) => D(x, y));
+            var r1 = GridVolumeCalculator.Compute(Saw, 1, true, GridVolumeMethod.TamGiac, (x, y) => E(x, y), (x, y) => D(x, y));
+            Assert.Equal(r1.TotalFill, r10.TotalFill, 6);
+            Assert.Equal(r1.TotalCut, r10.TotalCut, 6);
+            Assert.Equal(r1.TotalFillArea, r10.TotalFillArea, 6);
+        }
+
         private static Pt2[] Rect(double x0, double y0, double x1, double y1)
             => new[] { new Pt2(x0, y0), new Pt2(x1, y0), new Pt2(x1, y1), new Pt2(x0, y1) };
 

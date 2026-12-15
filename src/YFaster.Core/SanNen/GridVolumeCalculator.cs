@@ -483,16 +483,24 @@ namespace YFaster.Core.SanNen
                 }
                 var part = Polygon2D.ClipByConvex(clip, new[] { A, B, C });
                 if (part.Count < 3) continue;
-                // Mặt phẳng h(x,y) của tam giác gốc
+                // Mặt phẳng h(x,y) của tam giác gốc. Phần cắt từ ranh lõm có thể là đa giác lõm (hoặc có cạnh suy biến
+                // nối hai mảnh), nên KHÔNG chia quạt từ một đỉnh (sẽ tính dư diện tích). Chia phần theo đường h = 0 rồi
+                // dùng tích phân chính xác của hàm tuyến tính: V = |S| × h(trọng tâm), đúng với mọi đa giác đơn.
                 Func<Pt2, double> hf = Plane(A, B, C, hA, hB, hC);
-                for (int k = 1; k + 1 < part.Count; k++)
+                var ring = part.Select(q => (q, hf(q))).ToList();
+                foreach (bool positive in new[] { true, false })
                 {
-                    Pt2 P = part[0], Q = part[k], R = part[k + 1];
-                    double ar = Polygon2D.Area(new[] { P, Q, R });
-                    if (ar <= 0) continue;
-                    TriangleVolume(ar, hf(P), hf(Q), hf(R), out double c, out double f);
-                    TriangleAreas(ar, hf(P), hf(Q), hf(R), out double ac, out double af);
-                    cut += c; fill += f; aCut += ac; aFill += af;
+                    var side = SplitByHeight(ring, positive);
+                    if (side.Count < 3) continue;
+                    // Phần h ≡ 0 chỉ tính vào phía đắp (diện tích), tránh đếm hai lần
+                    if (!positive && !side.Any(t => t.Item2 < -1e-12)) continue;
+                    if (positive && side.Any(t => t.Item2 < -1e-12)) continue;
+                    var pts = side.Select(t => t.Item1).ToList();
+                    double ar = Polygon2D.Area(pts);
+                    if (ar <= 1e-12) continue;
+                    double hm = hf(Polygon2D.Centroid(pts));
+                    if (positive) { fill += ar * Math.Max(0, hm); aFill += ar; }
+                    else { cut += ar * Math.Max(0, -hm); aCut += ar; }
                 }
             }
         }
