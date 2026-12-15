@@ -123,6 +123,9 @@ namespace YFaster.Core.SanNen
         [Description("Chiều sâu đào trung bình (m, số dương) = V đào / S đào.")] public double? CutMeanHeight { get; set; }
         [Description("Số đỉnh phần đắp (0 = không có).")] public int FillVertexCount { get; set; }
         [Description("Số đỉnh phần đào (0 = không có).")] public int CutVertexCount { get; set; }
+        [Description("Điểm đặt block ô (trong đa giác ô, tọa độ bản vẽ).")] public double LabelX { get; set; }
+        public double LabelY { get; set; }
+        [Description("Khối lượng ròng = đắp − đào (m³): dương = ô đắp, âm = ô đào.")] public double Net { get; set; }
     }
 
     [Description("Kết quả YT_SN_KHOILUONG.")]
@@ -137,6 +140,10 @@ namespace YFaster.Core.SanNen
         public List<GridNode> Nodes { get; set; } = new List<GridNode>();
         public List<GridCell> Cells { get; set; } = new List<GridCell>();
         [Description("Tên khu/lô dùng cho bảng.")] public string AreaName { get; set; } = "SAN_NEN";
+        [Description("Góc xoay lưới (độ, ngược chiều kim đồng hồ từ trục x bản vẽ). 0 = lưới thẳng.")] public double GridAngleDeg { get; set; }
+        [Description("Điểm gốc lưới xoay (tọa độ bản vẽ); OriginX/OriginY là gốc trong hệ lưới.")] public double BaseX { get; set; }
+        public double BaseY { get; set; }
+        [Description("Mặt thiết kế đã dùng cho lô.")] public string? DesignSurfaceName { get; set; }
         public double TotalFillArea { get; set; }
         public double TotalCutArea { get; set; }
         [Description("Diện tích ranh giới (m²).")] public double BoundaryArea { get; set; }
