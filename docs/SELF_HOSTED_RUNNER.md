@@ -145,7 +145,7 @@ Thứ tự dò của `YFaster.Civil3D.csproj` cho mỗi series: `YT_C3D_DIR_<ser
      trên Civil 3D 2025. Chưa kiểm chứng; nếu đơn vị dùng 2025, cần thử riêng.
      `R26` báo "KHÔNG có Civil 3D" là bình thường khi chưa cài Civil 3D 2027.
 3. Cuối trang chạy, mục **Artifacts** có `YFaster-civil3d`. Tải về, giải nén: được thư mục `YFaster.bundle\` cùng `install.cmd` và `install.ps1`.
-   Đóng AutoCAD/Civil 3D, bấm đúp `install.cmd` (chép vào `%APPDATA%\Autodesk\ApplicationPlugins\YFaster.bundle` và gỡ chặn file tải từ Internet).
+   Đóng AutoCAD/Civil 3D, bấm đúp `install.cmd` (chép vào `%ProgramData%\Autodesk\ApplicationPlugins\YFaster.bundle`, thêm TRUSTEDPATHS và gỡ chặn file tải từ Internet).
    Không đổi tên thư mục `YFaster.bundle`: Autoloader chỉ nạp thư mục có đuôi `.bundle`.
 
 ## 5. Vận hành

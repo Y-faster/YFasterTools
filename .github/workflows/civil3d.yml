@@ -58,7 +58,7 @@ jobs:
       - name: Build, test, đóng gói bundle (bắt buộc Civil 3D R25)
         run: ./build/build.ps1 -Configuration Release -RequireCivil3D R25
 
-      # File zip tải về giải nén ra: YFaster.bundle\ + install.ps1 + install.cmd.
+      # File zip tải về giải nén ra: YFaster.bundle\ + install.ps1 + install.cmd + kiem-tra.cmd.
       # Gốc của zip là dist/ (thư mục cha chung của các path), nên thư mục YFaster.bundle giữ đúng tên
       # -> Autoloader nhận được (lỗi 14/12/2026: giải nén ra "YFaster.bundle-civil3d" thì không nạp).
       - name: Tải bundle lên artifact
@@ -69,5 +69,6 @@ jobs:
             dist/YFaster.bundle/
             dist/install.ps1
             dist/install.cmd
+            dist/kiem-tra.cmd
           retention-days: 14
           if-no-files-found: error
