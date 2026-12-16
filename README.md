@@ -76,8 +76,14 @@ Yêu cầu: .NET SDK 10 (build được cả 3 target), PowerShell 7 hoặc Wind
 ```
 
 **Cài từ bản build CI (không cần build):** tab Actions → workflow `civil3d` → artifact `YFaster-civil3d`. Giải nén được thư mục
-`YFaster.bundle\` cùng `install.cmd`; đóng AutoCAD/Civil 3D rồi bấm đúp `install.cmd` (gỡ: `install.cmd -Uninstall`).
+`YFaster.bundle\` cùng `install.cmd`, `kiem-tra.cmd`; đóng AutoCAD/Civil 3D rồi bấm đúp `install.cmd` (gỡ: `install.cmd -Uninstall`).
 Không đổi tên thư mục `YFaster.bundle`: Autoloader chỉ nạp thư mục có đuôi `.bundle`.
+
+`install.cmd` mặc định chép vào `%ProgramData%\Autodesk\ApplicationPlugins\YFaster.bundle` (mọi người dùng; tự hỏi quyền Admin khi cần),
+vì `%APPDATA%\Autodesk\ApplicationPlugins` không được AutoCAD tin cậy sẵn (SECURELOAD): máy mới sẽ bỏ qua bundle ở đó mà không báo.
+Script còn thêm thư mục bundle vào TRUSTEDPATHS, gỡ chặn file tải từ Internet, xóa bản cài cũ ở vị trí khác và in bảng kiểm tra
+các bản AutoCAD/Civil 3D trên máy. Cài riêng cho người dùng hiện tại: `install.cmd -CurrentUser`.
+Máy vẫn không nhận: bấm đúp `kiem-tra.cmd` và gửi file `%LOCALAPPDATA%\YFaster\install.log`.
 
 Mở AutoCAD/Civil 3D, tab **YT CAD** (và **YT Civil 3D** trong Civil 3D) xuất hiện. Nếu không thấy, gõ `YT_RIBBON`. Gõ `APPAUTOLOADER` → `List`
 để kiểm tra bundle đã được nhận.
