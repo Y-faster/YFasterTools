@@ -26,9 +26,9 @@ namespace YFaster.AutoCAD.CadTools
         [CommandMethod("YT_IN_PDF")]
         [RibbonCommand(Discipline.InAn, "In PDF\nhàng loạt", Glyph = "PDF", Order = 10,
             TooltipTitle = "In PDF hàng loạt",
-            Tooltip = "In mọi layout, hoặc mọi khung tên trong Model, ra PDF: tự chọn khổ giấy theo khung, gộp 1 tệp hoặc mỗi tờ 1 tệp.",
+            Tooltip = "In mọi layout, hoặc mọi khung tên (Model và layout, kể cả XREF), ra PDF: tự chọn khổ giấy theo khung, gộp 1 tệp hoặc mỗi tờ 1 tệp.",
             Description = "In PDF bằng máy in PDF (mặc định DWG To PDF.pc3). Source = Layouts: in các layout theo thứ tự tab, giữ thiết lập "
-                + "trang của layout, chỉ đổi máy in. Source = ModelFrames: mỗi block khung tên trong Model là một tờ, vùng in = khung, khổ giấy "
+                + "trang của layout, chỉ đổi máy in. Source = ModelFrames: mỗi block hoặc XREF khung tên trong Model và các layout là một tờ (một layout dàn nhiều khung được), vùng in = khung, khổ giấy "
                 + "khớp theo kích thước định nghĩa block, in vừa khổ. Gộp 1 tệp nhiều trang hoặc mỗi tờ 1 tệp, tên tệp theo mẫu {BanVe} {Layout} "
                 + "{STT} {TT:THE}. Không sửa đối tượng; tạm đổi layout hiện hành khi in rồi trả lại.",
             Access = CommandAccess.Write,
@@ -110,7 +110,7 @@ namespace YFaster.AutoCAD.CadTools
             PromptEntityResult r;
             using (var ui = ed.StartUserInteraction(owner.Handle))
             {
-                var opt = new PromptEntityOptions("\nChọn một khung tên mẫu trong Model: ");
+                var opt = new PromptEntityOptions("\nChọn một khung tên mẫu (block hoặc XREF): ");
                 opt.SetRejectMessage("\nPhải là block.");
                 opt.AddAllowedClass(typeof(BlockReference), false);
                 r = ed.GetEntity(opt);
@@ -171,7 +171,7 @@ namespace YFaster.AutoCAD.CadTools
             string defMedia = DefaultMedia(medias, input.DefaultMedia);
             var jobs = PdfPlotter.Plan(ctx.Transaction, ctx.Database, input, medias, defMedia);
             if (jobs.Count == 0)
-                throw new ServiceException(input.Source == PlotSource.Layouts ? "Bản vẽ không có layout giấy." : "Không tìm thấy khung tên nào trong Model.");
+                throw new ServiceException(input.Source == PlotSource.Layouts ? "Bản vẽ không có layout giấy." : "Không tìm thấy khung tên nào (Model và layout).");
 
             string docName = Path.GetFileNameWithoutExtension(ctx.Document.Name);
             string folder = input.OutputFolder;

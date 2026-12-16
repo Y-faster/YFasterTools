@@ -163,7 +163,7 @@ namespace YFaster.UI.Cad
             this.rbModel.Name = "rbModel";
             this.rbModel.TabIndex = 1;
             this.rbModel.TabStop = true;
-            this.rbModel.Text = "Khung tên trong Model (mỗi khung 1 tờ)";
+            this.rbModel.Text = "Theo khung tên (Model và layout, mỗi khung 1 tờ)";
             this.rbModel.UseVisualStyleBackColor = true;
             this.rbModel.CheckedChanged += new System.EventHandler(this.Source_CheckedChanged);
             //

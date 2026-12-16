@@ -1,6 +1,6 @@
 # Checklist nghiệm thu khối CAD đợt 1 (bộ môn trình bày / in ấn)
 
-Lệnh: `YT_DEMBLOCK`, `YT_KHUNGTEN`, `YT_IN_PDF`, `YT_CAIDAT` (tab **YT CAD**). Thử trên **Civil 3D 2026** và nếu có,
+Lệnh: `YT_DEMBLOCK`, `YT_KHUNGTEN`, `YT_KHUNGTEN_MAU`, `YT_IN_PDF`, `YT_CAIDAT` (tab **YT CAD**). Thử trên **Civil 3D 2026** và nếu có,
 trên **AutoCAD thuần** (lệnh CAD phải chạy được cả hai).
 
 Cài bản mới: tải artifact `YFaster-civil3d` của nhánh PR này ở tab Actions, giải nén, đóng AutoCAD/Civil 3D, bấm đúp `install.cmd`.
@@ -34,14 +34,21 @@ Chuẩn bị (dùng bản sao, không dùng bản vẽ đang phát hành):
 | 16 | Layout cài máy in khác (bước chuẩn bị) | Cột "Ghi chú" báo khổ được thay; trang in ra đúng khổ, **không bị xoay ngang/dọc sai** | | |
 | 17 | Bỏ "Gộp thành 1 tệp", mẫu tên `{STT}_{Layout}` | Mỗi layout 1 tệp, tên 01_..., 02_...; ký tự cấm trong tên được thay | | |
 | 18 | Dùng Lên/Xuống, bỏ tick 2 tờ, in lại | PDF theo thứ tự mới, thiếu đúng 2 tờ đã bỏ | | |
-| 19 | Bản vẽ B: nguồn "Khung tên trong Model", **Chọn khung mẫu...** chọn 1 khung, thứ tự "Theo hàng" | Danh sách đủ khung, xếp trên → dưới, trái → phải; khung A1 nhận khổ A1, khung xoay nhận đúng hướng | | |
+| 19 | Bản vẽ B: nguồn "Theo khung tên", **Chọn khung mẫu...** chọn 1 khung, thứ tự "Theo hàng" | Danh sách đủ khung, xếp trên → dưới, trái → phải; khung A1 nhận khổ A1, khung xoay nhận đúng hướng | | |
 | 20 | In bước 19 | Mỗi khung 1 trang, nội dung nằm giữa, vừa khổ (Fit), không bị cắt mép | | |
 | 21 | Mở sẵn tệp PDF đích trong trình xem PDF rồi in lại | Báo lỗi rõ "tệp đang mở" cho tờ đó, các tờ/tệp khác vẫn in; không treo AutoCAD | | |
 | 22 | Bấm Hủy trên hộp tiến độ khi đang in | Dừng các tờ còn lại; không để lại tệp `~yt_*.pdf` tạm | | |
 | 23 | Sau khi in, kiểm tra layout hiện hành và cài đặt in của các layout | Layout hiện hành trở về như trước; cài đặt trang (Page Setup) của layout **không bị thay đổi** | | |
+| **Khung tên XREF, chữ gõ đè lên ô (bản vẽ "dàn" nhiều khung trên một layout)** | | | | |
+| 27 | Bản vẽ D (khung tên là XREF, chữ TEXT/MTEXT gõ vào ô): `YT_KHUNGTEN` | Báo không thấy khung có thuộc tính, hỏi "lập mẫu ô chữ ngay?" → Enter | | |
+| 28 | Chọn khung XREF trên một layout, lần lượt chọn chữ tên bản vẽ, số hiệu, số tờ, đặt tên cột (TEN_BAN_VE, SO_HIEU, SO_TO), Enter | Dòng lệnh báo đã lưu mẫu 3 ô; bảng khung tên mở ra, mỗi khung (kể cả nhiều khung trên cùng layout) 1 dòng, đúng thứ tự trái → phải, đúng chữ từng ô | | |
+| 29 | Sửa vài ô, đánh số tờ cột SO_TO, **Ghi vào bản vẽ** | Chữ trên bản vẽ đổi đúng ô, giữ kiểu chữ, cỡ chữ, căn lề | | |
+| 30 | Xóa chữ số tờ ở một khung, chạy lại `YT_KHUNGTEN`, nhập số tờ cho khung đó, ghi | Chữ mới được tạo đúng ô, cùng kiểu với khung khác | | |
+| 31 | `YT_KHUNGTEN_MAU` chọn lại khung → Them, thêm 1 ô | Mẫu có thêm cột mới, các cột cũ giữ nguyên | | |
+| 32 | `YT_IN_PDF` nguồn "Theo khung tên", **Chọn khung mẫu...** chọn khung XREF, mẫu tên `{TT:SO_HIEU}`, bỏ gộp | Mỗi khung (kể cả nhiều khung trên 1 layout) ra 1 trang đúng khổ; tên tệp lấy theo chữ ô SO_HIEU | | |
 | **Cài đặt** | | | | |
 | 24 | `YT_CAIDAT`: đổi khổ mặc định A1, nét in, mẫu tên tệp, tên block khung → **Lưu**; gọi lại `YT_IN_PDF` | Giá trị mới được dùng; **Mặc định** đưa về như cũ | | |
-| 25 | `YT_DANHMUC` | `catalog.json` có 4 lệnh mới kèm schema đầu vào/đầu ra | | |
+| 25 | `YT_DANHMUC` | `catalog.json` có 5 lệnh mới kèm schema đầu vào/đầu ra | | |
 | 26 | Lặp nhanh bước 2, 7, 15 trên AutoCAD thuần (nếu có máy) | Chạy giống Civil 3D | | |
 
 Ghi lỗi: chụp màn hình + dòng lệnh + mục cuối của `%LOCALAPPDATA%\YFaster\journal.log`, gửi vào thread.

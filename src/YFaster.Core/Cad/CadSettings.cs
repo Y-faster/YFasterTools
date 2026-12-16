@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.ComponentModel;
 using System.IO;
 using System.Text;
@@ -61,6 +63,22 @@ namespace YFaster.Core.Cad
         [Description("Định dạng khi đánh số tờ: {0} = số tờ, {1} = tổng số tờ. Ví dụ {0:00}/{1:00} → 03/12.")]
         public string SheetNumberFormat { get; set; } = "{0:00}/{1:00}";
 
+        /// <summary>Mẫu ô chữ cho khung tên XREF/không thuộc tính (lập bằng YT_KHUNGTEN_MAU).</summary>
+        [Browsable(false)]
+        public List<TextFrameTemplate> TextTemplates { get; set; } = new List<TextFrameTemplate>();
+
+        /// <summary>Mẫu ô chữ của khung tên có tên này (không phân biệt hoa thường), null nếu chưa có.</summary>
+        public TextFrameTemplate? FindTextTemplate(string frameName) =>
+            (TextTemplates ?? new List<TextFrameTemplate>()).FirstOrDefault(t => string.Equals(t.FrameName, frameName, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Thêm hoặc thay mẫu cùng tên khung.</summary>
+        public void SetTextTemplate(TextFrameTemplate template)
+        {
+            if (TextTemplates == null) TextTemplates = new List<TextFrameTemplate>();
+            TextTemplates.RemoveAll(t => string.Equals(t.FrameName, template.FrameName, StringComparison.OrdinalIgnoreCase));
+            TextTemplates.Add(template);
+        }
+
         /// <summary>Đường dẫn tệp cài đặt của người dùng.</summary>
         public static string DefaultPath =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YFaster", FileName);
@@ -114,6 +132,7 @@ namespace YFaster.Core.Cad
             PlotFrameNames = (PlotFrameNames ?? string.Empty).Trim();
             PdfDevice = PdfDevice.Trim();
             PlotStyle = PlotStyle.Trim();
+            if (TextTemplates == null) TextTemplates = new List<TextFrameTemplate>();
         }
     }
 }

@@ -15,6 +15,8 @@ namespace YFaster.Core.Cad
         public bool IncludeModel { get; set; } = true;
         [Description("Đọc khung tên trong các layout giấy. Mặc định true.")]
         public bool IncludeLayouts { get; set; } = true;
+        [Description("Mẫu ô chữ (khung XREF/block + chữ gõ đè lên ô). Null = lấy theo cài đặt (YT_KHUNGTEN_MAU).")]
+        public List<TextFrameTemplate>? TextTemplates { get; set; }
     }
 
     [Description("Một khung tên (một tờ).")]
@@ -36,6 +38,8 @@ namespace YFaster.Core.Cad
         public List<AttributeValue> Attributes { get; set; } = new List<AttributeValue>();
         [Description("Thẻ không sửa được (thuộc tính hằng/khóa).")]
         public List<string> LockedTags { get; set; } = new List<string>();
+        [Description("Thẻ lấy từ chữ TEXT/MTEXT gõ đè lên ô của khung (mẫu ô chữ), không phải thuộc tính.")]
+        public List<string> TextFields { get; set; } = new List<string>();
 
         public Box2 Bounds => new Box2(MinX, MinY, MaxX, MaxY);
     }

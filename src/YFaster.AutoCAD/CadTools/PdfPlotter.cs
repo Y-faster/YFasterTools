@@ -174,18 +174,23 @@ namespace YFaster.AutoCAD.CadTools
             return jobs;
         }
 
+        /// <summary>
+        /// Mỗi block/XREF khung tên là một tờ, tìm trong Model và mọi layout giấy (một layout có thể "dàn" nhiều khung).
+        /// Thứ tự: Model trước rồi theo tab layout; trong mỗi không gian theo hàng/cột.
+        /// </summary>
         private static List<PlotJob> PlanModelFrames(Transaction tr, Database db, PlotPdfInput input, List<string> medias, string defaultMedia)
         {
-            var model = CadBlockReader.Spaces(tr, db, true, false).First();
-            var frames = new List<KeyValuePair<BlockReference, string>>();
+            var spaces = CadBlockReader.Spaces(tr, db, true, true);
+            var spaceByBtr = spaces.ToDictionary(s => s.BlockTableRecordId);
+            var frames = new List<(BlockReference Br, string Name, DrawingSpace Space)>();
             if (input.FrameHandles != null && input.FrameHandles.Count > 0)
             {
                 foreach (var h in input.FrameHandles)
                 {
                     var id = Infrastructure.DrawingHelpers.FromHandle(db, h, "khung tên");
-                    if (!(tr.GetObject(id, OpenMode.ForRead) is BlockReference br) || br.OwnerId != model.BlockTableRecordId)
-                        throw new ServiceException("Handle " + h + " không phải block khung tên trong Model.");
-                    frames.Add(new KeyValuePair<BlockReference, string>(br, CadBlockReader.EffectiveDefinition(tr, br).Name));
+                    if (!(tr.GetObject(id, OpenMode.ForRead) is BlockReference br) || !spaceByBtr.TryGetValue(br.OwnerId, out var sp))
+                        throw new ServiceException("Handle " + h + " không phải block khung tên trong Model hoặc layout.");
+                    frames.Add((br, CadBlockReader.EffectiveDefinition(tr, br).Name, sp));
                 }
             }
             else
@@ -193,33 +198,50 @@ namespace YFaster.AutoCAD.CadTools
                 if (string.IsNullOrWhiteSpace(input.FrameBlockFilter))
                     throw new ServiceException("Chưa có tên block khung tên. Đặt trong YT_CAIDAT hoặc chọn một khung mẫu.");
                 var match = WildcardMatcher.Create(input.FrameBlockFilter);
-                var ms = (BlockTableRecord)tr.GetObject(model.BlockTableRecordId, OpenMode.ForRead);
-                foreach (ObjectId id in ms)
+                foreach (var sp in spaces)
                 {
-                    if (id.ObjectClass.DxfName != "INSERT") continue;
-                    var br = (BlockReference)tr.GetObject(id, OpenMode.ForRead);
-                    BlockTableRecord def;
-                    try { def = CadBlockReader.EffectiveDefinition(tr, br); }
-                    catch (Autodesk.AutoCAD.Runtime.Exception) { continue; }
-                    if (CadBlockReader.IsCountable(def, true) && match(def.Name))
-                        frames.Add(new KeyValuePair<BlockReference, string>(br, def.Name));
+                    var btr = (BlockTableRecord)tr.GetObject(sp.BlockTableRecordId, OpenMode.ForRead);
+                    foreach (ObjectId id in btr)
+                    {
+                        if (id.ObjectClass.DxfName != "INSERT") continue;
+                        var br = (BlockReference)tr.GetObject(id, OpenMode.ForRead);
+                        BlockTableRecord def;
+                        try { def = CadBlockReader.EffectiveDefinition(tr, br); }
+                        catch (Autodesk.AutoCAD.Runtime.Exception) { continue; }
+                        if (CadBlockReader.IsCountable(def, true) && match(def.Name))
+                            frames.Add((br, def.Name, sp));
+                    }
                 }
             }
 
+            // Ô chữ của khung XREF (mẫu YT_KHUNGTEN_MAU) dùng được trong mẫu tên tệp {TT:TEN_O}
+            var cells = new Dictionary<string, Dictionary<string, TextCandidate>>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var f in TextFieldReader.Find(tr, db, CadSettings.Load().TextTemplates))
+                    cells[f.Frame.Handle.ToString()] = f.Cells;
+            }
+            catch (Exception) { /* không có mẫu ô chữ: bỏ qua */ }
+
             var jobs = new List<PlotJob>();
+            var jobSpace = new Dictionary<PlotJob, DrawingSpace>();
             foreach (var f in frames)
             {
-                var br = f.Key;
+                var br = f.Br;
                 if (!CadBlockReader.TryFrameGeometry(tr, br, out var box, out double w, out double h, out bool skewed)) continue;
                 var job = new PlotJob
                 {
                     Key = br.Handle.ToString(),
-                    LayoutName = CadBlockReader.ModelName,
-                    LayoutId = model.LayoutId,
-                    IsModel = true,
+                    LayoutName = f.Space.Name,
+                    LayoutId = f.Space.LayoutId,
+                    IsModel = true, // in theo cửa sổ = khung
                     Window = box,
                     Attributes = CadBlockReader.ReadAttributes(tr, br),
                 };
+                if (cells.TryGetValue(job.Key, out var c))
+                    foreach (var kv in c)
+                        if (!job.Attributes.Any(a => string.Equals(a.Tag, kv.Key, StringComparison.OrdinalIgnoreCase)))
+                            job.Attributes.Add(new AttributeValue(kv.Key, kv.Value.Text));
                 var m = PaperMatcher.Match(w, h, medias);
                 if (m != null)
                 {
@@ -236,17 +258,24 @@ namespace YFaster.AutoCAD.CadTools
                 }
                 if (skewed) job.Note = (job.Note + " Khung xoay lệch, vùng in là khung bao ngoài.").Trim();
                 jobs.Add(job);
+                jobSpace[job] = f.Space;
             }
 
             if (input.FrameHandles == null || input.FrameHandles.Count == 0)
             {
-                var order = SheetSorter.Sort(jobs.Select(j => j.Window).ToList(), input.Order);
-                jobs = order.Select(i => jobs[i]).ToList();
+                var ordered = new List<PlotJob>();
+                foreach (var g in jobs.GroupBy(j => jobSpace[j].TabOrder).OrderBy(g => g.Key))
+                {
+                    var items = g.ToList();
+                    ordered.AddRange(SheetSorter.Sort(items.Select(j => j.Window).ToList(), input.Order).Select(i => items[i]));
+                }
+                jobs = ordered;
             }
+            var names = frames.ToDictionary(f => f.Br.Handle.ToString(), f => f.Name, StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < jobs.Count; i++)
             {
-                var name = frames.First(f => f.Key.Handle.ToString() == jobs[i].Key).Value;
-                jobs[i].Name = "Model #" + (i + 1) + " (" + name + ")";
+                string where = jobs[i].LayoutName == CadBlockReader.ModelName ? "Model" : jobs[i].LayoutName;
+                jobs[i].Name = where + " #" + (i + 1) + " (" + names[jobs[i].Key] + ")";
             }
             return jobs;
         }

@@ -13,7 +13,7 @@ namespace YFaster.Core.Cad
     {
         [Description("Layout giấy (dùng thiết lập trang của layout)")]
         Layouts = 0,
-        [Description("Khung tên trong Model (mỗi block khung tên là một tờ)")]
+        [Description("Theo khung tên: mỗi block/XREF khung tên trong Model và các layout là một tờ")]
         ModelFrames = 1,
     }
 
@@ -27,7 +27,7 @@ namespace YFaster.Core.Cad
         public List<string> FrameHandles { get; set; } = new List<string>();
         [Description("Source = ModelFrames: mẫu tên block khung tên (* ?, ngăn bằng dấu phẩy). Rỗng = theo cài đặt YT_CAIDAT.")]
         public string FrameBlockFilter { get; set; } = string.Empty;
-        [Description("Thứ tự khung tên trong Model khi FrameHandles rỗng.")]
+        [Description("Thứ tự khung tên trong mỗi không gian (Model, từng layout) khi FrameHandles rỗng.")]
         public SheetOrder Order { get; set; } = SheetOrder.Rows;
         [Description("Máy in PDF (.pc3). Rỗng = theo cài đặt (mặc định \"DWG To PDF.pc3\").")]
         public string Device { get; set; } = string.Empty;

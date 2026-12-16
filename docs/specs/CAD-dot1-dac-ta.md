@@ -90,3 +90,15 @@ handle), `PaperMatcher` (khớp khổ ISO cả 2 chiều, đơn vị m, không k
 - `YT_BANG` chèn/cập nhật bảng CAD từ Excel: dùng lại `CadTableWriter` của San nền v2 sau khi PR đó được gộp, thêm nút
   "Chèn bảng vào bản vẽ" cho `YT_DEMBLOCK`.
 - `YT_LUOITOADO`, `YT_LOP`, `YT_BIENBAO` (P2–P3).
+
+## Bổ sung 16/12/2026 (sau review của Yan)
+
+- **Khung tên XREF, chữ gõ đè lên ô** (cách làm của đơn vị: một layout "dàn" nhiều khung XREF, chữ TEXT/MTEXT đặt vào từng ô):
+  lệnh mới `YT_KHUNGTEN_MAU` chọn một khung và chữ mẫu của từng ô, đặt tên cột. Mẫu lưu theo tên khung trong
+  `cad.settings.json` (`TextTemplates`), tọa độ theo hệ của khung nên dùng cho mọi khung cùng tên, mọi tỉ lệ.
+  `YT_KHUNGTEN` đọc các ô này như thuộc tính (ghép chữ có điểm neo nằm trong ô, gần điểm neo mẫu nhất), ghi lại vào đúng chữ;
+  ô trống thì chép chữ cùng ô từ khung khác (giữ kiểu, cỡ, layer, căn lề). Không thấy khung nào → hỏi lập mẫu ngay.
+- **YT_IN_PDF "Theo khung tên"**: tìm khung (block hoặc XREF) trong Model **và** các layout, mỗi khung 1 trang
+  (in cửa sổ = khung, vừa khổ). Ô chữ của khung dùng được trong mẫu tên tệp `{TT:TEN_O}`.
+- **Máy in mạng chậm**: danh sách máy in chỉ hỏi khi mở ô máy in; khổ giấy hỏi đúng máy in PDF, đệm trong phiên;
+  đổi máy in trước `RefreshLists` để không chạm máy in của layout.

@@ -16,6 +16,7 @@ namespace YFaster.Core.Tests
         [InlineData("YT_KHUNGTEN")]
         [InlineData("YT_IN_PDF")]
         [InlineData("YT_CAIDAT")]
+        [InlineData("YT_KHUNGTEN_MAU")]
         public void CadCommands_AreSafeForVietnameseKeyboard(string name) =>
             Assert.True(CommandNameRules.IsValid(name), string.Join("; ", CommandNameRules.Check(name)));
     }
@@ -435,6 +436,71 @@ namespace YFaster.Core.Tests
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
             }
+        }
+    }
+}
+
+namespace YFaster.Core.Tests
+{
+    using System.Collections.Generic;
+    using System.Linq;
+    using YFaster.Core.Cad;
+    using Xunit;
+
+    public class TextFieldMatcherTests
+    {
+        private static TextFrameTemplate Template() => new TextFrameTemplate
+        {
+            FrameName = "KHUNG_A3",
+            Fields = new List<TextFieldDef>
+            {
+                new TextFieldDef { Name = "TEN", AnchorX = 300, AnchorY = 40, MinX = 300, MinY = 40, MaxX = 380, MaxY = 43, Height = 3 },
+                new TextFieldDef { Name = "SO_TO", AnchorX = 400, AnchorY = 10, MinX = 400, MinY = 10, MaxX = 410, MaxY = 12.5, Height = 2.5 },
+            },
+        };
+
+        [Fact]
+        public void Match_PicksTextInsideCell_NearestAnchor()
+        {
+            var r = TextFieldMatcher.Match(Template(), new[]
+            {
+                new TextCandidate("A", 301, 40.5, "MẶT BẰNG"),
+                new TextCandidate("B", 300, 30, "Ô khác"),
+                new TextCandidate("C", 401, 10.2, "01/12"),
+                new TextCandidate("D", 900, 10, "xa"),
+            });
+            Assert.Equal("A", r["TEN"].Handle);
+            Assert.Equal("C", r["SO_TO"].Handle);
+        }
+
+        [Fact]
+        public void Match_EmptyCell_HasNoKey_AndTextUsedOnce()
+        {
+            var t = Template();
+            t.Fields[1].AnchorX = 301; t.Fields[1].MinX = 300; t.Fields[1].MaxX = 380; t.Fields[1].AnchorY = 41; t.Fields[1].MinY = 40; t.Fields[1].MaxY = 43;
+            var r = TextFieldMatcher.Match(t, new[] { new TextCandidate("A", 301, 41, "x") });
+            Assert.Single(r);
+            Assert.Equal("SO_TO", r.Keys.Single());
+        }
+
+        [Fact]
+        public void NormalizeName_UpperUnderscoreUnique()
+        {
+            Assert.Equal("TEN_BAN_VE", TextFieldMatcher.NormalizeName(" ten ban ve ", new string[0], 1));
+            Assert.Equal("TEN_2", TextFieldMatcher.NormalizeName("ten", new[] { "TEN" }, 2));
+            Assert.Equal("O3", TextFieldMatcher.NormalizeName("", new string[0], 3));
+        }
+
+        [Fact]
+        public void Settings_TextTemplates_RoundTrip()
+        {
+            var s = new CadSettings();
+            s.SetTextTemplate(Template());
+            var c = s.Clone();
+            var t = c.FindTextTemplate("khung_a3");
+            Assert.NotNull(t);
+            Assert.Equal(2, t!.Fields.Count);
+            Assert.Equal(2.5, t.Fields[1].Height);
         }
     }
 }

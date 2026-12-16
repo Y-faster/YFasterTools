@@ -51,6 +51,20 @@ namespace YFaster.AutoCAD.CadTools
                 return;
             }
 
+            if (read.Sheets.Count == 0 && (settings.TextTemplates?.Count ?? 0) == 0)
+            {
+                var kw = new Autodesk.AutoCAD.EditorInput.PromptKeywordOptions(
+                    "\nKhông thấy khung tên có thuộc tính. Khung tên là XREF/block, chữ gõ đè lên ô: lập mẫu ô chữ ngay? [Co/Khong] <Co>: ", "Co Khong")
+                { AllowNone = true };
+                var kr = ed.GetKeywords(kw);
+                if (kr.Status == Autodesk.AutoCAD.EditorInput.PromptStatus.None
+                    || (kr.Status == Autodesk.AutoCAD.EditorInput.PromptStatus.OK && kr.StringResult == "Co"))
+                {
+                    if (!TextTemplateCommands.BuildTemplate(doc, settings)) return;
+                    read = ServiceRunner.Run(new TitleBlockReadService(), new TitleBlockReadInput { NameFilter = settings.TitleBlockNames, TextTemplates = settings.TextTemplates });
+                }
+            }
+
             if (read.Sheets.Count == 0)
             {
                 string why;
@@ -68,17 +82,34 @@ namespace YFaster.AutoCAD.CadTools
             {
                 // Ghi từ form (modal): ServiceRunner tự khóa document. Mọi lần bấm Ghi đều nằm trong lệnh YT_KHUNGTEN
                 // nên một lần U sau khi đóng form hoàn tác toàn bộ các lần ghi của phiên này.
+                var textTags = read.Sheets.ToDictionary(x => x.Handle,
+                    x => new HashSet<string>(x.TextFields ?? new List<string>(), StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
                 form.ApplyChanges = changes =>
                 {
-                    var res = ServiceRunner.RunDetailed(new TitleBlockWriteService(), new TitleBlockWriteInput { Changes = changes });
+                    bool IsText(AttributeChange c) => textTags.TryGetValue(c.Handle ?? string.Empty, out var t) && t.Contains(c.Tag ?? string.Empty);
+                    var attChanges = changes.Where(c => !IsText(c)).ToList();
+                    var txtChanges = changes.Where(IsText).ToList();
+                    var total = new TitleBlockWriteResult();
+                    if (attChanges.Count > 0)
+                        Merge(total, ServiceRunner.RunDetailed(new TitleBlockWriteService(), new TitleBlockWriteInput { Changes = attChanges }).Result);
+                    if (txtChanges.Count > 0)
+                        Merge(total, ServiceRunner.RunDetailed(new TitleBlockTextWriteService(), new TitleBlockWriteInput { Changes = txtChanges }).Result);
                     ed.Regen();
-                    string msg = "Đã ghi " + res.Result.Updated + " thuộc tính trên " + res.Result.Sheets + " khung tên.";
-                    if (res.Result.Skipped.Count > 0) msg += " Bỏ qua " + res.Result.Skipped.Count + ": " + string.Join("; ", res.Result.Skipped.Take(5));
+                    string msg = "Đã ghi " + total.Updated + " ô/thuộc tính trên " + total.Sheets + " khung tên.";
+                    if (total.Skipped.Count > 0) msg += " Bỏ qua " + total.Skipped.Count + ": " + string.Join("; ", total.Skipped.Take(5));
                     ed.WriteMessage("\n[YFaster] " + msg);
-                    return res.Result;
+                    return total;
                 };
                 AcApp.ShowModalDialog(form);
             }
+        }
+
+        private static void Merge(TitleBlockWriteResult total, TitleBlockWriteResult part)
+        {
+            total.Updated += part.Updated;
+            total.Sheets += part.Sheets; // khung có cả thuộc tính và ô chữ có thể đếm 2 lần: chỉ dùng để báo
+            total.Skipped.AddRange(part.Skipped);
+            total.SkippedChanges.AddRange(part.SkippedChanges);
         }
     }
 
@@ -92,6 +123,31 @@ namespace YFaster.AutoCAD.CadTools
         {
             var ctx = context as AcadServiceContext ?? throw new ServiceException(CommandName + " cần chạy trong AutoCAD.");
             var sheets = Read(ctx.Transaction, ctx.Database, input.NameFilter, input.IncludeModel, input.IncludeLayouts, SheetOrder.Rows);
+            var templates = input.TextTemplates ?? CadSettings.Load().TextTemplates;
+            if (templates != null && templates.Count > 0)
+            {
+                var byHandle = sheets.ToDictionary(x => x.Handle, StringComparer.OrdinalIgnoreCase);
+                foreach (var f in TextFieldReader.Find(ctx.Transaction, ctx.Database, templates, input.IncludeModel, input.IncludeLayouts))
+                {
+                    var ts = TextFieldReader.ToSheet(ctx.Transaction, f);
+                    if (byHandle.TryGetValue(ts.Handle, out var existing))
+                    {
+                        // Khung vừa có thuộc tính vừa có mẫu ô chữ: thêm cột ô chữ (không trùng thẻ)
+                        foreach (var a in ts.Attributes)
+                        {
+                            if (existing.Attributes.Any(x => string.Equals(x.Tag, a.Tag, StringComparison.OrdinalIgnoreCase))) continue;
+                            existing.Attributes.Add(a);
+                            existing.TextFields.Add(a.Tag);
+                        }
+                    }
+                    else
+                    {
+                        sheets.Add(ts);
+                        byHandle[ts.Handle] = ts;
+                    }
+                }
+                sheets = TitleBlockTable.OrderSheets(sheets, SheetOrder.Rows);
+            }
             return new TitleBlockReadResult
             {
                 Sheets = sheets,
@@ -136,7 +192,7 @@ namespace YFaster.AutoCAD.CadTools
 
             var sb = new System.Text.StringBuilder();
             sb.Append("\n  Bản vẽ có ").Append(layouts).Append(" layout giấy, ").Append(inserts).Append(" block.");
-            if (xrefs.Count > 0) sb.Append("\n  XREF (không sửa thuộc tính được từ bản vẽ này, mở tệp XREF để sửa): ").Append(Top(xrefs));
+            if (xrefs.Count > 0) sb.Append("\n  XREF: ").Append(Top(xrefs)).Append(". Nếu khung tên là XREF có chữ gõ đè lên ô: chạy YT_KHUNGTEN_MAU để chọn mẫu ô chữ.");
             if (nested.Count > 0) sb.Append("\n  Block có thuộc tính nằm bên trong block khác (chưa hỗ trợ): ").Append(Top(nested));
             if (noAtt.Count > 0) sb.Append("\n  Block trên layout không có thuộc tính: ").Append(Top(noAtt));
             if (layouts == 0) sb.Append("\n  Không có layout giấy.");
