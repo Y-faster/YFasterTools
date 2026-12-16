@@ -15,7 +15,7 @@ thì ghi lỗi theo mục "Ghi lỗi" ở cuối.
 
 | # | Bước | Kết quả mong đợi | 2024 Đạt/Không | 2025/2026 Đạt/Không |
 |---|---|---|---|---|
-| 1 | Cài bundle: `./build/build.ps1 -Install` **hoặc** giải nén artifact rồi bấm đúp `install.cmd` (tự chép vào `%APPDATA%\Autodesk\ApplicationPlugins\YFaster.bundle`; bên trong có `PackageContents.xml` và `Contents\`) | Thư mục có `Contents\Windows\R24`, `R25`; `R25` có `YFaster.Civil3D.dll` (`R24` chỉ có khi build trên máy có Civil 3D 2024); `Contents\Resources\standards.vi.json` | | |
+| 1 | Cài bundle: `./build/build.ps1 -Install` **hoặc** giải nén artifact rồi bấm đúp `install.cmd` (tự chép vào `%ProgramData%\Autodesk\ApplicationPlugins\YFaster.bundle`; bên trong có `PackageContents.xml` và `Contents\`) | Thư mục có `Contents\Windows\R24`, `R25`; `R25` có `YFaster.Civil3D.dll` (`R24` chỉ có khi build trên máy có Civil 3D 2024); `Contents\Resources\standards.vi.json` | | |
 | 2 | Mở AutoCAD/Civil 3D. Nếu hỏi nạp DLL không ký: chọn "Always Load". Gõ `SECURELOAD` và `TRUSTEDPATHS` ghi lại giá trị | Plugin nạp, không có lỗi đỏ ở dòng lệnh. Nếu bị chặn: thêm `%APPDATA%\Autodesk\ApplicationPlugins\YFaster.bundle\...` vào `TRUSTEDPATHS` | | |
 | 3 | Mở **AutoCAD thuần** (biểu tượng AutoCAD, không phải Civil 3D) nếu có | Chỉ có tab **"YT CAD"** với panel **Thống kê** và **Hệ thống**; không có tab "YT Civil 3D" | | |
 | 4 | Mở **Civil 3D** | Có thêm tab **"YT Civil 3D"** đứng **trước** tab "YT CAD", có panel **Giao thông** (nút Danh sách tuyến). Không còn nút "Đang phát triển" | | |
