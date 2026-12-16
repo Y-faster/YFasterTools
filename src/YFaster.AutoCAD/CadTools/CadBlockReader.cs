@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using YFaster.Core.Cad;
@@ -122,7 +123,7 @@ namespace YFaster.AutoCAD.CadTools
             foreach (ObjectId id in def)
             {
                 if (id.ObjectClass.DxfName == "ATTDEF") continue;
-                if (!(tr.GetObject(id, OpenMode.ForRead) is Entity ent) || !ent.Visible) continue;
+                if (!(tr.GetObject(id, OpenMode.ForRead) is Entity ent) || !ent.Visible || IsHiddenLayer(tr, ent)) continue;
                 try
                 {
                     var e = ent.GeometricExtents;
@@ -142,6 +143,81 @@ namespace YFaster.AutoCAD.CadTools
             return ext;
         }
 
+        private static bool IsHiddenLayer(Transaction tr, Entity ent)
+        {
+            try
+            {
+                var ltr = (LayerTableRecord)tr.GetObject(ent.LayerId, OpenMode.ForRead);
+                return ltr.IsOff || ltr.IsFrozen;
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>
+        /// Viền khung giấy: hình chữ nhật (polyline kín 4 đỉnh, cạnh song song trục) lớn nhất trong định nghĩa block/XREF
+        /// (xét cả block lồng 2 cấp), hệ tọa độ định nghĩa. Null nếu không có hình nào chiếm ít nhất 1/4 khung bao.
+        /// Dùng để bỏ phần thò ra ngoài khung (ghi chú, logo, đường cắt giấy) khi in theo khung.
+        /// </summary>
+        public static Extents3d? FrameRectangle(Transaction tr, BlockTableRecord def, Extents3d? all)
+        {
+            Extents3d? best = null;
+            double bestArea = 0;
+            FindRectangles(tr, def, Matrix3d.Identity, 0, ref best, ref bestArea);
+            if (best == null || all == null) return best;
+            var a = all.Value;
+            double allArea = (a.MaxPoint.X - a.MinPoint.X) * (a.MaxPoint.Y - a.MinPoint.Y);
+            return bestArea >= 0.25 * allArea ? best : null;
+        }
+
+        private static void FindRectangles(Transaction tr, BlockTableRecord def, Matrix3d m, int depth, ref Extents3d? best, ref double bestArea)
+        {
+            foreach (ObjectId id in def)
+            {
+                string dxf = id.ObjectClass.DxfName;
+                if (dxf == "LWPOLYLINE")
+                {
+                    var pl = (Polyline)tr.GetObject(id, OpenMode.ForRead);
+                    if (!pl.Visible || IsHiddenLayer(tr, pl)) continue;
+                    var pts = new List<Point3d>();
+                    for (int i = 0; i < pl.NumberOfVertices; i++)
+                    {
+                        if (Math.Abs(pl.GetBulgeAt(i)) > 1e-9) { pts = null!; break; }
+                        pts.Add(pl.GetPoint3dAt(i).TransformBy(m));
+                    }
+                    if (pts == null) continue;
+                    if (pts.Count == 5 && pts[0].DistanceTo(pts[4]) < 1e-6) pts.RemoveAt(4);
+                    if (pts.Count != 4) continue;
+                    if (!IsAxisRectangle(pts, out var ext)) continue;
+                    double area = (ext.MaxPoint.X - ext.MinPoint.X) * (ext.MaxPoint.Y - ext.MinPoint.Y);
+                    if (area > bestArea) { bestArea = area; best = ext; }
+                }
+                else if (dxf == "INSERT" && depth < 2)
+                {
+                    var br = (BlockReference)tr.GetObject(id, OpenMode.ForRead);
+                    if (!br.Visible || IsHiddenLayer(tr, br)) continue;
+                    var inner = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
+                    FindRectangles(tr, inner, m * br.BlockTransform, depth + 1, ref best, ref bestArea);
+                }
+            }
+        }
+
+        private static bool IsAxisRectangle(List<Point3d> p, out Extents3d ext)
+        {
+            double minX = p.Min(q => q.X), maxX = p.Max(q => q.X), minY = p.Min(q => q.Y), maxY = p.Max(q => q.Y);
+            ext = new Extents3d(new Point3d(minX, minY, 0), new Point3d(maxX, maxY, 0));
+            double w = maxX - minX, h = maxY - minY;
+            if (w <= 0 || h <= 0) return false;
+            double tol = 1e-3 * Math.Max(w, h);
+            foreach (var q in p)
+            {
+                bool onX = Math.Abs(q.X - minX) < tol || Math.Abs(q.X - maxX) < tol;
+                bool onY = Math.Abs(q.Y - minY) < tol || Math.Abs(q.Y - maxY) < tol;
+                if (!onX || !onY) return false;
+            }
+            // 4 góc khác nhau
+            return p.Select(q => (Math.Round((q.X - minX) / w), Math.Round((q.Y - minY) / h))).Distinct().Count() == 4;
+        }
+
         /// <summary>
         /// Khung tên trên bản vẽ: khung bao (trong không gian chứa) và kích thước theo đơn vị định nghĩa block.
         /// Dùng nội dung định nghĩa biến đổi bằng BlockTransform (không lấy thuộc tính thò ra ngoài khung).
@@ -155,6 +231,8 @@ namespace YFaster.AutoCAD.CadTools
 
             var def = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
             var ext = DefinitionExtents(tr, def);
+            var rect = ext == null ? null : FrameRectangle(tr, def, ext);
+            if (rect != null) ext = rect;
             if (ext == null)
             {
                 try
