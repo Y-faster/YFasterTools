@@ -30,6 +30,42 @@
       "status": "ChuaDoiChieu"
     },
     {
+      "id": "tn.doc_toi_thieu_d200",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D200",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.doc_toi_thieu_d500",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D500",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.doc_toi_thieu_d800",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D800",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.doc_toi_thieu_d1000",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D1000",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
       "id": "tn.do_sau_chon_duoi_duong",
       "description": "Độ sâu chôn cống tối thiểu dưới đường xe chạy (tính đến đỉnh cống)",
       "value": null,

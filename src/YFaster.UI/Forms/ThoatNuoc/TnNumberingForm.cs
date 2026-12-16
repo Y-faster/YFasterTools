@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.Linq;
+using System.Windows.Forms;
+using YFaster.Core.ThoatNuoc;
+using YFaster.UI.Controls;
+
+namespace YFaster.UI.Forms.ThoatNuoc
+{
+    /// <summary>
+    /// Hộp thoại YT_TN_GIENG: chọn mạng, cách sắp (theo tuyến / theo dòng chảy), mẫu tên; nút Xem trước gọi
+    /// <c>preview</c> (dịch vụ chạy dry-run) và hiện bảng tên cũ → tên mới; Áp dụng trả <see cref="Input"/>.
+    /// </summary>
+    public sealed class TnNumberingForm : YTFormBase
+    {
+        private static readonly string[] PreviewHeaders = { "Loại", "Tên cũ", "Tên mới", "Lý trình (m)", "Lệch tuyến (m)" };
+
+        private readonly Func<string, IReadOnlyList<string>> _structuresOf;
+        private readonly Func<StructureNumberingInput, StructureNumberingResult> _preview;
+        private readonly ComboBox _network, _alignment, _start;
+        private readonly RadioButton _byAlign, _byFlow;
+        private readonly CheckBox _useOffset, _skipNull, _pipes;
+        private readonly NumericUpDown _offset, _startNo, _stepNo, _digits;
+        private readonly TextBox _prefix, _suffix, _pipeTpl;
+        private readonly Label _example, _status;
+        private readonly ResultGrid _grid;
+        private readonly Button _apply;
+        private string _previewKey = string.Empty;
+
+        /// <param name="networks">Tên Pipe Network.</param>
+        /// <param name="alignments">Tên Alignment.</param>
+        /// <param name="structuresOf">Tên giếng của một mạng (cho ô giếng bắt đầu).</param>
+        /// <param name="preview">Chạy lập phương án (không ghi bản vẽ); ném lỗi có thông điệp khi tham số sai.</param>
+        public TnNumberingForm(IReadOnlyList<string> networks, IReadOnlyList<string> alignments,
+                               Func<string, IReadOnlyList<string>> structuresOf,
+                               Func<StructureNumberingInput, StructureNumberingResult> preview,
+                               StructureNumberingInput? last)
+        {
+            _structuresOf = structuresOf ?? (n => new string[0]);
+            _preview = preview ?? throw new ArgumentNullException(nameof(preview));
+            last ??= new StructureNumberingInput();
+            Text = "Đánh số giếng, hố ga (YT_TN_GIENG)";
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MinimizeBox = false;
+            ClientSize = new Size(820, 560);
+            MinimumSize = new Size(760, 480);
+            Padding = new Padding(12);
+
+            // ---- Cột trái: tham số ----
+            var left = new Panel { Dock = DockStyle.Left, Width = 360, Padding = new Padding(0, 0, 10, 0) };
+
+            var tn = TnFormKit.Grid(2);
+            _network = TnFormKit.Combo(networks ?? new string[0], last.NetworkName, 220);
+            tn.Controls.Add(TnFormKit.Label("Mạng cống:"), 0, 0);
+            tn.Controls.Add(_network, 1, 0);
+            var gNet = TnFormKit.Group("Mạng", tn);
+
+            var to = TnFormKit.Grid(3);
+            _byAlign = new RadioButton { Text = "Theo lý trình trên tuyến", AutoSize = true, Checked = last.Mode == NumberingMode.TheoTuyen, Margin = new Padding(0, 4, 0, 2) };
+            to.Controls.Add(_byAlign, 0, 0); to.SetColumnSpan(_byAlign, 3);
+            to.Controls.Add(Indent(TnFormKit.Label("Tuyến:")), 0, 1);
+            _alignment = TnFormKit.Combo(alignments ?? new string[0], last.AlignmentName, 200);
+            to.Controls.Add(_alignment, 1, 1); to.SetColumnSpan(_alignment, 2);
+            _useOffset = TnFormKit.Check("Chỉ giếng cách tuyến ≤ (m):", last.MaxOffset.HasValue);
+            to.Controls.Add(Indent(_useOffset), 0, 2); to.SetColumnSpan(_useOffset, 2);
+            _offset = TnFormKit.Number((decimal)(last.MaxOffset ?? 15), 0, 1000, 1, 1);
+            to.Controls.Add(_offset, 2, 2);
+            _byFlow = new RadioButton { Text = "Theo dòng chảy (xuôi dòng)", AutoSize = true, Checked = last.Mode == NumberingMode.TheoDongChay, Margin = new Padding(0, 8, 0, 2) };
+            to.Controls.Add(_byFlow, 0, 3); to.SetColumnSpan(_byFlow, 3);
+            to.Controls.Add(Indent(TnFormKit.Label("Giếng bắt đầu:")), 0, 4);
+            _start = TnFormKit.Combo(new string[0], null, 200);
+            to.Controls.Add(_start, 1, 4); to.SetColumnSpan(_start, 2);
+            var gOrder = TnFormKit.Group("Thứ tự", to);
+
+            var tf = TnFormKit.Grid(4);
+            tf.Controls.Add(TnFormKit.Label("Tiền tố:"), 0, 0);
+            _prefix = new TextBox { Width = 70, Text = last.Prefix ?? string.Empty, Anchor = AnchorStyles.Left };
+            tf.Controls.Add(_prefix, 1, 0);
+            tf.Controls.Add(TnFormKit.Label("Hậu tố:"), 2, 0);
+            _suffix = new TextBox { Width = 70, Text = last.Suffix ?? string.Empty, Anchor = AnchorStyles.Left };
+            tf.Controls.Add(_suffix, 3, 0);
+            tf.Controls.Add(TnFormKit.Label("Số bắt đầu:"), 0, 1);
+            _startNo = TnFormKit.Number(last.StartNumber, 0, 99999, 0, 1);
+            _startNo.Width = 70;
+            tf.Controls.Add(_startNo, 1, 1);
+            tf.Controls.Add(TnFormKit.Label("Bước:"), 2, 1);
+            _stepNo = TnFormKit.Number(last.Step == 0 ? 1 : last.Step, 1, 1000, 0, 1);
+            _stepNo.Width = 70;
+            tf.Controls.Add(_stepNo, 3, 1);
+            tf.Controls.Add(TnFormKit.Label("Số chữ số:"), 0, 2);
+            _digits = TnFormKit.Number(last.Digits, 1, 6, 0, 1);
+            _digits.Width = 70;
+            tf.Controls.Add(_digits, 1, 2);
+            _example = TnFormKit.Label(string.Empty, true);
+            tf.Controls.Add(_example, 2, 2); tf.SetColumnSpan(_example, 2);
+            _skipNull = TnFormKit.Check("Bỏ qua Null Structure", last.SkipNullStructures);
+            tf.Controls.Add(_skipNull, 0, 3); tf.SetColumnSpan(_skipNull, 4);
+            _pipes = TnFormKit.Check("Đổi tên cống theo giếng, mẫu:", last.RenamePipes);
+            tf.Controls.Add(_pipes, 0, 4); tf.SetColumnSpan(_pipes, 2);
+            _pipeTpl = new TextBox { Width = 120, Text = last.PipeTemplate ?? "{tu}-{den}", Anchor = AnchorStyles.Left };
+            tf.Controls.Add(_pipeTpl, 2, 4); tf.SetColumnSpan(_pipeTpl, 2);
+            var tplHint = TnFormKit.Label("{tu} = giếng thượng lưu, {den} = giếng hạ lưu", true);
+            tf.Controls.Add(tplHint, 0, 5); tf.SetColumnSpan(tplHint, 4);
+            var gName = TnFormKit.Group("Tên mới", tf);
+
+            left.Controls.Add(gName);
+            left.Controls.Add(TnFormKit.Gap());
+            left.Controls.Add(gOrder);
+            left.Controls.Add(TnFormKit.Gap());
+            left.Controls.Add(gNet);
+
+            // ---- Cột phải: xem trước ----
+            _grid = new ResultGrid { Dock = DockStyle.Fill };
+            _grid.SetData(PreviewHeaders, new List<IReadOnlyList<string>>());
+            var gPrev = new GroupBox { Text = "Xem trước", Dock = DockStyle.Fill, Padding = new Padding(8) };
+            gPrev.Controls.Add(_grid);
+
+            _status = new Label { Dock = DockStyle.Bottom, AutoSize = false, Height = 40, Tag = "muted", TextAlign = ContentAlignment.MiddleLeft };
+            var previewBtn = new Button { Text = "Xem trước" };
+            _apply = new Button { Text = "Áp dụng", Tag = "primary", Enabled = false };
+            var cancel = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel };
+            previewBtn.Click += (s, e) => RunPreview();
+            _apply.Click += (s, e) => Accept();
+            CancelButton = cancel;
+
+            Controls.Add(gPrev);
+            Controls.Add(left);
+            Controls.Add(_status);
+            Controls.Add(TnFormKit.ButtonBar(cancel, _apply, previewBtn));
+
+            // Sự kiện
+            _network.SelectedIndexChanged += (s, e) => { FillStarts(null); Changed(); };
+            _byAlign.CheckedChanged += (s, e) => { UpdateEnabled(); Changed(); };
+            _useOffset.CheckedChanged += (s, e) => { UpdateEnabled(); Changed(); };
+            foreach (var c in new Control[] { _alignment, _start, _offset, _startNo, _stepNo, _digits, _prefix, _suffix, _skipNull, _pipes, _pipeTpl })
+            {
+                if (c is ComboBox cb) cb.SelectedIndexChanged += (s, e) => Changed();
+                else if (c is NumericUpDown n) n.ValueChanged += (s, e) => Changed();
+                else if (c is CheckBox ch) ch.CheckedChanged += (s, e) => Changed();
+                else c.TextChanged += (s, e) => Changed();
+            }
+            _pipes.CheckedChanged += (s, e) => _pipeTpl.Enabled = _pipes.Checked;
+            _pipeTpl.Enabled = _pipes.Checked;
+            FillStarts(last.StartStructureName);
+            UpdateEnabled();
+            Changed();
+            if ((networks ?? new string[0]).Count == 0) { previewBtn.Enabled = false; _status.Text = "Bản vẽ chưa có Pipe Network nào."; }
+        }
+
+        /// <summary>Tham số đã duyệt (sau khi DialogResult = OK).</summary>
+        public StructureNumberingInput Input { get; private set; } = new StructureNumberingInput();
+
+        /// <summary>Kết quả xem trước gần nhất (để lệnh dùng hoặc kiểm thử).</summary>
+        public StructureNumberingResult? LastPreview { get; private set; }
+
+        /// <summary>Hiển thị sẵn một kết quả xem trước (dùng khi chụp ảnh giao diện / kiểm thử).</summary>
+        public void ShowPreview(StructureNumberingResult r)
+        {
+            LastPreview = r;
+            var c = CultureInfo.CurrentCulture;
+            var rows = r.Items.Select(i => (IReadOnlyList<string>)new[]
+            {
+                i.Kind, i.OldName, i.NewName,
+                i.Station.HasValue ? i.Station.Value.ToString("N2", c) : string.Empty,
+                i.Offset.HasValue ? i.Offset.Value.ToString("N2", c) : string.Empty,
+            }).ToList();
+            _grid.SetData(PreviewHeaders, rows);
+            _status.Text = r.ChangedCount + " đối tượng đổi tên / " + r.Items.Count + " trong danh sách."
+                           + (r.Notes.Count > 0 ? " " + string.Join(" ", r.Notes) : string.Empty);
+            _previewKey = Key(Collect());
+            _apply.Enabled = r.Items.Count > 0;
+        }
+
+        private void RunPreview()
+        {
+            var input = Collect();
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                ShowPreview(_preview(input));
+            }
+            catch (Exception ex)
+            {
+                _grid.SetData(PreviewHeaders, new List<IReadOnlyList<string>>());
+                _status.Text = ex.Message;
+                _apply.Enabled = false;
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
+        }
+
+        private void Accept()
+        {
+            var input = Collect();
+            if (Key(input) != _previewKey) { _status.Text = "Tham số đã đổi: bấm Xem trước lại trước khi áp dụng."; _apply.Enabled = false; return; }
+            Input = input;
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
+        private StructureNumberingInput Collect() => new StructureNumberingInput
+        {
+            NetworkName = _network.SelectedItem?.ToString() ?? string.Empty,
+            Mode = _byFlow.Checked ? NumberingMode.TheoDongChay : NumberingMode.TheoTuyen,
+            AlignmentName = _alignment.SelectedItem?.ToString(),
+            MaxOffset = _useOffset.Checked ? (double)_offset.Value : (double?)null,
+            StartStructureName = _start.SelectedItem?.ToString(),
+            Prefix = _prefix.Text ?? string.Empty,
+            Suffix = _suffix.Text ?? string.Empty,
+            StartNumber = (int)_startNo.Value,
+            Step = (int)_stepNo.Value,
+            Digits = (int)_digits.Value,
+            SkipNullStructures = _skipNull.Checked,
+            RenamePipes = _pipes.Checked,
+            PipeTemplate = _pipeTpl.Text ?? "{tu}-{den}",
+        };
+
+        private static string Key(StructureNumberingInput i) => YFaster.Core.Json.JsonDto.Serialize(i);
+
+        private void Changed()
+        {
+            int d = (int)_digits.Value, a = (int)_startNo.Value, s = (int)_stepNo.Value;
+            string fmt = new string('0', d);
+            _example.Text = "Ví dụ: " + string.Join(", ", Enumerable.Range(0, 3).Select(k => _prefix.Text + (a + (k * s)).ToString(fmt, CultureInfo.InvariantCulture) + _suffix.Text));
+            if (_apply.Enabled && Key(Collect()) != _previewKey) _apply.Enabled = false;
+        }
+
+        private void UpdateEnabled()
+        {
+            bool al = _byAlign.Checked;
+            _alignment.Enabled = _useOffset.Enabled = al;
+            _offset.Enabled = al && _useOffset.Checked;
+            _start.Enabled = !al;
+        }
+
+        private void FillStarts(string? select)
+        {
+            _start.Items.Clear();
+            string net = _network.SelectedItem?.ToString() ?? string.Empty;
+            if (net.Length > 0)
+                foreach (var n in _structuresOf(net)) _start.Items.Add(n);
+            int i = select == null ? -1 : _start.Items.IndexOf(select);
+            if (i < 0 && _start.Items.Count > 0) i = 0;
+            _start.SelectedIndex = i;
+        }
+
+        private static Control Indent(Control c)
+        {
+            c.Margin = new Padding(18, c.Margin.Top, c.Margin.Right, c.Margin.Bottom);
+            return c;
+        }
+    }
+}
