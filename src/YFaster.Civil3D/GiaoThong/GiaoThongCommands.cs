@@ -30,14 +30,16 @@ namespace YFaster.Civil3D.GiaoThong
         [CommandMethod("YT_GT_COC", CommandFlags.UsePickSet)]
         [RibbonCommand(Discipline.GiaoThong, "Rải\ncọc", Glyph = "K", Order = 20,
             TooltipTitle = "Rải cọc và bảng tọa độ cọc",
-            Tooltip = "Rải cọc Km, H, TĐ/NĐ/P/NC/TC, cọc chi tiết và cọc bổ sung trên tuyến; vẽ vạch cọc, bảng tọa độ + cao độ TN/TK, xuất Excel.",
+            Tooltip = "Rải cọc Km, H, TĐ/NĐ/P/NC/TC, cọc chi tiết và cọc bổ sung thành Sample Line Civil 3D (chọn style từ template); bảng tọa độ + cao độ TN/TK, xuất Excel.",
             Description = "Rải cọc trên tuyến (Alignment) AlignmentName: cọc Km (bội 1000 m), H1..H9 (bội 100 m), cọc chủ yếu đường cong "
                 + "TĐn/NĐn/Pn/NCn/TCn (n = số đỉnh), đầu/cuối tuyến, cọc chi tiết theo bội số DetailInterval trên đoạn thẳng và CurveInterval "
                 + "trong cong (đánh số DetailPrefix + số thứ tự), cọc bổ sung ExtraStakes. Cọc trùng lý trình (≤ 5 mm) gộp, giữ tên ưu tiên "
                 + "Km > H > đường cong > bổ sung > đầu/cuối > chi tiết. Bảng: STT, tên, lý trình, khoảng cách lẻ/cộng dồn, X (Bắc), Y (Đông), "
-                + "cao độ tự nhiên từ mặt SurfaceName, cao độ thiết kế từ trắc dọc ProfileName, đào/đắp. Draw = true vẽ vạch cọc vuông góc tuyến "
-                + "và tên cọc (layer LayerName, XData YT_GT), ReplaceOld xóa cọc YFaster đã vẽ trước của cùng tuyến. ExcelPath: ghi .xlsx. "
-                + "Chưa xét phương trình lý trình (station equation). Ghi vào bản vẽ khi Draw.",
+                + "cao độ tự nhiên từ mặt SurfaceName, cao độ thiết kế từ trắc dọc ProfileName, đào/đắp. CreateSampleLines = true tạo mỗi cọc "
+                + "một Sample Line (tên = tên cọc, bề rộng SwathLeft/SwathRight) trong Sample Line Group SampleLineGroupName (chưa có thì tạo), "
+                + "style SampleLineStyleName, nhãn nhóm mới LabelStyleName, lấy mẫu mặt SurfaceName nếu SampleSurface; ReplaceOld xóa Sample Line "
+                + "do YFaster tạo trước đó trong nhóm. ExcelPath: ghi .xlsx. Chưa xét phương trình lý trình (station equation). "
+                + "Ghi vào bản vẽ khi CreateSampleLines.",
             Access = CommandAccess.Write,
             Service = typeof(StakeoutService))]
         public void RaiCoc()
@@ -46,32 +48,40 @@ namespace YFaster.Civil3D.GiaoThong
             var ed = doc?.Editor;
             if (ed == null) return;
 
-            // Danh sách tuyến, trắc dọc, mặt để điền hộp thoại
-            List<string> alignments;
-            Dictionary<string, List<string>> profiles;
-            List<string> surfaces;
+            // Tuyến, trắc dọc, mặt, nhóm Sample Line, style (từ template) để điền hộp thoại
+            var choices = new StakeoutFormChoices();
             string? picked = PickedAlignmentName(ed, doc!.Database);
             using (doc.LockDocument())
             using (var tr = doc.TransactionManager.StartTransaction())
             {
                 var ctx = new AcadServiceContext(doc, tr, true);
-                var all = AlignmentReader.All(ctx);
-                alignments = all.Select(a => a.Name).ToList();
-                profiles = all.ToDictionary(a => a.Name, a => AlignmentReader.ProfileNames(tr, a), System.StringComparer.OrdinalIgnoreCase);
-                surfaces = CivilHelpers.SurfaceNames(ctx);
+                foreach (var a in AlignmentReader.All(ctx))
+                {
+                    choices.Alignments.Add(a.Name);
+                    choices.Profiles[a.Name] = AlignmentReader.ProfileNames(tr, a);
+                    choices.Groups[a.Name] = AlignmentReader.SampleLineGroupNames(tr, a);
+                }
+                choices.Surfaces.AddRange(CivilHelpers.SurfaceNames(ctx));
+                var civil = CivilHelpers.CivilDoc(ctx);
+                choices.SampleLineStyles.AddRange(AlignmentReader.StyleNames(tr, civil.Styles.SampleLineStyles));
+                choices.LabelStyles.AddRange(AlignmentReader.StyleNames(tr, civil.Styles.LabelStyles.SampleLineLabelStyles.LabelStyles));
                 tr.Commit();
             }
-            if (alignments.Count == 0)
+            if (choices.Alignments.Count == 0)
             {
                 ed.WriteMessage("\n[YFaster] Bản vẽ không có tuyến (Alignment) nào.");
                 return;
             }
 
             var initial = Clone(_lastStakeout);
-            if (picked != null) initial.AlignmentName = picked;
+            if (picked != null && !string.Equals(picked, initial.AlignmentName, System.StringComparison.OrdinalIgnoreCase))
+            {
+                initial.AlignmentName = picked;
+                initial.SampleLineGroupName = null; // nhóm của tuyến khác
+            }
             HostInfo.ApplyThemeToUi();
             StakeoutInput input;
-            using (var form = new StakeoutForm(alignments, a => profiles.TryGetValue(a, out var l) ? l : new List<string>(), surfaces, initial))
+            using (var form = new StakeoutForm(choices, initial))
             {
                 if (AcApp.ShowModalDialog(form) != System.Windows.Forms.DialogResult.OK || form.Result == null) return;
                 input = form.Result;

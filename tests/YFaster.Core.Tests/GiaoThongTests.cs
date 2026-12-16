@@ -354,6 +354,18 @@ namespace YFaster.Core.Tests
             using (var ms = new System.IO.MemoryStream()) wb.Save(ms);
         }
 
+        [Fact]
+        public void SampleLineNames_Unique()
+        {
+            var rows = StakeoutBuilder.Build(0, 2150, new List<CurveGroup>(), new StakeoutInput { DetailInterval = 0, IncludeStartEnd = false });
+            StakeoutBuilder.AssignSampleLineNames(rows, new[] { "Km2" });
+            Assert.Equal("Km0", rows[0].SampleLineName);
+            Assert.Equal("H1 (Km0)", rows[1].SampleLineName);
+            Assert.Equal("H1 (Km1)", rows.Single(r => r.Station == 1100).SampleLineName);
+            Assert.Equal("Km2_2", rows.Single(r => r.Station == 2000).SampleLineName);
+            Assert.Equal(rows.Count, rows.Select(r => r.SampleLineName).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        }
+
         [Theory]
         [InlineData(typeof(StakeoutInput))]
         [InlineData(typeof(StakeoutResult))]

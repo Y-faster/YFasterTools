@@ -17,7 +17,7 @@ Các lệnh P2 (band trắc dọc, trắc ngang hàng loạt, khối lượng th
 
 | Lệnh | Panel | Ghi bản vẽ | Dịch vụ / DTO | Việc làm |
 |---|---|---|---|---|
-| `YT_GT_COC` | Giao thông | Có (khi Draw) | `StakeoutService` / `StakeoutInput` → `StakeoutResult` | Rải cọc, vẽ vạch + tên cọc, bảng tọa độ + cao độ TN/TK, .xlsx |
+| `YT_GT_COC` | Giao thông | Có (khi CreateSampleLines) | `StakeoutService` / `StakeoutInput` → `StakeoutResult` | Rải cọc thành Sample Line Civil 3D, bảng tọa độ + cao độ TN/TK, .xlsx |
 | `YT_GT_CONG` | Giao thông | Không | `CurveTableService` / `CurveTableInput` → `CurveTableResult` | Bảng yếu tố cong mọi đỉnh, .xlsx mỗi tuyến một sheet |
 
 Cả hai nhận tuyến đã chọn sẵn (PICKFIRST). `YT_GT_COC` mở hộp thoại WinForms `StakeoutForm` (nhớ tham số lần trước trong phiên).
@@ -67,11 +67,21 @@ p = L²/24R − L⁴/2688R³, t = L/2 − L³/240R² (sai số < 1 cm).
 - Cao độ TN: mặt `SurfaceName` tại tọa độ cọc (ngoài mặt → trống). Cao độ TK: `Profile.ElevationAt` của `ProfileName` (ngoài trắc dọc → trống).
 - Giới hạn 100 000 cọc.
 
-## Vẽ cọc
+## Cọc trên bản vẽ: Sample Line Civil 3D
 
-- Vạch cọc dài `TickLength`, vuông góc tuyến, chia đều hai bên tim; tên cọc đặt nối tiếp đầu vạch phía trái tuyến, chạy theo vạch,
-  tự lật 180° để luôn đọc được. Layer `LayerName` (mặc định `YT_GT_COC`, màu 1), kiểu chữ `YT_Arial`.
-- Mọi vạch/chữ gắn XData ứng dụng `YT_GT`: `COC`, handle tuyến, tên cọc. Thêm tên tuyến ở cuối XData. `ReplaceOld` xóa đối tượng có XData của cùng tuyến (khớp handle hoặc tên) trước khi vẽ; đối tượng trên layer khóa được giữ lại kèm ghi chú; layer vẽ đang khóa thì lệnh dừng và báo.
+Yan chốt 16/12/2026: mọi cọc phải là đối tượng Sample Line của Civil 3D (cọc động theo tuyến), style chọn từ template có sẵn;
+không dùng text/line thay cọc.
+
+- Nhóm: Sample Line Group `SampleLineGroupName` trên tuyến (mặc định `<tuyến> - Cọc`); chưa có thì tạo (`SampleLineGroup.Create`).
+- Mỗi cọc một Sample Line (`SampleLine.Create(tên, nhóm, 2 điểm)`): đoạn vuông góc tuyến tại lý trình cọc, rộng `SwathLeft`
+  bên trái và `SwathRight` bên phải. Tên Sample Line = tên cọc, duy nhất trong nhóm: cọc H lặp ở các km thêm hậu tố
+  `H1 (Km1)`; trùng tên có sẵn thêm `_2`.
+- Style: `SampleLineStyleName` lấy từ `Styles.SampleLineStyles` của bản vẽ (từ template); trống = mặc định Civil 3D.
+- Nhãn: nhóm mới tạo nhãn bằng `SampleLineLabelGroup.Create(nhóm, LabelStyleName)` (style từ
+  `Styles.LabelStyles.SampleLineLabelStyles`); trống = không tạo nhãn. Nhóm có sẵn giữ nhãn của nhóm.
+- `SampleSurface`: đánh dấu lấy mẫu mặt `SurfaceName` trong nguồn lấy mẫu của nhóm (chuẩn bị trắc ngang).
+- Sample Line gắn XData `YT_GT`: `COC`, handle tuyến, tên cọc, tên tuyến, tên nhóm. `ReplaceOld` xóa Sample Line YFaster trong đúng
+  nhóm (và vạch/chữ cọc của bản thử trước) trước khi tạo; Sample Line người dùng tự tạo không bị xóa. Đối tượng trên layer khóa giữ lại.
 - Cả lệnh nằm trong 1 transaction: một lần `U` hoàn tác toàn bộ.
 
 ## Câu hỏi cần bộ môn Giao thông chốt (ghi trong CHECKLIST_GT)
@@ -79,4 +89,4 @@ p = L²/24R − L⁴/2688R³, t = L/2 − L³/240R² (sai số < 1 cm).
 1. Tên cọc chi tiết: `C1, C2...` (mặc định) hay chỉ số `1, 2...` hay đánh số mọi cọc?
 2. Có bỏ cọc chi tiết quá gần cọc chính (ví dụ < 1 m, như C27 cách P1 0,28 m) không?
 3. Bảng yếu tố cong cần thêm cột nào (độ mở rộng, siêu cao isc, chiều dài đoạn chêm, phương vị)?
-4. Vị trí và kiểu ghi tên cọc trên bình đồ (bên trái/phải, kèm lý trình, cỡ chữ theo tỉ lệ bản vẽ)?
+4. Bề rộng Sample Line trái/phải mặc định (đang 20 m) và style/label style nào trong template của đơn vị dùng cho cọc?

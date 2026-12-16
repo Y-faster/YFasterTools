@@ -49,7 +49,7 @@ YFaster.sln
 | `YT_SN_DOCDOC` | YT Civil 3D / San nền | Độ dốc mặt thiết kế theo ô, báo ô nhỏ hơn tối thiểu / lớn hơn tối đa |
 | `YT_DIENTICH` | YT CAD / Thống kê | Tổng diện tích đường khép kín, hatch, region theo layer |
 | `YT_C3D_TUYEN` | YT Civil 3D / Giao thông | Danh sách Alignment: lý trình đầu/cuối dạng `Km1+234.56`, chiều dài |
-| `YT_GT_COC` | YT Civil 3D / Giao thông | Rải cọc Km/H/TĐ-NĐ-P-NC-TC/chi tiết/bổ sung, vẽ vạch + tên cọc, bảng tọa độ + cao độ TN/TK, Excel |
+| `YT_GT_COC` | YT Civil 3D / Giao thông | Rải cọc Km/H/TĐ-NĐ-P-NC-TC/chi tiết/bổ sung thành Sample Line Civil 3D (style từ template), bảng tọa độ + cao độ TN/TK, Excel |
 | `YT_GT_CONG` | YT Civil 3D / Giao thông | Bảng yếu tố cong: α, R, chuyển tiếp, T, P, K, lý trình TĐ/P/TC/đỉnh, tọa độ đỉnh, Excel |
 | `YT_TONGDAI` | YT CAD / Thống kê | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Xuất Excel |
 | `YT_ABOUT` | YT CAD / Hệ thống | Thông tin phiên bản và môi trường |

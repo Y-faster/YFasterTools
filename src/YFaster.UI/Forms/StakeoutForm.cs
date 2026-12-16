@@ -15,6 +15,8 @@ namespace YFaster.UI.Forms
     public sealed class StakeoutForm : YTFormBase
     {
         private const string None = "(không lấy)";
+        private const string DefaultStyle = "(mặc định Civil 3D)";
+        private const string NoLabel = "(không ghi nhãn)";
 
         private readonly Func<string, IReadOnlyList<string>> _profilesOf;
         private readonly ComboBox _cboAlignment = Combo();
@@ -29,29 +31,33 @@ namespace YFaster.UI.Forms
         private readonly NumericUpDown _numCurve = Num(0, 1000, 1);
         private readonly TextBox _txtPrefix = new TextBox { Width = 60 };
         private readonly DataGridView _gridExtra = new DataGridView();
-        private readonly CheckBox _chkDraw = Check("Vẽ vạch cọc và tên cọc lên bản vẽ");
-        private readonly CheckBox _chkReplace = Check("Xóa cọc đã vẽ lần trước của tuyến này");
-        private readonly TextBox _txtLayer = new TextBox { Width = 140 };
-        private readonly NumericUpDown _numTick = Num(0.1m, 1000, 2);
-        private readonly NumericUpDown _numText = Num(0.1m, 100, 2);
+        private readonly CheckBox _chkSampleLine = Check("Tạo cọc là Sample Line Civil 3D (cọc động theo tuyến)");
+        private readonly CheckBox _chkReplace = Check("Xóa cọc YFaster cũ trong nhóm trước khi tạo");
+        private readonly ComboBox _cboGroup = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = 230 };
+        private readonly ComboBox _cboSlStyle = Combo();
+        private readonly ComboBox _cboLabelStyle = Combo();
+        private readonly NumericUpDown _numLeft = Num(0, 10000, 2);
+        private readonly NumericUpDown _numRight = Num(0, 10000, 2);
+        private readonly CheckBox _chkSampleSurface = Check("Lấy mẫu mặt tự nhiên trong nhóm");
+        private readonly StakeoutFormChoices _choices;
         private readonly TextBox _txtExcel = new TextBox { Width = 300 };
         private readonly Label _lblError = new Label { AutoSize = true, ForeColor = Color.IndianRed, Text = string.Empty };
         private readonly StakeoutInput _initial;
 
         /// <summary>Chỉ dùng cho Visual Studio Designer.</summary>
         public StakeoutForm()
-            : this(new[] { "Tuyến 1" }, _ => new string[0], new string[0], new StakeoutInput())
+            : this(new StakeoutFormChoices { Alignments = { "Tuyến 1" } }, new StakeoutInput())
         {
         }
 
-        /// <param name="alignments">Tên các tuyến trong bản vẽ (ít nhất 1).</param>
-        /// <param name="profilesOf">Tên các trắc dọc của một tuyến.</param>
-        /// <param name="surfaces">Tên các mặt trong bản vẽ.</param>
+        /// <param name="choices">Danh sách tuyến, trắc dọc, mặt, nhóm Sample Line, style có trong bản vẽ.</param>
         /// <param name="initial">Tham số lần trước (hoặc mặc định).</param>
-        public StakeoutForm(IReadOnlyList<string> alignments, Func<string, IReadOnlyList<string>> profilesOf,
-                            IReadOnlyList<string> surfaces, StakeoutInput initial)
+        public StakeoutForm(StakeoutFormChoices choices, StakeoutInput initial)
         {
-            _profilesOf = profilesOf ?? throw new ArgumentNullException(nameof(profilesOf));
+            _choices = choices ?? throw new ArgumentNullException(nameof(choices));
+            var alignments = _choices.Alignments;
+            var surfaces = _choices.Surfaces;
+            _profilesOf = a => _choices.ProfilesOf(a);
             _initial = initial ?? new StakeoutInput();
             Text = "Rải cọc tuyến";
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -107,22 +113,35 @@ namespace YFaster.UI.Forms
             gExtra.Controls.Add(_gridExtra);
             y += gExtra.Height + 8;
 
-            // ---- Vẽ và xuất
-            var gVe = Group("Vẽ và xuất", M, y, GW, 116);
-            Place(gVe, _chkDraw, 12, 22);
-            Place(gVe, _chkReplace, 290, 22);
-            Place(gVe, Lbl("Layer"), 12, 54);
-            Place(gVe, _txtLayer, 56, 51);
-            Place(gVe, Lbl("Vạch cọc dài"), 210, 54);
-            Place(gVe, _numTick, 296, 51);
-            Place(gVe, Lbl("Chữ cao"), 392, 54);
-            Place(gVe, _numText, 452, 51);
-            Place(gVe, Lbl("Ghi Excel"), 12, 86);
+            // ---- Sample Line
+            var gSl = Group("Cọc trên bản vẽ: Sample Line Civil 3D", M, y, GW, 190);
+            Place(gSl, _chkSampleLine, 12, 22);
+            Place(gSl, Lbl("Sample Line Group"), 12, 53);
+            Place(gSl, _cboGroup, 160, 50);
+            Place(gSl, Lbl("(có sẵn hoặc gõ tên mới)"), 396, 53);
+            Place(gSl, Lbl("Style Sample Line"), 12, 81);
+            _cboSlStyle.Width = 380;
+            Place(gSl, _cboSlStyle, 160, 78);
+            Place(gSl, Lbl("Label style (nhóm mới)"), 12, 109);
+            _cboLabelStyle.Width = 380;
+            Place(gSl, _cboLabelStyle, 160, 106);
+            Place(gSl, Lbl("Bề rộng trái"), 12, 139);
+            Place(gSl, _numLeft, 160, 136);
+            Place(gSl, Lbl("m     phải"), 250, 139);
+            Place(gSl, _numRight, 320, 136);
+            Place(gSl, Lbl("m"), 410, 139);
+            Place(gSl, _chkReplace, 12, 162);
+            Place(gSl, _chkSampleSurface, 320, 162);
+            y += gSl.Height + 8;
+
+            // ---- Xuất
+            var gVe = Group("Xuất bảng", M, y, GW, 56);
+            Place(gVe, Lbl("Ghi Excel"), 12, 26);
             _txtExcel.Width = 380;
-            Place(gVe, _txtExcel, 80, 83);
+            Place(gVe, _txtExcel, 80, 23);
             var btnBrowse = new Button { Text = "Chọn...", Size = new Size(80, 25) };
             btnBrowse.Click += (s, e) => BrowseExcel();
-            Place(gVe, btnBrowse, 468, 82);
+            Place(gVe, btnBrowse, 468, 22);
             y += gVe.Height + 4;
             var hint = new Label { Text = "Để trống Ghi Excel: vẫn xuất được từ bảng kết quả sau khi rải.", AutoSize = true, Tag = "muted", Location = new Point(M, y) };
             Controls.Add(hint);
@@ -144,9 +163,13 @@ namespace YFaster.UI.Forms
             // ---- Dữ liệu
             _cboAlignment.Items.AddRange(alignments.Cast<object>().ToArray());
             _cboSurface.Items.Add(None);
-            _cboSurface.Items.AddRange((surfaces ?? new string[0]).Cast<object>().ToArray());
-            _cboAlignment.SelectedIndexChanged += (s, e) => FillProfiles();
-            _chkDraw.CheckedChanged += (s, e) => SyncEnabled();
+            _cboSurface.Items.AddRange(surfaces.Cast<object>().ToArray());
+            _cboSlStyle.Items.Add(DefaultStyle);
+            _cboSlStyle.Items.AddRange(_choices.SampleLineStyles.Cast<object>().ToArray());
+            _cboLabelStyle.Items.Add(NoLabel);
+            _cboLabelStyle.Items.AddRange(_choices.LabelStyles.Cast<object>().ToArray());
+            _cboAlignment.SelectedIndexChanged += (s, e) => { FillProfiles(); FillGroups(null); };
+            _chkSampleLine.CheckedChanged += (s, e) => SyncEnabled();
             _chkCurveStep.CheckedChanged += (s, e) => SyncEnabled();
             LoadFrom(_initial, alignments);
         }
@@ -171,11 +194,14 @@ namespace YFaster.UI.Forms
             _txtPrefix.Text = i.DetailPrefix ?? string.Empty;
             foreach (var x in i.ExtraStakes ?? new List<ExtraStake>())
                 _gridExtra.Rows.Add(x.Name, x.Station.ToString("0.######", CultureInfo.CurrentCulture));
-            _chkDraw.Checked = i.Draw;
+            _chkSampleLine.Checked = i.CreateSampleLines;
             _chkReplace.Checked = i.ReplaceOld;
-            _txtLayer.Text = i.LayerName;
-            _numTick.Value = Clamp(_numTick, i.TickLength);
-            _numText.Value = Clamp(_numText, i.TextHeight);
+            FillGroups(i.SampleLineGroupName);
+            SelectItem(_cboSlStyle, i.SampleLineStyleName);
+            SelectItem(_cboLabelStyle, i.LabelStyleName);
+            _numLeft.Value = Clamp(_numLeft, i.SwathLeft);
+            _numRight.Value = Clamp(_numRight, i.SwathRight);
+            _chkSampleSurface.Checked = i.SampleSurface;
             _txtExcel.Text = i.ExcelPath ?? string.Empty;
             SyncEnabled();
         }
@@ -190,10 +216,21 @@ namespace YFaster.UI.Forms
             SelectItem(_cboProfile, keep);
         }
 
+        private void FillGroups(string? wanted)
+        {
+            string? keep = wanted;
+            _cboGroup.Items.Clear();
+            var groups = _cboAlignment.SelectedItem is string a ? _choices.GroupsOf(a) : new List<string>();
+            _cboGroup.Items.AddRange(groups.Cast<object>().ToArray());
+            string def = _cboAlignment.SelectedItem is string an ? an + " - Cọc" : string.Empty;
+            _cboGroup.Text = !string.IsNullOrWhiteSpace(keep) ? keep! : def;
+        }
+
         private void SyncEnabled()
         {
             _numCurve.Enabled = _chkCurveStep.Checked;
-            _chkReplace.Enabled = _txtLayer.Enabled = _numTick.Enabled = _numText.Enabled = _chkDraw.Checked;
+            _chkReplace.Enabled = _cboGroup.Enabled = _cboSlStyle.Enabled = _cboLabelStyle.Enabled = _numLeft.Enabled = _numRight.Enabled
+                = _chkSampleSurface.Enabled = _chkSampleLine.Checked;
         }
 
         private void BrowseExcel()
@@ -206,7 +243,8 @@ namespace YFaster.UI.Forms
         {
             _lblError.Text = string.Empty;
             if (!(_cboAlignment.SelectedItem is string alignment)) { Fail("Chưa chọn tuyến."); return; }
-            if (_chkDraw.Checked && string.IsNullOrWhiteSpace(_txtLayer.Text)) { Fail("Chưa nhập layer."); return; }
+            if (_chkSampleLine.Checked && string.IsNullOrWhiteSpace(_cboGroup.Text)) { Fail("Chưa nhập tên Sample Line Group."); return; }
+            if (_chkSampleLine.Checked && _numLeft.Value + _numRight.Value <= 0) { Fail("Bề rộng trái + phải phải > 0."); return; }
 
             var extras = new List<ExtraStake>();
             foreach (DataGridViewRow r in _gridExtra.Rows)
@@ -232,11 +270,14 @@ namespace YFaster.UI.Forms
                 CurveInterval = _chkCurveStep.Checked ? (double)_numCurve.Value : (double?)null,
                 DetailPrefix = _txtPrefix.Text.Trim(),
                 ExtraStakes = extras,
-                Draw = _chkDraw.Checked,
+                CreateSampleLines = _chkSampleLine.Checked,
                 ReplaceOld = _chkReplace.Checked,
-                LayerName = _txtLayer.Text.Trim(),
-                TickLength = (double)_numTick.Value,
-                TextHeight = (double)_numText.Value,
+                SampleLineGroupName = _cboGroup.Text.Trim(),
+                SampleLineStyleName = _cboSlStyle.SelectedItem is string st && st != DefaultStyle ? st : null,
+                LabelStyleName = _cboLabelStyle.SelectedItem is string ls && ls != NoLabel ? ls : null,
+                SwathLeft = (double)_numLeft.Value,
+                SwathRight = (double)_numRight.Value,
+                SampleSurface = _chkSampleSurface.Checked,
                 ExcelPath = string.IsNullOrWhiteSpace(_txtExcel.Text) ? null : _txtExcel.Text.Trim(),
             };
             DialogResult = DialogResult.OK;
@@ -287,5 +328,22 @@ namespace YFaster.UI.Forms
                     if (string.Equals(c.Items[i] as string, value, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
             c.SelectedIndex = idx >= 0 ? idx : (c.Items.Count > 0 ? 0 : -1);
         }
+    }
+}
+
+namespace YFaster.UI.Forms
+{
+    /// <summary>Dữ liệu chọn cho <see cref="StakeoutForm"/>, đọc từ bản vẽ (tuyến, trắc dọc, mặt, nhóm Sample Line, style từ template).</summary>
+    public sealed class StakeoutFormChoices
+    {
+        public List<string> Alignments { get; } = new List<string>();
+        public List<string> Surfaces { get; } = new List<string>();
+        public List<string> SampleLineStyles { get; } = new List<string>();
+        public List<string> LabelStyles { get; } = new List<string>();
+        public Dictionary<string, List<string>> Profiles { get; } = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, List<string>> Groups { get; } = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+        public IReadOnlyList<string> ProfilesOf(string alignment) => Profiles.TryGetValue(alignment, out var l) ? l : new List<string>();
+        public IReadOnlyList<string> GroupsOf(string alignment) => Groups.TryGetValue(alignment, out var l) ? l : new List<string>();
     }
 }

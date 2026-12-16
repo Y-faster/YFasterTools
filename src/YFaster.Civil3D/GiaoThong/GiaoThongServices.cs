@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -81,6 +82,24 @@ namespace YFaster.Civil3D.GiaoThong
             var list = new List<string>();
             foreach (ObjectId id in al.GetProfileIds())
                 if (tr.GetObject(id, OpenMode.ForRead) is CivilDb.Profile p) list.Add(p.Name);
+            return list;
+        }
+
+        public static List<string> SampleLineGroupNames(Transaction tr, CivilDb.Alignment al)
+        {
+            var list = new List<string>();
+            foreach (ObjectId id in al.GetSampleLineGroupIds())
+                if (tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLineGroup g) list.Add(g.Name);
+            return list;
+        }
+
+        /// <summary>Tên các style trong một tập style của Civil 3D (đã nạp từ template).</summary>
+        public static List<string> StyleNames(Transaction tr, IEnumerable ids)
+        {
+            var list = new List<string>();
+            foreach (ObjectId id in ids)
+                if (tr.GetObject(id, OpenMode.ForRead) is Autodesk.Civil.DatabaseServices.Styles.StyleBase st) list.Add(st.Name);
+            list.Sort(StringComparer.CurrentCultureIgnoreCase);
             return list;
         }
 
@@ -193,13 +212,11 @@ namespace YFaster.Civil3D.GiaoThong
                 return res;
             }
 
-            if (input.Draw)
+            if (input.CreateSampleLines)
             {
-                if (!(input.TickLength > 0) || !(input.TextHeight > 0)) throw new ServiceException("Chiều dài vạch cọc và chiều cao chữ phải > 0.");
-                string layer = string.IsNullOrWhiteSpace(input.LayerName) ? "YT_GT_COC" : input.LayerName.Trim();
-                if (IsLayerLocked(tr, ctx.Database, layer)) throw new ServiceException("Layer \"" + layer + "\" đang khóa: mở khóa rồi chạy lại.");
-                if (input.ReplaceOld) res.ErasedCount = EraseOld(ctx, al.Handle.ToString(), al.Name, res.Notes);
-                res.DrawnCount = Draw(ctx, al, geom, res.Stakes, layer, input.TickLength, input.TextHeight);
+                if (!(input.SwathLeft >= 0) || !(input.SwathRight >= 0) || input.SwathLeft + input.SwathRight <= 0)
+                    throw new ServiceException("Bề rộng lấy mẫu trái/phải phải ≥ 0 và tổng > 0.");
+                CreateSampleLines(ctx, al, geom, res, input, surface);
             }
 
             if (!string.IsNullOrWhiteSpace(input.ExcelPath))
@@ -209,7 +226,8 @@ namespace YFaster.Civil3D.GiaoThong
             }
 
             context.Info("Tuyến " + al.Name + ": " + res.Stakes.Count + " cọc, " + res.CurveCount + " đường cong"
-                         + (input.Draw ? ", đã vẽ " + res.DrawnCount + " cọc" + (res.ErasedCount > 0 ? " (xóa " + res.ErasedCount + " đối tượng cọc cũ)" : string.Empty) : string.Empty)
+                         + (input.CreateSampleLines ? ", tạo " + res.CreatedCount + " Sample Line trong nhóm \"" + res.SampleLineGroupName + "\""
+                            + (res.ErasedCount > 0 ? " (xóa " + res.ErasedCount + " cọc cũ)" : string.Empty) : string.Empty)
                          + ".");
             foreach (var n in res.Notes) context.Warn(n);
             return res;
@@ -222,91 +240,146 @@ namespace YFaster.Civil3D.GiaoThong
             catch (Exception) { return null; } // ngoài phạm vi / trắc dọc có khoảng trống
         }
 
-        private static bool IsLayerLocked(Transaction tr, Database db, string layer)
+        /// <summary>Tên mặc định của nhóm Sample Line cọc.</summary>
+        public static string DefaultGroupName(string alignmentName) => alignmentName + " - Cọc";
+
+        private static void CreateSampleLines(AcadServiceContext ctx, CivilDb.Alignment al, AlignmentGeometry geom, StakeoutResult res,
+                                              StakeoutInput input, CivilDb.Surface? surface)
         {
-            var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            return lt.Has(layer) && ((LayerTableRecord)tr.GetObject(lt[layer], OpenMode.ForRead)).IsLocked;
+            var tr = ctx.Transaction;
+            var civil = CivilHelpers.CivilDoc(ctx);
+            string groupName = string.IsNullOrWhiteSpace(input.SampleLineGroupName) ? DefaultGroupName(al.Name) : input.SampleLineGroupName!.Trim();
+            res.SampleLineGroupName = groupName;
+
+            // Style lấy theo tên từ bản vẽ (đã có sẵn từ template)
+            ObjectId styleId = ObjectId.Null, labelStyleId = ObjectId.Null;
+            if (!string.IsNullOrWhiteSpace(input.SampleLineStyleName))
+            {
+                var styles = civil.Styles.SampleLineStyles;
+                if (!styles.Contains(input.SampleLineStyleName)) throw new ServiceException("Bản vẽ không có Sample Line Style \"" + input.SampleLineStyleName + "\".");
+                styleId = styles[input.SampleLineStyleName];
+            }
+            if (!string.IsNullOrWhiteSpace(input.LabelStyleName))
+            {
+                var labels = civil.Styles.LabelStyles.SampleLineLabelStyles.LabelStyles;
+                if (!labels.Contains(input.LabelStyleName)) throw new ServiceException("Bản vẽ không có Sample Line Label Style \"" + input.LabelStyleName + "\".");
+                labelStyleId = labels[input.LabelStyleName];
+            }
+
+            // Nhóm: tìm theo tên trên tuyến, chưa có thì tạo
+            ObjectId groupId = ObjectId.Null;
+            foreach (ObjectId id in al.GetSampleLineGroupIds())
+                if (tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLineGroup g && string.Equals(g.Name, groupName, StringComparison.OrdinalIgnoreCase))
+                {
+                    groupId = id;
+                    res.SampleLineGroupName = g.Name;
+                    break;
+                }
+            bool newGroup = groupId.IsNull;
+            if (newGroup)
+            {
+                try { groupId = CivilDb.SampleLineGroup.Create(groupName, al.ObjectId); }
+                catch (ArgumentException ex) { throw new ServiceException("Không tạo được Sample Line Group \"" + groupName + "\": " + ex.Message, ex); }
+            }
+            var group = (CivilDb.SampleLineGroup)tr.GetObject(groupId, OpenMode.ForWrite);
+
+            if (input.ReplaceOld) res.ErasedCount = EraseOld(ctx, al, group, res.Notes);
+
+            var existing = new List<string>();
+            foreach (ObjectId id in group.GetSampleLineIds())
+                if (!id.IsErased && tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLine old) existing.Add(old.Name);
+            StakeoutBuilder.AssignSampleLineNames(res.Stakes, existing);
+
+            EnsureRegApp(tr, ctx.Database);
+            string handle = al.Handle.ToString();
+            foreach (var s in res.Stakes)
+            {
+                Pt2 d;
+                try { d = geom.DirectionAt(s.Station, s.Station - (2 * AlignmentGeometry.DirectionStep) >= geom.StartStation); }
+                catch (InvalidOperationException) { res.Notes.Add("Bỏ cọc " + s.Name + ": không xác định được hướng tuyến."); continue; }
+                double nx = -d.Y, ny = d.X; // pháp tuyến trái
+                var pts = new Point2dCollection
+                {
+                    new Point2d(s.Easting + (nx * input.SwathLeft), s.Northing + (ny * input.SwathLeft)),
+                    new Point2d(s.Easting - (nx * input.SwathRight), s.Northing - (ny * input.SwathRight)),
+                };
+                ObjectId slId;
+                try { slId = CivilDb.SampleLine.Create(s.SampleLineName, groupId, pts); }
+                catch (ArgumentException ex)
+                {
+                    res.Notes.Add("Không tạo được Sample Line " + s.SampleLineName + " (" + s.StationText + "): " + ex.Message);
+                    continue;
+                }
+                var sl = (CivilDb.SampleLine)tr.GetObject(slId, OpenMode.ForWrite);
+                if (!styleId.IsNull) sl.StyleId = styleId;
+                sl.XData = new ResultBuffer(
+                    new TypedValue((int)DxfCode.ExtendedDataRegAppName, XDataApp),
+                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, "COC"),
+                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, handle),
+                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, s.Name),
+                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, al.Name),
+                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, res.SampleLineGroupName));
+                res.CreatedCount++;
+            }
+
+            if (newGroup && !labelStyleId.IsNull)
+            {
+                try { CivilDb.SampleLineLabelGroup.Create(groupId, labelStyleId); }
+                catch (ArgumentException ex) { res.Notes.Add("Không tạo được nhãn Sample Line: " + ex.Message); }
+            }
+
+            if (surface != null && input.SampleSurface)
+            {
+                bool found = false;
+                foreach (CivilDb.SectionSource src in group.GetSectionSources())
+                {
+                    if (src.SourceId != surface.ObjectId) continue;
+                    src.IsSampled = true;
+                    found = true;
+                }
+                if (!found) res.Notes.Add("Nhóm \"" + res.SampleLineGroupName + "\" không có nguồn lấy mẫu là mặt \"" + surface.Name + "\".");
+            }
         }
 
-        /// <summary>Xóa vạch/tên cọc YFaster của tuyến (khớp handle hoặc tên tuyến). Đối tượng trên layer khóa: giữ, có ghi chú.</summary>
-        private static int EraseOld(AcadServiceContext ctx, string alignmentHandle, string alignmentName, List<string> notes)
+        /// <summary>
+        /// Xóa cọc YFaster cũ của tuyến: Sample Line có XData trong đúng nhóm, và vạch/chữ cọc của bản trước (không thuộc nhóm nào).
+        /// Đối tượng trên layer khóa: giữ lại, có ghi chú.
+        /// </summary>
+        private static int EraseOld(AcadServiceContext ctx, CivilDb.Alignment al, CivilDb.SampleLineGroup group, List<string> notes)
         {
-            int locked = 0;
             var tr = ctx.Transaction;
+            string handle = al.Handle.ToString();
+            int n = 0, locked = 0;
+            var candidates = new List<ObjectId>();
+            foreach (ObjectId id in group.GetSampleLineIds()) candidates.Add(id);
             var bt = (BlockTable)tr.GetObject(ctx.Database.BlockTableId, OpenMode.ForRead);
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
-            int n = 0;
             foreach (ObjectId id in ms)
+                if (id.ObjectClass.DxfName == "LINE" || id.ObjectClass.DxfName == "TEXT") candidates.Add(id);
+
+            foreach (var id in candidates)
             {
+                if (id.IsErased) continue;
                 var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
                 if (ent == null) continue;
                 using (var rb = ent.GetXDataForApplication(XDataApp))
                 {
                     if (rb == null) continue;
                     var v = rb.AsArray();
-                    bool mine = v.Length >= 3 && Equals(v[1].Value, "COC")
-                                && (Equals(v[2].Value, alignmentHandle) || (v.Length >= 5 && Equals(v[4].Value, alignmentName)));
-                    if (mine)
-                    {
-                        var ltr = (LayerTableRecord)tr.GetObject(ent.LayerId, OpenMode.ForRead);
-                        if (ltr.IsLocked) { locked++; continue; }
-                        ent.UpgradeOpen();
-                        ent.Erase();
-                        n++;
-                    }
+                    if (v.Length < 3 || !Equals(v[1].Value, "COC")) continue;
+                    bool sameAlignment = Equals(v[2].Value, handle) || (v.Length >= 5 && Equals(v[4].Value, al.Name));
+                    bool isSampleLine = ent is CivilDb.SampleLine;
+                    if (!sameAlignment) continue;
+                    if (isSampleLine && v.Length >= 6 && !string.Equals(v[5].Value as string, group.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                    var ltr = (LayerTableRecord)tr.GetObject(ent.LayerId, OpenMode.ForRead);
+                    if (ltr.IsLocked) { locked++; continue; }
+                    ent.UpgradeOpen();
+                    ent.Erase();
+                    n++;
                 }
             }
             if (locked > 0) notes.Add(locked + " đối tượng cọc cũ nằm trên layer khóa: không xóa.");
             return n;
-        }
-
-        private static int Draw(AcadServiceContext ctx, CivilDb.Alignment al, AlignmentGeometry geom, List<StakeRow> stakes,
-                                string layer, double tick, double textHeight)
-        {
-            var tr = ctx.Transaction;
-            var db = ctx.Database;
-            DrawingHelpers.EnsureLayer(tr, db, layer, 1);
-            var style = DrawingHelpers.EnsureUnicodeTextStyle(tr, db);
-            EnsureRegApp(tr, db);
-            string handle = al.Handle.ToString();
-            int count = 0;
-            foreach (var s in stakes)
-            {
-                Pt2 d;
-                try { d = geom.DirectionAt(s.Station, s.Station - (2 * AlignmentGeometry.DirectionStep) >= geom.StartStation); }
-                catch (InvalidOperationException) { continue; }
-                // Pháp tuyến trái (theo chiều tăng lý trình)
-                var nx = -d.Y;
-                var ny = d.X;
-                var c = new Point3d(s.Easting, s.Northing, 0);
-                var half = tick / 2;
-                var a = new Point3d(c.X + (nx * half), c.Y + (ny * half), 0);
-                var b = new Point3d(c.X - (nx * half), c.Y - (ny * half), 0);
-                var line = new Line(a, b) { Layer = layer };
-                Tag(line, handle, s.Name, al.Name);
-                DrawingHelpers.AddToModelSpace(tr, db, line);
-
-                // Chữ đặt nối tiếp đầu vạch phía trái, chạy theo pháp tuyến; lật 180° nếu bị ngược để luôn đọc được.
-                double ang = Math.Atan2(ny, nx);
-                bool flip = ang > (Math.PI / 2) + 1e-9 || ang <= -(Math.PI / 2) + 1e-9;
-                var at = new Point3d(a.X + (nx * textHeight * 0.4), a.Y + (ny * textHeight * 0.4), 0);
-                var text = new DBText
-                {
-                    TextString = s.Name,
-                    Height = textHeight,
-                    Layer = layer,
-                    TextStyleId = style,
-                    Position = at,
-                    Rotation = flip ? ang + Math.PI : ang,
-                    Justify = flip ? AttachmentPoint.MiddleRight : AttachmentPoint.MiddleLeft,
-                    AlignmentPoint = at,
-                };
-                Tag(text, handle, s.Name, al.Name);
-                DrawingHelpers.AddToModelSpace(tr, db, text);
-                text.AdjustAlignment(db);
-                count++;
-            }
-            return count;
         }
 
         private static void EnsureRegApp(Transaction tr, Database db)
@@ -317,17 +390,6 @@ namespace YFaster.Civil3D.GiaoThong
             var r = new RegAppTableRecord { Name = XDataApp };
             rat.Add(r);
             tr.AddNewlyCreatedDBObject(r, true);
-        }
-
-        // XData: [app, "COC", handle tuyến, tên cọc, tên tuyến]. Khớp theo tên khi handle đổi (WBLOCK, chép sang bản vẽ khác).
-        private static void Tag(Entity e, string alignmentHandle, string stakeName, string alignmentName)
-        {
-            e.XData = new ResultBuffer(
-                new TypedValue((int)DxfCode.ExtendedDataRegAppName, XDataApp),
-                new TypedValue((int)DxfCode.ExtendedDataAsciiString, "COC"),
-                new TypedValue((int)DxfCode.ExtendedDataAsciiString, alignmentHandle),
-                new TypedValue((int)DxfCode.ExtendedDataAsciiString, stakeName),
-                new TypedValue((int)DxfCode.ExtendedDataAsciiString, alignmentName));
         }
     }
 }

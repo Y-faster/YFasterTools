@@ -55,11 +55,19 @@ namespace YFaster.Core.GiaoThong
         [Description("Thêm cọc đầu tuyến, cuối tuyến.")] public bool IncludeStartEnd { get; set; } = true;
         [Description("Tiền tố tên cọc chi tiết, đánh số liên tục theo lý trình (C1, C2...). Rỗng = chỉ số (1, 2...).")] public string DetailPrefix { get; set; } = "C";
         [Description("Cọc bổ sung (cống, cầu, giao cắt...).")] public List<ExtraStake> ExtraStakes { get; set; } = new List<ExtraStake>();
-        [Description("Vẽ vạch cọc và tên cọc vào bản vẽ.")] public bool Draw { get; set; } = true;
-        [Description("Xóa vạch/tên cọc YFaster đã vẽ trước đó của cùng tuyến trước khi vẽ lại.")] public bool ReplaceOld { get; set; } = true;
-        [Description("Layer vẽ cọc.")] public string LayerName { get; set; } = "YT_GT_COC";
-        [Description("Chiều dài vạch cọc vuông góc tuyến (đơn vị bản vẽ), chia đều hai bên tim.")] public double TickLength { get; set; } = 4;
-        [Description("Chiều cao chữ tên cọc (đơn vị bản vẽ).")] public double TextHeight { get; set; } = 2;
+        [Description("Tạo cọc là đối tượng Sample Line của Civil 3D (cọc động, theo tuyến) trong nhóm SampleLineGroupName.")]
+        public bool CreateSampleLines { get; set; } = true;
+        [Description("Tên Sample Line Group. Chưa có thì tạo mới trên tuyến. Bỏ trống = \"<tên tuyến> - Cọc\".")]
+        public string? SampleLineGroupName { get; set; }
+        [Description("Tên Sample Line Style có trong bản vẽ/template. Bỏ trống = style mặc định của Civil 3D.")]
+        public string? SampleLineStyleName { get; set; }
+        [Description("Tên Sample Line Label Style để ghi nhãn nhóm khi nhóm được tạo mới. Bỏ trống = không tạo nhãn.")]
+        public string? LabelStyleName { get; set; }
+        [Description("Bề rộng lấy mẫu bên trái tim tuyến (m).")] public double SwathLeft { get; set; } = 20;
+        [Description("Bề rộng lấy mẫu bên phải tim tuyến (m).")] public double SwathRight { get; set; } = 20;
+        [Description("Lấy mẫu mặt SurfaceName trong nhóm (để sau này tạo trắc ngang).")] public bool SampleSurface { get; set; } = true;
+        [Description("Xóa Sample Line do YFaster tạo trước đó trong cùng nhóm (và vạch/chữ cọc bản cũ của tuyến) trước khi tạo lại.")]
+        public bool ReplaceOld { get; set; } = true;
         [Description("Tệp .xlsx cần ghi bảng tọa độ cọc. Bỏ trống = không ghi.")] public string? ExcelPath { get; set; }
     }
 
@@ -82,6 +90,7 @@ namespace YFaster.Core.GiaoThong
         /// <summary>Tính lại <see cref="Height"/> từ ExistingZ, DesignZ.</summary>
         public void UpdateHeight() => Height = ExistingZ.HasValue && DesignZ.HasValue ? DesignZ - ExistingZ : null;
         [Description("Tên khác trùng lý trình, ghi chú.")] public string Note { get; set; } = string.Empty;
+        [Description("Tên Sample Line (duy nhất trong nhóm; cọc H trùng tên ở km khác thêm hậu tố Km).")] public string SampleLineName { get; set; } = string.Empty;
     }
 
     [Description("Kết quả YT_GT_COC.")]
@@ -92,7 +101,8 @@ namespace YFaster.Core.GiaoThong
         [Description("Lý trình cuối tuyến (m).")] public double EndStation { get; set; }
         public List<StakeRow> Stakes { get; set; } = new List<StakeRow>();
         [Description("Số đường cong (đỉnh) trên tuyến.")] public int CurveCount { get; set; }
-        [Description("Số cọc đã vẽ.")] public int DrawnCount { get; set; }
+        [Description("Tên Sample Line Group đã dùng.")] public string SampleLineGroupName { get; set; } = string.Empty;
+        [Description("Số Sample Line đã tạo.")] public int CreatedCount { get; set; }
         [Description("Số đối tượng cọc cũ đã xóa.")] public int ErasedCount { get; set; }
         [Description("Tệp .xlsx đã ghi.")] public string ExcelPath { get; set; } = string.Empty;
         public List<string> Notes { get; set; } = new List<string>();
@@ -230,6 +240,31 @@ namespace YFaster.Core.GiaoThong
             {
                 double s = Math.Round(i * step, 6);
                 if (accept(s)) add(s, StakeKind.ChiTiet, string.Empty);
+            }
+        }
+
+        /// <summary>
+        /// Gán <see cref="StakeRow.SampleLineName"/> duy nhất (Civil 3D không cho trùng tên trong nhóm): tên trùng (H1 ở mỗi km)
+        /// thêm hậu tố km "H1 (Km1)"; vẫn trùng (hoặc trùng tên có sẵn trong nhóm) thì thêm "_2", "_3"...
+        /// </summary>
+        public static void AssignSampleLineNames(IList<StakeRow> rows, IEnumerable<string>? existing = null)
+        {
+            if (rows == null) throw new ArgumentNullException(nameof(rows));
+            var used = new HashSet<string>(existing ?? new string[0], StringComparer.OrdinalIgnoreCase);
+            var dup = new HashSet<string>(rows.GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key),
+                                          StringComparer.OrdinalIgnoreCase);
+            foreach (var r in rows)
+            {
+                string n = string.IsNullOrWhiteSpace(r.Name) ? "Cọc " + r.No.ToString(CultureInfo.InvariantCulture) : r.Name;
+                if (dup.Contains(n) && r.Kind == StakeKind.H)
+                {
+                    long km = (long)Math.Floor(Math.Abs(r.Station) / 1000.0 + 1e-9);
+                    n += " (" + (r.Station < 0 ? "-" : string.Empty) + "Km" + km.ToString(CultureInfo.InvariantCulture) + ")";
+                }
+                string candidate = n;
+                for (int k = 2; used.Contains(candidate); k++) candidate = n + "_" + k.ToString(CultureInfo.InvariantCulture);
+                used.Add(candidate);
+                r.SampleLineName = candidate;
             }
         }
 
