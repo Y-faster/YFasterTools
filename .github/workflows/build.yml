@@ -36,4 +36,5 @@ jobs:
             dist/YFaster.bundle/
             dist/install.ps1
             dist/install.cmd
+            dist/kiem-tra.cmd
           if-no-files-found: error
