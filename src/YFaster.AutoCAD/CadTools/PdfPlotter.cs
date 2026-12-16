@@ -201,7 +201,7 @@ namespace YFaster.AutoCAD.CadTools
                     BlockTableRecord def;
                     try { def = CadBlockReader.EffectiveDefinition(tr, br); }
                     catch (Autodesk.AutoCAD.Runtime.Exception) { continue; }
-                    if (CadBlockReader.IsCountable(def, false) && match(def.Name))
+                    if (CadBlockReader.IsCountable(def, true) && match(def.Name))
                         frames.Add(new KeyValuePair<BlockReference, string>(br, def.Name));
                 }
             }
