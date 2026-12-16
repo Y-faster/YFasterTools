@@ -70,7 +70,7 @@ namespace YFaster.Civil3D.GiaoThong
                 "Danh sách tuyến", result.Count + " Alignment trong bản vẽ.",
                 Headers, rows, "Tổng chiều dài: " + total + " m"))
             {
-                AcApp.ShowModalDialog(form);
+                ResultDialogs.Show(form);
             }
         }
     }

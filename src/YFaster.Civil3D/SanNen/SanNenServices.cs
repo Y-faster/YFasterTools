@@ -11,10 +11,10 @@ using YFaster.Core.Services;
 
 namespace YFaster.Civil3D.SanNen
 {
-    /// <summary>YT_SN_KHOILUONG: khối lượng đào đắp theo lưới ô vuông, vẽ lưới và ghi .xlsx.</summary>
+    /// <summary>YT_SN_KLNHANH: khối lượng đào đắp một ranh theo lưới ô vuông thẳng (cách làm v1), vẽ lưới và ghi .xlsx.</summary>
     public sealed class GridVolumeService : CommandService<GridVolumeInput, GridVolumeResult>
     {
-        public override string CommandName => "YT_SN_KHOILUONG";
+        public override string CommandName => "YT_SN_KLNHANH";
         public override CommandAccess Access => CommandAccess.Write;
 
         protected override GridVolumeResult Execute(GridVolumeInput input, ServiceContext context)

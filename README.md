@@ -45,7 +45,12 @@ YFaster.sln
 | `YT_KS_SOATDIEM` | YT Civil 3D / Khảo sát | Soát điểm: trùng tên/vị trí, cao độ trống, ngoài khoảng, đột biến |
 | `YT_KS_TAOMAT` | YT Civil 3D / Khảo sát | Dựng TinSurface từ tệp hoặc COGO point, bỏ điểm trống/trùng |
 | `YT_KS_BANGTOADO` | YT Civil 3D / Khảo sát | Bảng tọa độ X (Bắc) / Y (Đông) / Z, xuất Excel |
-| `YT_SN_KHOILUONG` | YT Civil 3D / San nền | Khối lượng đào đắp lưới ô vuông (đa giác theo mẫu bảng, ô vuông, chia tam giác; ghép ô lẻ), vẽ lưới, xuất bảng thống kê chi tiết Excel |
+| `YT_SN_QUANLY` | YT Civil 3D / San nền | Bảng điều khiển San nền neo cạnh màn hình: lô, lưới, tính khối lượng, bảng, Excel, chèn bảng CAD |
+| `YT_SN_LO` | YT Civil 3D / San nền | Thêm/sửa/xóa lô (ranh, mặt thiết kế chung/riêng hoặc cốt san phẳng), lưu trong bản vẽ |
+| `YT_SN_LUOI` | YT Civil 3D / San nền | Lưới chung: mặt TN/TK, cạnh ô, góc xoay (tự động theo lô, nhập tay, theo 2 điểm), gốc; vẽ lưới cắt theo ranh lô |
+| `YT_SN_KHOILUONG` | YT Civil 3D / San nền | Khối lượng nhiều lô trên lưới chung: block ô (khối lượng ròng, đào đỏ/đắp vàng), block nút, xóa kết quả cũ, bảng tổng hợp theo lô và theo cột lưới, Excel nhiều sheet |
+| `YT_SN_TINHLAI` | YT Civil 3D / San nền | Tính lại và vẽ lại các lô đã tính khi mặt TN/TK thay đổi |
+| `YT_SN_KLNHANH` | YT Civil 3D / San nền | Cách làm v1: một ranh, lưới thẳng, mặt thiết kế hoặc mặt phẳng nghiêng, không lưu lô |
 | `YT_SN_DOCDOC` | YT Civil 3D / San nền | Độ dốc mặt thiết kế theo ô, báo ô nhỏ hơn tối thiểu / lớn hơn tối đa |
 | `YT_DIENTICH` | YT CAD / Thống kê | Tổng diện tích đường khép kín, hatch, region theo layer |
 | `YT_C3D_TUYEN` | YT Civil 3D / Giao thông | Danh sách Alignment: lý trình đầu/cuối dạng `Km1+234.56`, chiều dài |

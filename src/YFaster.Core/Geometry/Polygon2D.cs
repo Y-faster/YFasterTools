@@ -119,5 +119,53 @@ namespace YFaster.Core.Geometry
             }
             return new Pt2(cx / (6 * a), cy / (6 * a));
         }
+
+        /// <summary>
+        /// Điểm đặt nhãn nằm trong đa giác: trọng tâm nếu nằm trong, nếu không thì trung điểm
+        /// đoạn cắt ngang dài nhất qua tung độ trọng tâm (đa giác lõm, ô lẻ hình chữ L).
+        /// </summary>
+        public static Pt2 LabelPoint(IReadOnlyList<Pt2> poly)
+        {
+            var c = Centroid(poly);
+            if (poly.Count < 3 || Contains(poly, c.X, c.Y)) return c;
+            var xs = new List<double>();
+            for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+            {
+                if ((poly[i].Y > c.Y) != (poly[j].Y > c.Y))
+                    xs.Add(poly[i].X + ((c.Y - poly[i].Y) * (poly[j].X - poly[i].X) / (poly[j].Y - poly[i].Y)));
+            }
+            xs.Sort();
+            double best = -1, bx = c.X;
+            for (int k = 0; k + 1 < xs.Count; k += 2)
+            {
+                double w = xs[k + 1] - xs[k];
+                if (w > best) { best = w; bx = (xs[k] + xs[k + 1]) / 2; }
+            }
+            return new Pt2(bx, c.Y);
+        }
+
+        /// <summary>Bao lồi (Andrew monotone chain), ngược chiều kim đồng hồ, không lặp điểm đầu.</summary>
+        public static List<Pt2> ConvexHull(IEnumerable<Pt2> points)
+        {
+            var pts = new List<Pt2>(points);
+            pts.Sort((p, q) => p.X != q.X ? p.X.CompareTo(q.X) : p.Y.CompareTo(q.Y));
+            if (pts.Count < 3) return pts;
+            double Cross(Pt2 o, Pt2 a, Pt2 b) => ((a.X - o.X) * (b.Y - o.Y)) - ((a.Y - o.Y) * (b.X - o.X));
+            var hull = new Pt2[2 * pts.Count];
+            int k = 0;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                while (k >= 2 && Cross(hull[k - 2], hull[k - 1], pts[i]) <= 0) k--;
+                hull[k++] = pts[i];
+            }
+            for (int i = pts.Count - 2, t = k + 1; i >= 0; i--)
+            {
+                while (k >= t && Cross(hull[k - 2], hull[k - 1], pts[i]) <= 0) k--;
+                hull[k++] = pts[i];
+            }
+            var res = new List<Pt2>(k - 1);
+            for (int i = 0; i < k - 1; i++) res.Add(hull[i]);
+            return res;
+        }
     }
 }

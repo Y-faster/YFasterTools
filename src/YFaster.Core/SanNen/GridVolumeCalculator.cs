@@ -35,8 +35,8 @@ namespace YFaster.Core.SanNen
             if (!(cellSize > 0)) throw new ArgumentOutOfRangeException(nameof(cellSize), "Cạnh ô phải > 0.");
             double minX = boundary.Min(p => p.X), minY = boundary.Min(p => p.Y);
             double maxX = boundary.Max(p => p.X), maxY = boundary.Max(p => p.Y);
-            double ox = snap ? Math.Floor(minX / cellSize) * cellSize : minX;
-            double oy = snap ? Math.Floor(minY / cellSize) * cellSize : minY;
+            double ox = snap ? Math.Floor((minX / cellSize) + 1e-9) * cellSize : minX; // dung sai số học khi ranh nằm đúng trên đường lưới
+            double oy = snap ? Math.Floor((minY / cellSize) + 1e-9) * cellSize : minY;
             int cols = Math.Max(1, (int)Math.Ceiling(((maxX - ox) / cellSize) - 1e-9));
             int rows = Math.Max(1, (int)Math.Ceiling(((maxY - oy) / cellSize) - 1e-9));
             if ((long)cols * rows > maxCells)
@@ -64,7 +64,7 @@ namespace YFaster.Core.SanNen
         public static GridVolumeResult Compute(IReadOnlyList<Pt2> boundary, double cellSize, bool snapOrigin,
                                                GridVolumeMethod method, ElevationSampler existing, ElevationSampler design,
                                                double? mergeBelowPercent = null, string? areaName = null,
-                                               IReadOnlyList<string>? manualMerges = null)
+                                               IReadOnlyList<string>? manualMerges = null, GridDefinition? fixedGrid = null)
         {
             if (existing == null) throw new ArgumentNullException(nameof(existing));
             if (design == null) throw new ArgumentNullException(nameof(design));
@@ -73,7 +73,8 @@ namespace YFaster.Core.SanNen
             if (mergeBelowPercent.HasValue && (mergeBelowPercent.Value < 0 || mergeBelowPercent.Value >= 100))
                 throw new ArgumentException("Tỉ lệ ghép ô lẻ phải trong [0, 100) %.");
 
-            var grid = GridDefinition.Cover(poly, cellSize, snapOrigin);
+            // fixedGrid: lưới chung nhiều lô (tên ô và số cột thống nhất toàn khu); null = lưới phủ riêng ranh này
+            var grid = fixedGrid ?? GridDefinition.Cover(poly, cellSize, snapOrigin);
             var res = new GridVolumeResult
             {
                 CellSize = grid.CellSize,
@@ -113,9 +114,13 @@ namespace YFaster.Core.SanNen
 
             // 1) Cắt ô theo ranh
             var pieces = new Dictionary<(int, int), Piece>();
-            for (int j = 0; j < grid.Rows; j++)
+            int gi0 = Math.Max(0, (int)Math.Floor((poly.Min(p => p.X) - grid.OriginX) / a));
+            int gi1 = Math.Min(grid.Columns - 1, (int)Math.Ceiling((poly.Max(p => p.X) - grid.OriginX) / a));
+            int gj0 = Math.Max(0, (int)Math.Floor((poly.Min(p => p.Y) - grid.OriginY) / a));
+            int gj1 = Math.Min(grid.Rows - 1, (int)Math.Ceiling((poly.Max(p => p.Y) - grid.OriginY) / a));
+            for (int j = gj0; j <= gj1; j++)
             {
-                for (int i = 0; i < grid.Columns; i++)
+                for (int i = gi0; i <= gi1; i++)
                 {
                     var clipped = Polygon2D.ClipByConvex(poly, Square(grid, i, j));
                     double area = Polygon2D.Area(clipped);
@@ -211,6 +216,9 @@ namespace YFaster.Core.SanNen
                     outline = Polygon2D.ClipByConvex(poly, rect);
                 }
 
+                var lp = Polygon2D.LabelPoint(CleanRing(outline));
+                cell.LabelX = lp.X;
+                cell.LabelY = lp.Y;
                 var ordered = OrderClockwiseFromTopLeft(CleanRing(outline), grid.NodeX(i), grid.NodeY(j + 1));
                 cell.Vertices = ordered.Select(Vertex).ToList();
 
@@ -281,6 +289,7 @@ namespace YFaster.Core.SanNen
                 }
                 cell.Fill = fill;
                 cell.Cut = cut;
+                cell.Net = fill - cut;
                 cell.FillMeanHeight = sFill > 0 ? fill / sFill : (double?)null;
                 cell.CutMeanHeight = sCut > 0 ? cut / sCut : (double?)null;
                 res.ComputedArea += cell.Area;
@@ -594,12 +603,22 @@ namespace YFaster.Core.SanNen
         /// GHI CHÚ (Ô Đào, Ô Đắp = số đỉnh của phần đào/đắp), cuối bảng khối TỔNG dùng công thức SUM.
         /// Số làm tròn 2 chữ số khi ghi (như mẫu). Số cột đỉnh = max(5, số đỉnh lớn nhất).
         /// </summary>
-        public static XlsxWorkbook ToWorkbook(GridVolumeResult r, string? areaName = null)
+        public static XlsxWorkbook ToWorkbook(GridVolumeResult r, string? areaName = null, int decimals = 2)
         {
+            var wb = new XlsxWorkbook();
+            AddDetailSheet(wb, r, areaName, decimals);
+            return wb;
+        }
+
+        /// <summary>Thêm sheet "BẢNG THỐNG KÊ CHI TIẾT" của một lô vào sổ có sẵn (dùng cho xuất nhiều lô).</summary>
+        public static XlsxSheet AddDetailSheet(XlsxWorkbook wb, GridVolumeResult r, string? areaName = null, int decimals = 2)
+        {
+            if (wb == null) throw new ArgumentNullException(nameof(wb));
             if (r == null) throw new ArgumentNullException(nameof(r));
+            if (decimals < 0 || decimals > 6) throw new ArgumentOutOfRangeException(nameof(decimals), "Số chữ số thập phân 0..6.");
             string name = string.IsNullOrWhiteSpace(areaName) ? r.AreaName : areaName!.Trim();
             if (string.IsNullOrWhiteSpace(name)) name = "SAN_NEN";
-            var wb = new XlsxWorkbook();
+            string fmt = NumberFormat(decimals);
             var sh = wb.AddSheet(name);
             sh.Landscape = true;
             sh.FitToWidth = true;
@@ -653,10 +672,10 @@ namespace YFaster.Core.SanNen
             {
                 var d = XlsxBorderStyle.Dotted;
                 var t = XlsxBorderStyle.Thin;
-                return XlsxStyle.Default.WithFont(11, bold).WithAlign(XlsxHAlign.Center, true).WithFormat(col >= 2 ? "0.00" : null)
+                return XlsxStyle.Default.WithFont(11, bold).WithAlign(XlsxHAlign.Center, true).WithFormat(col >= 2 ? fmt : null)
                     .WithBorder(col == 0 ? t : d, col == last ? t : d, row == first ? t : d, row == lastRow ? t : d);
             }
-            object? R2(double? v) => v.HasValue ? (object)Math.Round(v.Value, 2, MidpointRounding.AwayFromZero) : null;
+            object? R2(double? v) => v.HasValue ? (object)Math.Round(v.Value, decimals, MidpointRounding.AwayFromZero) : null;
 
             for (int k = 0; k < cells.Count; k++)
             {
@@ -699,7 +718,7 @@ namespace YFaster.Core.SanNen
             string Range(int col) => XlsxWorkbook.ColumnName(col) + (first + 1).ToString(CultureInfo.InvariantCulture) + ":"
                                      + XlsxWorkbook.ColumnName(col) + (Math.Max(lastRow, first) + 1).ToString(CultureInfo.InvariantCulture);
             double SumRounded(Func<GridCell, double> f, Func<GridCell, bool> has)
-                => cells.Where(c => c.Status != CellStatus.ThieuCaoDo && has(c)).Sum(c => Math.Round(f(c), 2, MidpointRounding.AwayFromZero));
+                => cells.Where(c => c.Status != CellStatus.ThieuCaoDo && has(c)).Sum(c => Math.Round(f(c), decimals, MidpointRounding.AwayFromZero));
             var totals = new (string Label, int Col, double Value)[]
             {
                 ("S Đắp (m2)", cSFill, SumRounded(c => c.FillArea, c => c.FillVertexCount > 0)),
@@ -710,10 +729,13 @@ namespace YFaster.Core.SanNen
             for (int k = 0; k < totals.Length; k++)
             {
                 sh.SetCell(tr + 1 + k, 0, totals[k].Label, tot);
-                sh.SetFormula(tr + 1 + k, 1, "=SUM(" + Range(totals[k].Col) + ")", Math.Round(totals[k].Value, 2), tot.WithFormat("0.00"));
+                sh.SetFormula(tr + 1 + k, 1, "=SUM(" + Range(totals[k].Col) + ")", Math.Round(totals[k].Value, decimals), tot.WithFormat(fmt));
             }
-            return wb;
+            return sh;
         }
+
+        /// <summary>Mã định dạng số Excel theo số chữ số thập phân: 0 → "0", 2 → "0.00".</summary>
+        public static string NumberFormat(int decimals) => decimals <= 0 ? "0" : "0." + new string('0', decimals);
     }
 
     /// <summary>Kiểm tra độ dốc mặt thiết kế theo ô lưới.</summary>

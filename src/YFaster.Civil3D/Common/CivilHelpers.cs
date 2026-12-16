@@ -39,11 +39,17 @@ namespace YFaster.Civil3D.Common
             => FindSurface(ctx, name) ?? throw new ServiceException("Không tìm thấy mặt " + what + " \"" + name + "\". Có: "
                                                                    + string.Join(", ", SurfaceNames(ctx)) + ".");
 
-        public static List<string> SurfaceNames(AcadServiceContext ctx)
+        public static List<string> SurfaceNames(AcadServiceContext ctx) => SurfaceNames(ctx.Database, ctx.Transaction);
+
+        /// <summary>Tên các mặt trong bản vẽ (rỗng nếu không phải bản vẽ Civil 3D).</summary>
+        public static List<string> SurfaceNames(AcDb.Database db, AcDb.Transaction tr)
         {
             var names = new List<string>();
-            foreach (AcDb.ObjectId id in CivilDoc(ctx).GetSurfaceIds())
-                if (ctx.Transaction.GetObject(id, AcDb.OpenMode.ForRead) is CivilDb.Surface s) names.Add(s.Name);
+            var cdoc = CivilDocument.GetCivilDocument(db);
+            if (cdoc == null) return names;
+            foreach (AcDb.ObjectId id in cdoc.GetSurfaceIds())
+                if (tr.GetObject(id, AcDb.OpenMode.ForRead) is CivilDb.Surface s) names.Add(s.Name);
+            names.Sort(StringComparer.CurrentCultureIgnoreCase);
             return names;
         }
 
