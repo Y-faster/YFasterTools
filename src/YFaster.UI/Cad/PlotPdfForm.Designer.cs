@@ -407,6 +407,7 @@ namespace YFaster.UI.Cad
             this.cboDevice.Size = new System.Drawing.Size(200, 23);
             this.cboDevice.TabIndex = 1;
             this.cboDevice.SelectionChangeCommitted += new System.EventHandler(this.cboDevice_SelectionChangeCommitted);
+            this.cboDevice.DropDown += new System.EventHandler(this.cboDevice_DropDown);
             //
             // lblStyle
             //

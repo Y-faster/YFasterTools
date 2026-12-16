@@ -46,38 +46,71 @@ namespace YFaster.AutoCAD.CadTools
     /// </summary>
     internal static class PdfPlotter
     {
-        /// <summary>Danh sách máy in/plotter (.pc3, máy in Windows) mà AutoCAD thấy.</summary>
+        // Bộ nhớ đệm trong phiên AutoCAD: hỏi danh sách máy in/khổ giấy có thể phải chờ máy in mạng (Windows),
+        // nên chỉ hỏi một lần.
+        private static List<string>? _devices;
+        private static List<string>? _styleSheets;
+        private static readonly Dictionary<string, List<string>> MediaCache = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Danh sách máy in/plotter (.pc3, máy in Windows) mà AutoCAD thấy. Chậm nếu có máy in mạng không kết nối,
+        /// nên form chỉ gọi khi người dùng mở danh sách máy in.
+        /// </summary>
         public static List<string> Devices()
         {
-            try { return ToList(PlotSettingsValidator.Current.GetPlotDeviceList()); }
+            if (_devices != null) return _devices;
+            try { _devices = ToList(PlotSettingsValidator.Current.GetPlotDeviceList()); }
             catch (Exception) { return new List<string>(); }
+            return _devices;
         }
+
+        /// <summary>Danh sách máy in đã hỏi trong phiên này (rỗng nếu chưa hỏi): không chờ máy in mạng.</summary>
+        public static List<string> CachedDevices() => _devices ?? new List<string>();
 
         /// <summary>Danh sách bảng nét in (.ctb/.stb).</summary>
         public static List<string> StyleSheets()
         {
-            try { return ToList(PlotSettingsValidator.Current.GetPlotStyleSheetList()); }
+            if (_styleSheets != null) return _styleSheets;
+            try { _styleSheets = ToList(PlotSettingsValidator.Current.GetPlotStyleSheetList()); }
             catch (Exception) { return new List<string>(); }
+            return _styleSheets;
         }
 
-        /// <summary>Danh sách khổ giấy (tên chuẩn) của máy in. Máy in không có → ServiceException.</summary>
+        /// <summary>
+        /// Danh sách khổ giấy (tên chuẩn) của máy in, chỉ hỏi đúng máy in đó (không chạm máy in của layout
+        /// hay máy in mặc định của Windows). Máy in không có → ServiceException.
+        /// </summary>
         public static List<string> MediaList(string device)
         {
-            var psv = PlotSettingsValidator.Current;
-            using (var ps = new PlotSettings(true))
+            if (MediaCache.TryGetValue(device ?? string.Empty, out var cached)) return cached;
+            List<string>? list = null;
+            try
             {
-                try
+                var pc = PlotConfigManager.SetCurrentConfig(device);
+                if (pc != null) list = ToList(pc.CanonicalMediaNames);
+            }
+            catch (Exception) { list = null; }
+
+            if (list == null || list.Count == 0)
+            {
+                var psv = PlotSettingsValidator.Current;
+                using (var ps = new PlotSettings(true))
                 {
-                    psv.SetPlotConfigurationName(ps, device, null);
-                    psv.RefreshLists(ps);
-                    return ToList(psv.GetCanonicalMediaNameList(ps));
-                }
-                catch (Exception ex)
-                {
-                    throw new ServiceException("Không dùng được máy in \"" + device + "\": " + ex.Message
-                                               + ". Kiểm tra tên .pc3 trong YT_CAIDAT.", ex);
+                    try
+                    {
+                        psv.SetPlotConfigurationName(ps, device, null);
+                        psv.RefreshLists(ps);
+                        list = ToList(psv.GetCanonicalMediaNameList(ps));
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new ServiceException("Không dùng được máy in \"" + device + "\": " + ex.Message
+                                                   + ". Kiểm tra tên .pc3 trong YT_CAIDAT.", ex);
+                    }
                 }
             }
+            MediaCache[device ?? string.Empty] = list;
+            return list;
         }
 
         /// <summary>Lập danh sách tờ theo tham số (đã điền mặc định từ cài đặt).</summary>
@@ -421,8 +454,10 @@ namespace YFaster.AutoCAD.CadTools
             var ps = new PlotSettings(lo.ModelType);
             ps.CopyFrom(lo);
             var psv = PlotSettingsValidator.Current;
-            psv.RefreshLists(ps);
+            // Đổi sang máy in PDF TRƯỚC khi RefreshLists: RefreshLists trên máy in của layout (thường là máy in
+            // mạng) làm AutoCAD hiện "Waiting for printer connection" cho từng tờ.
             psv.SetPlotConfigurationName(ps, device, job.Media);
+            psv.RefreshLists(ps);
 
             if (job.IsModel)
             {

@@ -53,8 +53,12 @@ namespace YFaster.AutoCAD.CadTools
 
             if (read.Sheets.Count == 0)
             {
-                ed.WriteMessage("\n[YFaster] Không tìm thấy khung tên"
-                    + (string.IsNullOrEmpty(settings.TitleBlockNames) ? " (block có thuộc tính)." : " khớp \"" + settings.TitleBlockNames + "\". Sửa tên block trong YT_CAIDAT."));
+                string why;
+                try { why = TitleBlockReadService.Diagnose(doc); }
+                catch (System.Exception ex) { why = string.Empty; Log.Error("YT_KHUNGTEN: không chẩn đoán được", ex); }
+                string msg = "Không tìm thấy khung tên"
+                    + (string.IsNullOrEmpty(settings.TitleBlockNames) ? " (block có thuộc tính)." : " khớp \"" + settings.TitleBlockNames + "\". Sửa tên block trong YT_CAIDAT.");
+                ed.WriteMessage("\n[YFaster] " + msg + why);
                 return;
             }
             ed.WriteMessage("\n[YFaster] {0} khung tên, {1} loại block.", read.Sheets.Count, read.BlockNames.Count);
@@ -94,6 +98,70 @@ namespace YFaster.AutoCAD.CadTools
                 BlockNames = sheets.Select(s => s.BlockName).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             };
         }
+
+        /// <summary>
+        /// Khi không tìm thấy khung tên: liệt kê block trong các layout giấy (và Model) theo loại để biết vì sao
+        /// (khung tên là XREF, block không có thuộc tính, thuộc tính nằm trong block lồng).
+        /// </summary>
+        internal static string Diagnose(Autodesk.AutoCAD.ApplicationServices.Document doc)
+        {
+            var xrefs = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var noAtt = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var nested = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            int layouts = 0, inserts = 0;
+            using (doc.LockDocument())
+            using (var tr = doc.TransactionManager.StartTransaction())
+            {
+                foreach (var sp in CadBlockReader.Spaces(tr, doc.Database, true, true))
+                {
+                    if (!sp.IsModel) layouts++;
+                    var btr = (BlockTableRecord)tr.GetObject(sp.BlockTableRecordId, OpenMode.ForRead);
+                    foreach (ObjectId id in btr)
+                    {
+                        if (id.ObjectClass.DxfName != "INSERT") continue;
+                        inserts++;
+                        var br = (BlockReference)tr.GetObject(id, OpenMode.ForRead);
+                        BlockTableRecord def;
+                        try { def = CadBlockReader.EffectiveDefinition(tr, br); }
+                        catch (Autodesk.AutoCAD.Runtime.Exception) { continue; }
+                        if (def.IsFromExternalReference || def.IsDependent) { Bump(xrefs, def.Name); continue; }
+                        if (br.AttributeCollection.Count > 0) continue;
+                        if (sp.IsModel) continue; // Model nhiều block thường, chỉ thống kê block trên layout
+                        if (HasNestedAttributes(tr, def, 0)) Bump(nested, def.Name);
+                        else Bump(noAtt, def.Name);
+                    }
+                }
+                tr.Abort();
+            }
+
+            var sb = new System.Text.StringBuilder();
+            sb.Append("\n  Bản vẽ có ").Append(layouts).Append(" layout giấy, ").Append(inserts).Append(" block.");
+            if (xrefs.Count > 0) sb.Append("\n  XREF (không sửa thuộc tính được từ bản vẽ này, mở tệp XREF để sửa): ").Append(Top(xrefs));
+            if (nested.Count > 0) sb.Append("\n  Block có thuộc tính nằm bên trong block khác (chưa hỗ trợ): ").Append(Top(nested));
+            if (noAtt.Count > 0) sb.Append("\n  Block trên layout không có thuộc tính: ").Append(Top(noAtt));
+            if (layouts == 0) sb.Append("\n  Không có layout giấy.");
+            return sb.ToString();
+        }
+
+        private static bool HasNestedAttributes(Transaction tr, BlockTableRecord def, int depth)
+        {
+            if (depth > 3) return false;
+            foreach (ObjectId id in def)
+            {
+                if (id.ObjectClass.DxfName != "INSERT") continue;
+                var br = (BlockReference)tr.GetObject(id, OpenMode.ForRead);
+                if (br.AttributeCollection.Count > 0) return true;
+                var inner = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
+                if (!inner.IsFromExternalReference && HasNestedAttributes(tr, inner, depth + 1)) return true;
+            }
+            return false;
+        }
+
+        private static void Bump(Dictionary<string, int> d, string name) => d[name] = d.TryGetValue(name, out var n) ? n + 1 : 1;
+
+        private static string Top(Dictionary<string, int> d) =>
+            string.Join(", ", d.OrderByDescending(p => p.Value).Take(8).Select(p => p.Key + " (" + p.Value + ")"))
+            + (d.Count > 8 ? ", ..." : string.Empty);
 
         /// <summary>Đọc và sắp khung tên theo thứ tự tờ.</summary>
         internal static List<TitleBlockSheet> Read(Transaction tr, Database db, string? nameFilter, bool includeModel,

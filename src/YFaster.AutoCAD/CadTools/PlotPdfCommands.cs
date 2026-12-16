@@ -43,7 +43,7 @@ namespace YFaster.AutoCAD.CadTools
 
             HostInfo.ApplyThemeToUi();
             PlotPdfInput input;
-            using (var form = new PlotPdfForm(settings, PdfPlotter.Devices(), PdfPlotter.StyleSheets(),
+            using (var form = new PlotPdfForm(settings, PdfPlotter.CachedDevices(), PdfPlotter.StyleSheets(),
                                               Path.GetFileNameWithoutExtension(doc.Name), DrawingFolder(doc.Name)))
             {
                 form.LoadSheets = (source, filter, order, device, defaultPaper) =>
@@ -56,6 +56,7 @@ namespace YFaster.AutoCAD.CadTools
                         DefaultMedia = defaultPaper,
                     });
                 form.PickFrameBlockName = owner => PickFrameName(ed, owner);
+                form.DeviceListProvider = PdfPlotter.Devices;
                 if (AcApp.ShowModalDialog(form) != System.Windows.Forms.DialogResult.OK || form.Result == null) return;
                 input = form.Result;
 

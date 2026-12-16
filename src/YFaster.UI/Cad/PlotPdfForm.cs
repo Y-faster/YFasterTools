@@ -73,6 +73,37 @@ namespace YFaster.UI.Cad
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Func<IWin32Window, string?>? PickFrameBlockName { get; set; }
 
+        /// <summary>
+        /// Lấy đủ danh sách máy in khi người dùng mở ô "Máy in PDF" (lần đầu). Hỏi danh sách máy in có thể chậm khi
+        /// Windows có máy in mạng không kết nối, nên không hỏi lúc mở form. Phía AutoCAD gán.
+        /// </summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public Func<IEnumerable<string>>? DeviceListProvider { get; set; }
+
+        private bool _devicesLoaded;
+
+        private void cboDevice_DropDown(object? sender, EventArgs e)
+        {
+            if (_devicesLoaded || DeviceListProvider == null) return;
+            _devicesLoaded = true;
+            var old = Cursor.Current;
+            Cursor.Current = Cursors.WaitCursor;
+            try
+            {
+                string cur = cboDevice.Text;
+                bool wasLoading = _loading;
+                _loading = true;
+                FillCombo(cboDevice, DeviceListProvider(), cur);
+                _loading = wasLoading;
+            }
+            catch (Exception ex)
+            {
+                lblStatus.Text = "Không lấy được danh sách máy in: " + ex.Message;
+            }
+            finally { Cursor.Current = old; }
+        }
+
         private PlotSource Source => rbModel.Checked ? PlotSource.ModelFrames : PlotSource.Layouts;
         private SheetOrder Order => cboOrder.SelectedIndex == 1 ? SheetOrder.Columns : SheetOrder.Rows;
 
