@@ -9,6 +9,8 @@ namespace YFaster.UI.Forms
     /// <summary>
     /// Form gốc của plugin: font Segoe UI 9pt, co giãn theo DPI, Esc để đóng, áp theme khi nạp,
     /// nhớ vị trí/kích thước theo tên lớp trong phiên làm việc. Mọi form của YFaster kế thừa lớp này.
+    /// Quy ước (Yan 2026-12-17): mở form bằng Application.ShowModelessDialog (không khóa màn hình AutoCAD),
+    /// mọi thao tác sửa bản vẽ từ form phải khóa tài liệu (DocumentLock); xuất tệp dùng <see cref="ExportRunner"/>.
     /// </summary>
     public class YTFormBase : Form
     {
@@ -20,7 +22,7 @@ namespace YFaster.UI.Forms
 
         // Font dùng chung cho mọi form (không tạo Font/GDI handle mới mỗi lần mở form).
         // Sống suốt phiên AutoCAD; KHÔNG Dispose (Form.Dispose cũng không dispose Font được gán).
-        private static readonly Font SharedFont = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+        private static readonly Font SharedFont = Design.GlassRenderer.CreateFont(Design.GlassTokens.FontSize);
 
         public YTFormBase()
         {
@@ -30,6 +32,8 @@ namespace YFaster.UI.Forms
             StartPosition = FormStartPosition.CenterParent;
             KeyPreview = true;
             ShowInTaskbar = false;
+            DoubleBuffered = true;
+            ResizeRedraw = true;
         }
 
         /// <summary>Khóa lưu vị trí: tên đầy đủ của lớp form cụ thể.</summary>
@@ -42,6 +46,15 @@ namespace YFaster.UI.Forms
         {
             base.OnHandleCreated(e);
             if (!InDesigner) ThemeHelper.ApplyTitleBar(this);
+        }
+
+        /// <summary>Kiểu Glass: vẽ nền phía sau kính (gradient + vầng sáng); control con trong suốt sẽ thấy nền này.</summary>
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (!InDesigner && ThemeHelper.Style == UiStyle.Glass)
+                Design.GlassRenderer.PaintBackdrop(e.Graphics, ClientRectangle);
+            else
+                base.OnPaintBackground(e);
         }
 
         protected override void OnLoad(EventArgs e)

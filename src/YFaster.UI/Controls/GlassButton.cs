@@ -1,0 +1,119 @@
+using System;
+using System.ComponentModel;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using YFaster.UI.Design;
+
+namespace YFaster.UI.Controls
+{
+    /// <summary>Kiểu nút Glass.</summary>
+    public enum GlassButtonKind
+    {
+        /// <summary>Nút phụ: kính trong, viền sáng.</summary>
+        Secondary,
+        /// <summary>Nút chính: gradient màu nhấn. Mỗi hộp thoại chỉ một nút chính.</summary>
+        Primary,
+        /// <summary>Nút chìm: không nền, chỉ hiện khi rê chuột.</summary>
+        Subtle,
+    }
+
+    /// <summary>Nút bo góc tự vẽ theo token Glass Liquid. Dùng như Button thường (Click, DialogResult, AcceptButton).</summary>
+    [ToolboxItem(true)]
+    public class GlassButton : Button
+    {
+        private GlassButtonKind _kind;
+        private bool _hover;
+        private bool _pressed;
+
+        public GlassButton()
+        {
+            SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint
+                   | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+                   | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.Transparent;
+            ForeColor = GlassTokens.Fore;
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            Cursor = Cursors.Hand;
+            Size = new Size(96, GlassTokens.ButtonHeight);
+        }
+
+        [Category("Glass"), DefaultValue(GlassButtonKind.Secondary)]
+        public GlassButtonKind Kind
+        {
+            get => _kind;
+            set { _kind = value; Invalidate(); }
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; _pressed = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { _pressed = true; Invalidate(); } base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { _pressed = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            base.OnPaintBackground(e); // nền cha phía sau
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            var r = new RectangleF(0.5F, 0.5F, Width - 1F, Height - 1F);
+            int radius = GlassRenderer.Scale(g, GlassTokens.RadiusButton);
+            Color text;
+            using (var path = GlassRenderer.RoundRect(r, radius))
+            {
+                if (_kind == GlassButtonKind.Primary)
+                {
+                    var top = _pressed ? GlassTokens.AccentBottom : (_hover ? Lighten(GlassTokens.AccentTop, 0.12F) : GlassTokens.AccentTop);
+                    var bottom = _pressed ? GlassTokens.AccentBottom : GlassTokens.AccentBottom;
+                    using (var br = new LinearGradientBrush(Rectangle.Round(r), top, bottom, LinearGradientMode.Vertical))
+                        g.FillPath(br, path);
+                    using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255))) g.DrawPath(pen, path);
+                    text = GlassTokens.AccentFore;
+                }
+                else
+                {
+                    int alpha = _kind == GlassButtonKind.Subtle
+                        ? (_pressed ? 36 : _hover ? 22 : 0)
+                        : (_pressed ? 46 : _hover ? 34 : 20);
+                    if (alpha > 0)
+                        using (var br = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255))) g.FillPath(br, path);
+                    if (_kind == GlassButtonKind.Secondary)
+                        using (var pen = new Pen(Color.FromArgb(_hover ? 70 : 46, 255, 255, 255))) g.DrawPath(pen, path);
+                    text = GlassTokens.Fore;
+                }
+
+                if (Focused && ShowFocusCues)
+                {
+                    var fr = RectangleF.Inflate(r, -2F, -2F);
+                    using (var fp = GlassRenderer.RoundRect(fr, Math.Max(1, radius - 2)))
+                    using (var pen = new Pen(_kind == GlassButtonKind.Primary ? GlassTokens.AccentFore : GlassTokens.AccentText, 1.5F))
+                        g.DrawPath(pen, fp);
+                }
+            }
+
+            if (!Enabled) text = GlassTokens.Disabled;
+            var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
+                      | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            if (!ShowKeyboardCues) flags |= TextFormatFlags.HidePrefix;
+
+            var content = Rectangle.Inflate(ClientRectangle, -GlassRenderer.Scale(g, 10), 0);
+            if (Image != null)
+            {
+                int gap = GlassRenderer.Scale(g, 6);
+                var ts = TextRenderer.MeasureText(g, Text, Font, content.Size, flags);
+                int total = Image.Width + (string.IsNullOrEmpty(Text) ? 0 : gap + ts.Width);
+                int x = content.X + Math.Max(0, (content.Width - total) / 2);
+                g.DrawImage(Image, x, (Height - Image.Height) / 2, Image.Width, Image.Height);
+                content = new Rectangle(x + Image.Width + gap, 0, Math.Max(0, content.Right - x - Image.Width - gap), Height);
+                flags = (flags & ~TextFormatFlags.HorizontalCenter) | TextFormatFlags.Left;
+            }
+            using (var bold = new Font(Font, FontStyle.Bold))
+                TextRenderer.DrawText(g, Text, _kind == GlassButtonKind.Primary ? bold : Font, content, text, flags);
+        }
+
+        private static Color Lighten(Color c, float amount) => Color.FromArgb(c.A,
+            (int)(c.R + (255 - c.R) * amount), (int)(c.G + (255 - c.G) * amount), (int)(c.B + (255 - c.B) * amount));
+    }
+}

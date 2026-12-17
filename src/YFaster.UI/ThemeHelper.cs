@@ -12,6 +12,12 @@ namespace YFaster.UI
     /// </summary>
     public static class ThemeHelper
     {
+        /// <summary>
+        /// Kiểu giao diện chung. Mặc định <see cref="UiStyle.Glass"/> (Yan chọn phương án A ngày 2026-12-17);
+        /// <see cref="UiStyle.AutoCad"/> giữ kiểu cũ theo màu AutoCAD (dùng khi cần so sánh hoặc máy yếu).
+        /// </summary>
+        public static UiStyle Style { get; set; } = UiStyle.Glass;
+
         /// <summary>Theme hiện tại; mặc định tối như AutoCAD.</summary>
         public static bool IsDark { get; set; } = true;
 
@@ -54,6 +60,12 @@ namespace YFaster.UI
         public static void Apply(Control root)
         {
             if (root == null) throw new ArgumentNullException(nameof(root));
+            if (Style == UiStyle.Glass)
+            {
+                Design.GlassTheme.Apply(root);
+                if (root is Form gf && gf.IsHandleCreated) ApplyTitleBar(gf);
+                return;
+            }
             var p = Current;
             root.SuspendLayout();
             try
@@ -233,14 +245,28 @@ namespace YFaster.UI
         {
             try
             {
-                int on = IsDark ? 1 : 0;
+                int on = (IsDark || Style == UiStyle.Glass) ? 1 : 0;
                 // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (bản mới), 19 = giá trị cũ trước Windows 10 20H1.
                 if (DwmSetWindowAttribute(form.Handle, 20, ref on, sizeof(int)) != 0)
                     DwmSetWindowAttribute(form.Handle, 19, ref on, sizeof(int));
+
+                if (Style == UiStyle.Glass)
+                {
+                    // Chỉ có tác dụng trên Windows 11 (build 22000+); Windows 10 trả lỗi và bỏ qua.
+                    int round = 2; // DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2
+                    DwmSetWindowAttribute(form.Handle, 33, ref round, sizeof(int));
+                    int caption = ToColorRef(Design.GlassTokens.BackdropTop); // DWMWA_CAPTION_COLOR = 35
+                    DwmSetWindowAttribute(form.Handle, 35, ref caption, sizeof(int));
+                    int border = ToColorRef(Design.GlassTokens.WindowBorder); // DWMWA_BORDER_COLOR = 34
+                    DwmSetWindowAttribute(form.Handle, 34, ref border, sizeof(int));
+                }
             }
             catch (DllNotFoundException) { }
             catch (EntryPointNotFoundException) { }
         }
+
+        /// <summary>COLORREF của Win32: 0x00BBGGRR.</summary>
+        private static int ToColorRef(Color c) => c.R | (c.G << 8) | (c.B << 16);
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -308,5 +334,14 @@ namespace YFaster.UI
             public override Color GripDark => _p.Grid;
             public override Color GripLight => _p.Back;
         }
+    }
+
+    /// <summary>Kiểu giao diện chung của plugin.</summary>
+    public enum UiStyle
+    {
+        /// <summary>Glass Liquid: nền gradient, khối kính bán trong suốt, nhấn xanh ngọc.</summary>
+        Glass,
+        /// <summary>Kiểu cũ: phẳng, theo màu sáng/tối của AutoCAD.</summary>
+        AutoCad,
     }
 }
