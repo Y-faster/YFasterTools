@@ -50,6 +50,8 @@ namespace YFaster.UI.Forms
         public event EventHandler? CheckedChanged;
 
         /// <summary>Hiện nhóm Sample Line mặc định "&lt;tuyến&gt; - Cọc" (rải cọc) hay chỉ nhóm có sẵn (xuất bảng).</summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool OfferNewGroup { get; set; } = true;
 
         /// <summary>Nạp lại danh sách tuyến, giữ lựa chọn cũ (theo tên tuyến) nếu có.</summary>
@@ -85,6 +87,8 @@ namespace YFaster.UI.Forms
         }
 
         /// <summary>Chỉ hiện tuyến chưa có cọc (tình trạng "Chưa rải"); tuyến đang chọn luôn hiện.</summary>
+        [System.ComponentModel.Browsable(false)]
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool OnlyNotStaked
         {
             get => _onlyNotStaked;
