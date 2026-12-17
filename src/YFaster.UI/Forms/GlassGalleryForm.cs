@@ -42,7 +42,7 @@ namespace YFaster.UI.Forms
                 Dock = DockStyle.Fill,
                 Text = "Cửa sổ này mở không khóa: vẫn pan, zoom, gõ lệnh trên Civil 3D.\n\n" +
                        "Bấm \"Thử xuất Excel\" để xem hộp tiến trình và thông báo hỏi mở tệp.\n\n" +
-                       "Token đang là bản tạm, sẽ chỉnh theo design system app KCAD.",
+                       "Token theo design system app KCAD (than chì, kính mờ, cam đất), đã chỉnh cho AutoCAD.",
                 Tag = "muted",
             };
             note.Controls.Add(noteText);

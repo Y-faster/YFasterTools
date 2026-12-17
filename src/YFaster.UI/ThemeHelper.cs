@@ -257,7 +257,7 @@ namespace YFaster.UI
                     DwmSetWindowAttribute(form.Handle, 33, ref round, sizeof(int));
                     int caption = ToColorRef(Design.GlassTokens.BackdropTop); // DWMWA_CAPTION_COLOR = 35
                     DwmSetWindowAttribute(form.Handle, 35, ref caption, sizeof(int));
-                    int border = ToColorRef(Design.GlassTokens.InputBorder); // DWMWA_BORDER_COLOR = 34
+                    int border = ToColorRef(Design.GlassTokens.WindowBorder); // DWMWA_BORDER_COLOR = 34
                     DwmSetWindowAttribute(form.Handle, 34, ref border, sizeof(int));
                 }
             }

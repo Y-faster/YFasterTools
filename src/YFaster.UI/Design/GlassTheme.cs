@@ -40,9 +40,9 @@ namespace YFaster.UI.Design
                 case LinkLabel link:
                     SetTransparent(link);
                     link.ForeColor = GlassTokens.Fore;
-                    link.LinkColor = GlassTokens.Accent;
-                    link.ActiveLinkColor = GlassTokens.AccentTop;
-                    link.VisitedLinkColor = GlassTokens.Accent;
+                    link.LinkColor = GlassTokens.AccentText;
+                    link.ActiveLinkColor = GlassTokens.Fore;
+                    link.VisitedLinkColor = GlassTokens.AccentText;
                     break;
                 case Label lbl:
                     SetTransparent(lbl);
@@ -132,9 +132,9 @@ namespace YFaster.UI.Design
             btn.UseVisualStyleBackColor = false;
             if (primary)
             {
-                btn.BackColor = GlassTokens.AccentBottom;
+                btn.BackColor = GlassTokens.Accent;
                 btn.ForeColor = GlassTokens.AccentFore;
-                btn.FlatAppearance.BorderColor = GlassTokens.AccentTop;
+                btn.FlatAppearance.BorderColor = GlassTokens.Accent;
                 btn.FlatAppearance.MouseOverBackColor = GlassTokens.AccentTop;
                 btn.FlatAppearance.MouseDownBackColor = GlassTokens.AccentBottom;
             }
@@ -196,7 +196,7 @@ namespace YFaster.UI.Design
             public override Color MenuStripGradientBegin => GlassTokens.BackdropTop;
             public override Color MenuStripGradientEnd => GlassTokens.BackdropTop;
             public override Color MenuBorder => GlassTokens.GridLine;
-            public override Color MenuItemBorder => GlassTokens.Accent;
+            public override Color MenuItemBorder => GlassTokens.AccentText;
             public override Color MenuItemSelected => GlassTokens.InputHover;
             public override Color MenuItemSelectedGradientBegin => GlassTokens.InputHover;
             public override Color MenuItemSelectedGradientEnd => GlassTokens.InputHover;
@@ -209,7 +209,7 @@ namespace YFaster.UI.Design
             public override Color ButtonSelectedGradientBegin => GlassTokens.InputHover;
             public override Color ButtonSelectedGradientMiddle => GlassTokens.InputHover;
             public override Color ButtonSelectedGradientEnd => GlassTokens.InputHover;
-            public override Color ButtonSelectedBorder => GlassTokens.Accent;
+            public override Color ButtonSelectedBorder => GlassTokens.AccentText;
             public override Color ButtonPressedGradientBegin => GlassTokens.GridSelection;
             public override Color ButtonPressedGradientMiddle => GlassTokens.GridSelection;
             public override Color ButtonPressedGradientEnd => GlassTokens.GridSelection;

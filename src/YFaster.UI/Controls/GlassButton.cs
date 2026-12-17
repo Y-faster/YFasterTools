@@ -69,7 +69,7 @@ namespace YFaster.UI.Controls
                     var bottom = _pressed ? GlassTokens.AccentBottom : GlassTokens.AccentBottom;
                     using (var br = new LinearGradientBrush(Rectangle.Round(r), top, bottom, LinearGradientMode.Vertical))
                         g.FillPath(br, path);
-                    using (var pen = new Pen(Color.FromArgb(90, 255, 255, 255))) g.DrawPath(pen, path);
+                    using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255))) g.DrawPath(pen, path);
                     text = GlassTokens.AccentFore;
                 }
                 else
@@ -88,7 +88,7 @@ namespace YFaster.UI.Controls
                 {
                     var fr = RectangleF.Inflate(r, -2F, -2F);
                     using (var fp = GlassRenderer.RoundRect(fr, Math.Max(1, radius - 2)))
-                    using (var pen = new Pen(_kind == GlassButtonKind.Primary ? GlassTokens.AccentFore : GlassTokens.Accent, 1.5F))
+                    using (var pen = new Pen(_kind == GlassButtonKind.Primary ? GlassTokens.AccentFore : GlassTokens.AccentText, 1.5F))
                         g.DrawPath(pen, fp);
                 }
             }

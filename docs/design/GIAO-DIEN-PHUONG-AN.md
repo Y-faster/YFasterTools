@@ -32,7 +32,7 @@ Mặc định `ThemeHelper.Style = UiStyle.Glass`, nên mọi form kế thừa `
 
 | Tệp | Nội dung |
 |---|---|
-| `YFaster.UI/Design/GlassTokens.cs` | Toàn bộ token (màu, bo góc, kích thước, font). **Bản tạm**, chỉnh khi có token gốc KCAD. |
+| `YFaster.UI/Design/GlassTokens.cs` | Toàn bộ token (màu, bo góc, kích thước, font), theo design system KCAD đã chỉnh cho AutoCAD (mục dưới). |
 | `YFaster.UI/Design/GlassRenderer.cs` | Vẽ nền phía sau kính, khối kính, bo góc, chọn font Segoe UI Variable / Segoe UI. |
 | `YFaster.UI/Design/GlassTheme.cs` | Áp token cho control gốc (TextBox, ComboBox, DataGridView, ToolStrip...). Tag: `muted`, `primary`, `title`. |
 | `YFaster.UI/Design/GlassHost.cs` | UserControl gốc cho palette (PaletteSet) tự vẽ nền kính. |
@@ -53,3 +53,36 @@ Mặc định `ThemeHelper.Style = UiStyle.Glass`, nên mọi form kế thừa `
 - Đổi `AcApp.ShowModalDialog(form)` sang `UiHost.ShowModeless(...)` trong lệnh KS, SN, GT, TN, CAD; nút sửa bản vẽ bọc `UiHost.RunOnDocument`.
 - Thay nút/thanh tiến trình gốc trong form bộ môn bằng `GlassButton`/`GlassProgressBar` để đồng bộ hẳn.
 - Chế độ sáng cho Glass: chưa làm (hiện luôn tối).
+
+## Đối chiếu design system KCAD với AutoCAD/Civil 3D (17/12/2026)
+
+Nguồn: "Design system cho app kiểm toán áo đường" (duyệt 10/12/2026): nền than chì #111316, kính rgba(30,33,38,.40) mờ 24 px, mực #eef1f4 / #aab3bd, cam đất #b9521a chỉ cho thao tác, Plus Jakarta Sans, bo 30/18/10–12/99, hàng 28–32 px.
+
+Màu AutoCAD dùng để đo (giao diện tối 2024+): vùng vẽ #212830, panel/ribbon #3B4453; giao diện sáng: panel #F5F6F7, vùng vẽ trắng. Tỷ lệ tương phản theo WCAG 2.1 (chữ ≥ 4,5:1; viền, nút ≥ 3:1).
+
+| Cặp màu | Tỷ lệ | Kết luận |
+|---|---|---|
+| Chữ #eef1f4 / nhãn #aab3bd trên kính (nền than chì) | 15,6 / 8,3 | Đạt |
+| Chữ / nhãn trên kính tại điểm sáng nhất #36404d | 11,1 / 5,9 | Đạt |
+| Chữ trắng trên nút cam #b9521a | 4,9 | Đạt (sát), không làm nhạt cam |
+| Nút cam so với nền kính | 3,6 | Đạt |
+| Chữ cam #f29a5e trên ô nhập #23272d | 6,8 | Đạt |
+| Cửa sổ #111316 so với vùng vẽ tối #212830 | **1,25** | **Không đạt**: form nổi chìm vào bản vẽ → thêm viền cửa sổ #6B7480 (3,1:1 với vùng vẽ) |
+| Cửa sổ so với panel AutoCAD #3B4453 | 1,9 | Palette tối hơn hẳn ribbon; chấp nhận (KCAD chỉ có giao diện tối), viền tách khối |
+| Kính THẬT .40 đặt trên vùng vẽ trắng (nếu dùng Acrylic/Mica) | chữ **2,1**, nhãn **1,1** | **Không đạt** → giữ kính giả lập (nền vẽ sẵn), không cho bản vẽ hiện xuyên qua |
+| Viền ô nhập #66707c so với kính | ≈ 3,5 | Đạt (viền KCAD trắng 16% chỉ 1,3:1, không đủ cho control nhập) |
+| Dòng chọn #472D20 (cam 28% trên plate): chữ / nhãn | 11,1 / 5,9 | Đạt |
+| Trạng thái đạt #4ade80, sát ngưỡng #fbbf24, không đạt #f87171 trên kính | 10,1 / 10,6 / 6,4 | Đạt, độ sáng khác nhau |
+
+### Token đã chỉnh so với KCAD
+| Hạng mục | KCAD (web) | YFaster (WinForms trong AutoCAD) | Lý do |
+|---|---|---|---|
+| Kính | backdrop-filter thật | Kính giả lập trên nền gradient vẽ sẵn | Control gốc vẽ GDI bị thủng; kính thật trên vùng vẽ trắng chỉ 2,1:1 |
+| Viền cửa sổ | không có | #6B7480 (DWM, Windows 11) | Form nổi trên vùng vẽ tối chỉ 1,25:1 |
+| Viền ô nhập | trắng 16% | #66707C | Control nhập cần ≥ 3:1 |
+| Bo góc cửa sổ | 30 | Theo Windows 11 (8) | Cửa sổ thường không bo 30 được nếu không tự vẽ khung (mất snap, resize) |
+| Bo thẻ / ô nhập / nút | 18 / 10–12 / 99 | 14–16 / 10 / 99 | Hộp thoại rộng ~440 px, 18 quá lớn |
+| Font | Plus Jakarta Sans 13 px | Plus Jakarta Sans nếu máy đã cài, không thì Segoe UI Variable / Segoe UI 9 pt | Windows không có sẵn Plus Jakarta; TextRenderer (GDI) không dùng được font nhúng |
+| Nút | 34 px | 32 px | Khớp mật độ palette AutoCAD |
+| Màu trạng thái | chưa có mã | #4ade80 / #fbbf24 / #f87171, luôn kèm chữ | Tách với màu đào (đỏ ACI 1) / đắp (vàng ACI 2) trên bản vẽ: đó là màu bản vẽ, không dùng token giao diện |
+| Giao diện sáng (COLORTHEME=1) | không có | Chưa làm, form vẫn tối | Theo quyết định số 5 của KCAD; tương phản cửa sổ/ribbon sáng 17:1, đạt nhưng tương phản mạnh |
