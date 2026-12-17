@@ -41,6 +41,16 @@ namespace YFaster.AutoCAD.Commands
             Log.Info("Đã dựng lại tab YFaster.");
         }
 
+        [CommandMethod("YT_GIAODIEN")]
+        [RibbonCommand(Discipline.HeThong, "Mẫu giao diện", Glyph = "◈", Order = 930, Large = false,
+            Tooltip = "Xem mẫu giao diện Glass Liquid dùng chung (không khóa màn hình).",
+            Description = "Mở form mẫu giao diện Glass Liquid không modal: palette tuyến, hộp nhập kiểu Rải cọc, nút thử xuất Excel có thanh tiến trình và thông báo hỏi mở tệp (ghi tệp mẫu vào thư mục TEMP). Không đọc hay sửa bản vẽ.",
+            Access = CommandAccess.ReadOnly)]
+        public void MauGiaoDien()
+        {
+            UiHost.ShowModeless(() => new GlassGalleryForm());
+        }
+
         [CommandMethod("YT_DANHMUC")]
         [RibbonCommand(Discipline.HeThong, "Danh mục lệnh", Glyph = "≡", Order = 920, Large = false,
             Tooltip = "Xuất danh mục lệnh YFaster ra file JSON cho AI agent.",

@@ -78,10 +78,25 @@ namespace YFaster.UI.Forms
                 try
                 {
                     if (string.Equals(Path.GetExtension(dlg.FileName), ".csv", StringComparison.OrdinalIgnoreCase))
+                    {
                         resultGrid.ExportCsv(dlg.FileName);
-                    else
-                        (ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook()).Save(dlg.FileName);
-                    lblStatus.Text = "Đã lưu: " + dlg.FileName;
+                        lblStatus.Text = "Đã lưu: " + dlg.FileName;
+                        return;
+                    }
+
+                    // Dựng workbook ở luồng giao diện (nhà máy có thể đọc dữ liệu đã lấy từ bản vẽ),
+                    // chỉ phần ghi tệp chạy nền, có tiến trình và hỏi mở tệp khi xong.
+                    var wb = ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook();
+                    int rowCount = 0;
+                    foreach (var sh in wb.Sheets) rowCount += sh.Rows.Count;
+                    string summary = wb.Sheets.Count + " sheet, " + rowCount.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + " dòng";
+                    ExportRunner.Run(this, "Xuất bảng ra Excel", dlg.FileName, (temp, progress, ct) =>
+                    {
+                        progress.Report(new ExportProgress(30, "Đang ghi " + Path.GetFileName(dlg.FileName), summary));
+                        ct.ThrowIfCancellationRequested();
+                        wb.Save(temp);
+                        return summary;
+                    }, path => { if (!IsDisposed) lblStatus.Text = "Đã lưu: " + path; });
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException
                                         || ex is System.Security.SecurityException)
