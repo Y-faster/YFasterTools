@@ -35,6 +35,22 @@ Góp ý Yan 17/12/2026 (đã làm):
 - Mọi xuất Excel của GT: thanh tiến trình, thông báo xong, hỏi mở tệp (`GtExcelExport`; chuyển sang `ExportRunner` chung khi
   nhánh giao diện chung vào main).
 
+Góp ý Yan 17/12/2026 lần 2 (đã làm):
+- Rải 17 tuyến chỉ được 5: Civil 3D từ chối `SampleLine.Create` ở mọi cọc của 12 tuyến (journal: 197 ghi chú/lượt) nhưng tuyến vẫn
+  tính "đã rải". Nay: mỗi cọc thử lần lượt 2 điểm → 3 điểm qua tim → đổi tên an toàn → bề rộng 5 m → tạo theo lý trình
+  (`SampleLine.Create(name, group, station)`); `StakeoutResult.FailedCount`; bảng **Kết quả rải cọc** (`StakeoutReportForm`) theo tuyến;
+  nhật ký `%LOCALAPPDATA%\YFaster\YT_GT_COC.log` (tham số, ghi chú, lỗi Civil 3D từng cọc kèm tọa độ, hướng) để tìm nguyên nhân gốc.
+- Cọc bổ sung: chọn/xóa dòng (Xóa dòng chọn, Xóa hết, phím Delete), **Lấy điểm trên màn hình** (lý trình = chân vuông góc trên
+  tuyến gần nhất), cột Ghi chú.
+- Cọc nút giao tự phát sinh (`JunctionFinder` ở Core, `JunctionReader` đọc bản vẽ). Tim tuyến = Alignment loại Centerline/Rail lấy
+  điểm mỗi 1 m + đầu/cuối phân đoạn, lý trình tinh chỉnh bằng `Alignment.StationOffset`.
+  - `NG`: điểm giao tim tuyến được rải với mọi tim tuyến khác (kể cả tuyến không rải); nút chữ T khi đầu/cuối tuyến cách tim
+    tuyến kia ≤ 1 m (hai tuyến nối đuôi không tính).
+  - `BV`: hai đầu cung bó vỉa (tuyến Curb Return; ARC và đoạn cung polyline bán kính ≤ 50 m trên `CurbLayer`) chiếu vuông góc về
+    tim tuyến gần nhất trong `JunctionMaxOffset` (30 m); chỉ nhận cung có hai đầu về hai tuyến khác nhau.
+  - Đánh số theo lý trình trên từng tuyến; cọc trùng lý trình: NG/BV xếp sau Đầu/Cuối tuyến, trước cọc chi tiết.
+  - Hộp thoại: **Tìm cọc nút giao** xem trước trong bảng cọc bổ sung để xóa bớt rồi rải; không bấm Tìm thì lệnh tự tìm khi rải.
+
 ## Đọc hình học tuyến (`AlignmentReader` → `AlignmentGeometry`)
 
 - Duyệt `Alignment.Entities` → từng sub-entity: Line → đoạn thẳng, Arc → cung (bán kính), Spiral → chuyển tiếp; lấy lý trình đầu/cuối.
@@ -105,4 +121,6 @@ không dùng text/line thay cọc.
 2. Có bỏ cọc chi tiết quá gần cọc chính (ví dụ < 1 m, như C27 cách P1 0,28 m) không?
 3. Bảng yếu tố cong cần thêm cột nào (độ mở rộng, siêu cao isc, chiều dài đoạn chêm, phương vị)?
 4. Bề rộng Sample Line trái/phải mặc định (đang 20 m) và style/label style nào trong template của đơn vị dùng cho cọc?
-5. Bảng tọa độ cọc nút giao: chỉ cọc trên tuyến curb return, hay thêm cọc riêng của nút?
+5. Đã chốt 17/12: tự phát sinh cọc nút giao tại giao tim tuyến và đầu/cuối bó vỉa.
+6. Tên cọc nút giao: `NG1/BV1` theo tuyến hay theo tên nút?
+7. Cung bó vỉa trong bản vẽ đơn vị: Curb Return, ARC hay polyline? Layer nào?

@@ -548,6 +548,23 @@ namespace YFaster.Core.Tests
         }
 
         [Fact]
+        public void ChainedAlignments_EndToStart_NotJunction()
+        {
+            var a = Line("Doan1", 0, 0, 100, 0);
+            var b = Line("Doan2", 100.3, 0, 200, 0);
+            Assert.Empty(JunctionFinder.Find(new[] { "Doan1", "Doan2" }, new[] { a, b }, Opt()));
+        }
+
+        [Fact]
+        public void Build_TJunctionAtStart_KeepsStartName()
+        {
+            var rows = StakeoutBuilder.Build(0, 100, new List<CurveGroup>(), new StakeoutInput { DetailInterval = 0, IncludeH = false, IncludeKm = false },
+                extras: new[] { new ExtraStake { Name = "NG1", Station = 0, Kind = StakeKind.NutGiao, Note = "giao Chinh" } });
+            Assert.Equal("Đầu tuyến", rows[0].Name);
+            Assert.Contains("NG1", rows[0].Note);
+        }
+
+        [Fact]
         public void Refine_UsedWhenClose()
         {
             var a = Line("A", 0, 0, 100, 0);

@@ -341,9 +341,9 @@ namespace YFaster.Core.GiaoThong
 
         /// <summary>
         /// Thứ tự ưu tiên đặt tên khi nhiều cọc trùng lý trình (nhỏ = ưu tiên): theo giá trị StakeKind, riêng cọc nút giao và
-        /// bó vỉa ngang cọc bổ sung (đứng trước đầu/cuối tuyến và cọc chi tiết).
+        /// bó vỉa xếp sau đầu/cuối tuyến (đầu tuyến nhánh ở nút chữ T giữ tên "Đầu tuyến", NG vào ghi chú), trước cọc chi tiết.
         /// </summary>
-        public static int Rank(StakeKind k) => k == StakeKind.NutGiao || k == StakeKind.BoVia ? (int)StakeKind.BoSung : (int)k;
+        public static int Rank(StakeKind k) => k == StakeKind.NutGiao || k == StakeKind.BoVia ? (2 * (int)StakeKind.CuoiTuyen) + 1 : 2 * (int)k;
 
         /// <summary>Đoán loại cọc từ tên (Sample Line do bản cũ tạo, XData chưa ghi loại).</summary>
         public static StakeKind GuessKind(string? name)

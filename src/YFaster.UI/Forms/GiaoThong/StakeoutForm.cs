@@ -340,9 +340,14 @@ namespace YFaster.UI.Forms
                 return;
             LastInput = input;
             // Cọc nút giao đã nằm trong bảng (người dùng đã xem, xóa): không cho lệnh tự phát sinh lại
+            // Chưa bấm "Tìm cọc nút giao" (bảng chưa có cọc tự phát sinh) thì để lệnh tự tìm theo ô đã đánh dấu
             var run = Clone(input);
-            run.AutoIntersections = false;
-            run.AutoCurbReturns = false;
+            bool previewed = _gridExtra.Rows.Cast<DataGridViewRow>().Any(r => !r.IsNewRow && r.Tag is StakeKind);
+            if (previewed)
+            {
+                run.AutoIntersections = false;
+                run.AutoCurbReturns = false;
+            }
             var keep = _grid.States();
             SetBusy(true, "Đang rải cọc " + input.Alignments.Count + " tuyến...");
             _host.Run(run, summary =>
@@ -445,7 +450,7 @@ namespace YFaster.UI.Forms
             foreach (var x in stakes)
             {
                 int i = _gridExtra.Rows.Add(PickItem(_colExtraAlignment.Items, x.AlignmentName) ?? AnyAlignment, x.Name,
-                                            x.Station.ToString("0.###", CultureInfo.CurrentCulture), x.Note ?? string.Empty);
+                                            x.Station.ToString("0.####", CultureInfo.CurrentCulture), x.Note ?? string.Empty);
                 if (x.Kind.HasValue && x.Kind.Value != StakeKind.BoSung) _gridExtra.Rows[i].Tag = x.Kind.Value;
             }
         }

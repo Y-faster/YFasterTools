@@ -230,8 +230,15 @@ namespace YFaster.Civil3D.GiaoThong
             var auto = new List<ExtraStake>();
             if (input.AutoIntersections || input.AutoCurbReturns)
             {
-                auto = JunctionReader.Find(ctx, input, targets.Select(t => t.AlignmentName), batch.Notes);
-                context.Info("Tự phát sinh " + auto.Count + " cọc nút giao/bó vỉa.");
+                try
+                {
+                    auto = JunctionReader.Find(ctx, input, targets.Select(t => t.AlignmentName), batch.Notes);
+                    context.Info("Tự phát sinh " + auto.Count + " cọc nút giao/bó vỉa.");
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is Autodesk.AutoCAD.Runtime.Exception)
+                {
+                    batch.Notes.Add("Không tìm được cọc nút giao (" + ex.Message + "): rải cọc không có cọc nút giao tự động.");
+                }
             }
             for (int k = 0; k < targets.Count; k++)
             {
@@ -366,6 +373,7 @@ namespace YFaster.Civil3D.GiaoThong
             foreach (ObjectId id in group.GetSampleLineIds())
                 if (!id.IsErased && tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLine old) existing.Add(old.Name);
             StakeoutBuilder.AssignSampleLineNames(res.Stakes, existing);
+            var used = new HashSet<string>(existing.Concat(res.Stakes.Select(x => x.SampleLineName)), StringComparer.OrdinalIgnoreCase);
 
             string handle = al.Handle.ToString();
             string? firstError = null;
@@ -374,8 +382,8 @@ namespace YFaster.Civil3D.GiaoThong
             {
                 Pt2 d;
                 try { d = geom.DirectionAt(s.Station, s.Station - (2 * AlignmentGeometry.DirectionStep) >= geom.StartStation); }
-                catch (InvalidOperationException) { res.Notes.Add("Bỏ cọc " + s.Name + ": không xác định được hướng tuyến."); continue; }
-                ObjectId slId = CreateSampleLine(groupId, s, d, input, al.Name, diagnostics, ref firstError, out string? how);
+                catch (InvalidOperationException) { res.Notes.Add("Bỏ cọc " + s.Name + ": không xác định được hướng tuyến."); res.FailedCount++; continue; }
+                ObjectId slId = CreateSampleLine(groupId, s, d, input, al.Name, used, diagnostics, ref firstError, out string? how);
                 if (slId.IsNull)
                 {
                     res.FailedCount++;
@@ -428,7 +436,7 @@ namespace YFaster.Civil3D.GiaoThong
         /// vào <paramref name="diagnostics"/>. Trả ObjectId.Null nếu mọi cách đều lỗi; <paramref name="how"/> = cách dự phòng đã dùng.
         /// </summary>
         private static ObjectId CreateSampleLine(ObjectId groupId, StakeRow s, Pt2 d, StakeoutInput input, string alignmentName,
-                                                 List<string> diagnostics, ref string? firstError, out string? how)
+                                                 HashSet<string> used, List<string> diagnostics, ref string? firstError, out string? how)
         {
             how = null;
             double nx = -d.Y, ny = d.X; // pháp tuyến trái
@@ -436,23 +444,32 @@ namespace YFaster.Civil3D.GiaoThong
             Point2dCollection Pts(double left, double right) => new Point2dCollection { P(left), P(-right) };
             double l5 = Math.Min(input.SwathLeft, 5), r5 = Math.Min(input.SwathRight, 5);
             string name = s.SampleLineName;
+            // Tên dự phòng: bỏ ký tự lạ, không trùng tên đã có trong nhóm
+            string safe = new string(name.Select(ch => char.IsLetterOrDigit(ch) || ch == ' ' || ch == '-' || ch == '_' || ch == '.' ? ch : '_').ToArray()).Trim();
+            if (safe.Length == 0) safe = "Coc";
+            string renamed = safe + "_YT";
+            for (int k = 2; used.Contains(renamed); k++) renamed = safe + "_YT" + k.ToString(CultureInfo.InvariantCulture);
             var attempts = new List<(string? How, Func<ObjectId> Make)>
             {
                 (null, () => CivilDb.SampleLine.Create(name, groupId, Pts(input.SwathLeft, input.SwathRight))),
                 ("3 điểm qua tim", () => CivilDb.SampleLine.Create(name, groupId, new Point2dCollection { P(input.SwathLeft), P(0), P(-input.SwathRight) })),
-                ("đổi tên", () => CivilDb.SampleLine.Create(name + "_YT", groupId, Pts(input.SwathLeft, input.SwathRight))),
+                ("đổi tên", () => CivilDb.SampleLine.Create(renamed, groupId, Pts(input.SwathLeft, input.SwathRight))),
                 ("bề rộng 5 m", () => CivilDb.SampleLine.Create(name, groupId, Pts(l5, r5))),
                 ("tạo theo lý trình", () => CivilDb.SampleLine.Create(name, groupId, s.Station)),
             };
             foreach (var a in attempts)
             {
-                if (a.How == "bề rộng 5 m" && l5 + r5 <= 0) continue;
+                if (a.How == "bề rộng 5 m" && (l5 + r5 <= 0 || (l5 >= input.SwathLeft && r5 >= input.SwathRight))) continue;
                 try
                 {
                     var id = a.Make();
                     if (id.IsNull) continue;
                     how = a.How;
-                    if (how == "đổi tên") s.SampleLineName = name + "_YT";
+                    if (how == "đổi tên")
+                    {
+                        s.SampleLineName = renamed;
+                        used.Add(renamed);
+                    }
                     return id;
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException) && !(ex is StackOverflowException))

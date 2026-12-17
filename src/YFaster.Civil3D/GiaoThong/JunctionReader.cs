@@ -27,14 +27,15 @@ namespace YFaster.Civil3D.GiaoThong
             foreach (var al in AlignmentReader.All(ctx))
             {
                 var type = al.AlignmentType;
-                if (type == CivilDb.AlignmentType.CurbReturn)
-                {
-                    if (input.AutoCurbReturns) arcs.Add(new CurbArc(At(al, al.StartingStation), At(al, al.EndingStation), al.Name));
-                    continue;
-                }
-                if (type == CivilDb.AlignmentType.Offset) continue;
                 try
                 {
+                    if (type == CivilDb.AlignmentType.CurbReturn)
+                    {
+                        if (input.AutoCurbReturns) arcs.Add(new CurbArc(At(al, al.StartingStation), At(al, al.EndingStation), al.Name));
+                        continue;
+                    }
+                    // Chỉ tim đường (Centerline) và tim đường sắt: tuyến mép đường, chỉ giới, tuyến ống... không phải tim tuyến
+                    if (type != CivilDb.AlignmentType.Centerline && type != CivilDb.AlignmentType.Rail) continue;
                     tracks.Add(Track(al));
                     byName[al.Name] = al;
                 }
@@ -44,11 +45,18 @@ namespace YFaster.Civil3D.GiaoThong
                 }
             }
 
+            double maxR = input.CurbMaxRadius > 0 ? input.CurbMaxRadius : 50;
             if (input.AutoCurbReturns && !string.IsNullOrWhiteSpace(input.CurbLayer))
-                arcs.AddRange(LayerArcs(ctx, input.CurbLayer!.Trim(), input.CurbMaxRadius > 0 ? input.CurbMaxRadius : 50));
+            {
+                try { arcs.AddRange(LayerArcs(ctx, input.CurbLayer!.Trim(), maxR)); }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is Autodesk.AutoCAD.Runtime.Exception)
+                {
+                    notes.Add("Không đọc được cung bó vỉa trên layer \"" + input.CurbLayer + "\": " + ex.Message);
+                }
+            }
             if (input.AutoCurbReturns && arcs.Count == 0)
                 notes.Add("Không thấy cung bó vỉa: bản vẽ không có tuyến Curb Return" + (string.IsNullOrWhiteSpace(input.CurbLayer)
-                          ? " và chưa chọn layer bó vỉa." : ", layer \"" + input.CurbLayer + "\" không có ARC/cung polyline bán kính ≤ " + input.CurbMaxRadius + " m."));
+                          ? " và chưa chọn layer bó vỉa." : ", layer \"" + input.CurbLayer + "\" không có ARC/cung polyline bán kính ≤ " + maxR + " m."));
 
             double? Refine(string name, Pt2 p)
             {
@@ -109,8 +117,8 @@ namespace YFaster.Civil3D.GiaoThong
                         if (pl.GetSegmentType(i) != SegmentType.Arc) continue;
                         var a = pl.GetArcSegment2dAt(i);
                         if (a.Radius > maxRadius) continue;
-                        var p0 = pl.GetPoint2dAt(i);
-                        var p1 = pl.GetPoint2dAt((i + 1) % n);
+                        var p0 = pl.GetPoint3dAt(i); // WCS (GetPoint2dAt trả tọa độ OCS)
+                        var p1 = pl.GetPoint3dAt((i + 1) % n);
                         list.Add(new CurbArc(new Pt2(p0.X, p0.Y), new Pt2(p1.X, p1.Y), "polyline R" + a.Radius.ToString("0.##")));
                     }
                 }

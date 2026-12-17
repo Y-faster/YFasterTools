@@ -393,7 +393,7 @@ namespace YFaster.Civil3D.GiaoThong
                             foreach (var al in AlignmentReader.All(ctx))
                             {
                                 if (wanted.Count > 0 && !wanted.Contains(al.Name)) continue;
-                                if (al.AlignmentType == CivilDb.AlignmentType.CurbReturn || al.AlignmentType == CivilDb.AlignmentType.Offset) continue;
+                                if (al.AlignmentType != CivilDb.AlignmentType.Centerline && al.AlignmentType != CivilDb.AlignmentType.Rail) continue;
                                 double sta = 0, off = 0;
                                 try { al.StationOffset(p.X, p.Y, ref sta, ref off); }
                                 catch (System.Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is Autodesk.AutoCAD.Runtime.Exception) { continue; }

@@ -156,6 +156,8 @@ namespace YFaster.Core.GiaoThong
                             {
                                 var pr = line.Project(p);
                                 if (!pr.HasValue || pr.Value.Distance > EndTolerance) continue;
+                                // Hai tuyến nối đuôi (đầu/cuối chạm đầu/cuối): không phải nút giao
+                                if (Dist(p, line.Start) <= EndTolerance || Dist(p, line.End) <= EndTolerance) continue;
                                 double sa = endIsA ? sta : pr.Value.Station, sb = endIsA ? pr.Value.Station : sta;
                                 if (found.Any(f => Math.Abs(f.StationA - sa) < EndTolerance + 0.5 && Math.Abs(f.StationB - sb) < EndTolerance + 0.5)) continue;
                                 found.Add((sa, sb, p));
@@ -219,6 +221,8 @@ namespace YFaster.Core.GiaoThong
                 }
             return result.OrderBy(r => r.AlignmentName, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Station).ToList();
         }
+
+        private static double Dist(Pt2 a, Pt2 b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
 
         private static (StationTrack Track, double Station, double Offset)? Nearest(IReadOnlyList<StationTrack> tracks, Pt2 p, double max)
         {
