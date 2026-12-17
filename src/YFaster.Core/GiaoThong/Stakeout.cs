@@ -32,6 +32,17 @@ namespace YFaster.Core.GiaoThong
         CuoiTuyen = 9,
         /// <summary>Cọc chi tiết rải đều.</summary>
         ChiTiet = 10,
+        /// <summary>Sample Line người dùng tự tạo/sửa (không do YFaster rải), đọc khi xuất bảng.</summary>
+        SampleLine = 11,
+    }
+
+    [Description("Một tuyến cần rải cọc: tên tuyến, trắc dọc thiết kế, nhóm Sample Line.")]
+    public sealed class StakeoutTarget
+    {
+        [Description("Tên tuyến (Alignment).")] public string AlignmentName { get; set; } = string.Empty;
+        [Description("Tên trắc dọc thiết kế (Profile) của tuyến để lấy cao độ thiết kế. Bỏ trống = không lấy.")] public string? ProfileName { get; set; }
+        [Description("Tên Sample Line Group. Chưa có thì tạo mới trên tuyến. Bỏ trống = \"<tên tuyến> - Cọc\".")]
+        public string? SampleLineGroupName { get; set; }
     }
 
     [Description("Cọc người dùng thêm: tên và lý trình.")]
@@ -39,14 +50,16 @@ namespace YFaster.Core.GiaoThong
     {
         [Description("Tên cọc, ví dụ C.Cống1.")] public string Name { get; set; } = string.Empty;
         [Description("Lý trình (m).")] public double Station { get; set; }
+        [Description("Tuyến của cọc. Bỏ trống = tuyến duy nhất đang rải (rải nhiều tuyến thì cọc không ghi tuyến bị bỏ).")]
+        public string? AlignmentName { get; set; }
     }
 
-    [Description("Tham số YT_GT_COC: rải cọc trên tuyến và lập bảng tọa độ cọc.")]
+    [Description("Tham số YT_GT_COC: rải cọc thành Sample Line trên một hoặc nhiều tuyến cùng lúc (cùng quy tắc cọc, cùng style).")]
     public sealed class StakeoutInput
     {
-        [Description("Tên tuyến (Alignment).")] public string AlignmentName { get; set; } = string.Empty;
-        [Description("Tên trắc dọc thiết kế (Profile) của tuyến để lấy cao độ thiết kế. Bỏ trống = không lấy.")] public string? ProfileName { get; set; }
-        [Description("Tên mặt tự nhiên (Surface) để lấy cao độ tự nhiên tại cọc. Bỏ trống = không lấy.")] public string? SurfaceName { get; set; }
+        [Description("Các tuyến cần rải cọc, mỗi tuyến một trắc dọc và một nhóm Sample Line.")]
+        public List<StakeoutTarget> Alignments { get; set; } = new List<StakeoutTarget>();
+        [Description("Tên mặt tự nhiên (Surface) để lấy cao độ tự nhiên tại cọc và lấy mẫu trong nhóm. Bỏ trống = không lấy.")] public string? SurfaceName { get; set; }
         [Description("Khoảng cách cọc chi tiết trên đoạn thẳng (m), rải theo bội số lý trình. 0 = không rải.")] public double DetailInterval { get; set; } = 20;
         [Description("Khoảng cách cọc chi tiết trong đường cong (m). Bỏ trống = bằng DetailInterval. 0 = không rải trong cong.")] public double? CurveInterval { get; set; }
         [Description("Rải cọc Km (bội số 1000 m).")] public bool IncludeKm { get; set; } = true;
@@ -54,21 +67,18 @@ namespace YFaster.Core.GiaoThong
         [Description("Rải cọc chủ yếu đường cong TĐ, NĐ, P, NC, TC.")] public bool IncludeCurvePoints { get; set; } = true;
         [Description("Thêm cọc đầu tuyến, cuối tuyến.")] public bool IncludeStartEnd { get; set; } = true;
         [Description("Tiền tố tên cọc chi tiết, đánh số liên tục theo lý trình (C1, C2...). Rỗng = chỉ số (1, 2...).")] public string DetailPrefix { get; set; } = "C";
-        [Description("Cọc bổ sung (cống, cầu, giao cắt...).")] public List<ExtraStake> ExtraStakes { get; set; } = new List<ExtraStake>();
-        [Description("Tạo cọc là đối tượng Sample Line của Civil 3D (cọc động, theo tuyến) trong nhóm SampleLineGroupName.")]
+        [Description("Cọc bổ sung (cống, cầu, giao cắt...), mỗi cọc ghi tuyến của nó.")] public List<ExtraStake> ExtraStakes { get; set; } = new List<ExtraStake>();
+        [Description("Tạo cọc là đối tượng Sample Line của Civil 3D (cọc động, theo tuyến). False = chỉ tính danh sách cọc.")]
         public bool CreateSampleLines { get; set; } = true;
-        [Description("Tên Sample Line Group. Chưa có thì tạo mới trên tuyến. Bỏ trống = \"<tên tuyến> - Cọc\".")]
-        public string? SampleLineGroupName { get; set; }
-        [Description("Tên Sample Line Style có trong bản vẽ/template. Bỏ trống = style mặc định của Civil 3D.")]
+        [Description("Tên Sample Line Style có trong bản vẽ/template. Bỏ trống = style mặc định của Civil 3D. Áp cho cả cọc tạo lại.")]
         public string? SampleLineStyleName { get; set; }
-        [Description("Tên Sample Line Label Style để ghi nhãn nhóm khi nhóm được tạo mới. Bỏ trống = không tạo nhãn.")]
+        [Description("Tên Sample Line Label Style. Nhóm chưa có nhãn thì tạo nhãn; đã có thì đổi nhãn sang style này. Bỏ trống = xóa nhãn của nhóm.")]
         public string? LabelStyleName { get; set; }
         [Description("Bề rộng lấy mẫu bên trái tim tuyến (m).")] public double SwathLeft { get; set; } = 20;
         [Description("Bề rộng lấy mẫu bên phải tim tuyến (m).")] public double SwathRight { get; set; } = 20;
         [Description("Lấy mẫu mặt SurfaceName trong nhóm (để sau này tạo trắc ngang).")] public bool SampleSurface { get; set; } = true;
-        [Description("Xóa Sample Line do YFaster tạo trước đó trong cùng nhóm (và vạch/chữ cọc bản cũ của tuyến) trước khi tạo lại.")]
+        [Description("Xóa Sample Line do YFaster tạo trước đó trong cùng nhóm trước khi tạo lại. Sample Line người dùng tự tạo được giữ.")]
         public bool ReplaceOld { get; set; } = true;
-        [Description("Tệp .xlsx cần ghi bảng tọa độ cọc. Bỏ trống = không ghi.")] public string? ExcelPath { get; set; }
     }
 
     [Description("Một cọc.")]
@@ -93,10 +103,11 @@ namespace YFaster.Core.GiaoThong
         [Description("Tên Sample Line (duy nhất trong nhóm; cọc H trùng tên ở km khác thêm hậu tố Km).")] public string SampleLineName { get; set; } = string.Empty;
     }
 
-    [Description("Kết quả YT_GT_COC.")]
+    [Description("Cọc của một tuyến (kết quả rải cọc hoặc đọc lại để xuất bảng).")]
     public sealed class StakeoutResult
     {
         public string AlignmentName { get; set; } = string.Empty;
+        [Description("Trắc dọc đã lấy cao độ thiết kế (rỗng = không lấy).")] public string ProfileName { get; set; } = string.Empty;
         [Description("Lý trình đầu tuyến (m).")] public double StartStation { get; set; }
         [Description("Lý trình cuối tuyến (m).")] public double EndStation { get; set; }
         public List<StakeRow> Stakes { get; set; } = new List<StakeRow>();
@@ -104,6 +115,42 @@ namespace YFaster.Core.GiaoThong
         [Description("Tên Sample Line Group đã dùng.")] public string SampleLineGroupName { get; set; } = string.Empty;
         [Description("Số Sample Line đã tạo.")] public int CreatedCount { get; set; }
         [Description("Số đối tượng cọc cũ đã xóa.")] public int ErasedCount { get; set; }
+        public List<string> Notes { get; set; } = new List<string>();
+    }
+
+    [Description("Kết quả YT_GT_COC: từng tuyến đã rải.")]
+    public sealed class StakeoutBatchResult
+    {
+        public List<StakeoutResult> Alignments { get; set; } = new List<StakeoutResult>();
+        [Description("Tổng số cọc.")] public int StakeCount { get; set; }
+        [Description("Tổng số Sample Line đã tạo.")] public int CreatedCount { get; set; }
+        [Description("Tuyến bị bỏ (lỗi) và lý do.")] public List<string> Notes { get; set; } = new List<string>();
+    }
+
+    [Description("Một tuyến cần xuất bảng: tuyến, nhóm Sample Line chứa cọc đã chốt, trắc dọc thiết kế.")]
+    public sealed class StakeExportTarget
+    {
+        [Description("Tên tuyến (Alignment).")] public string AlignmentName { get; set; } = string.Empty;
+        [Description("Nhóm Sample Line chứa cọc. Bỏ trống = nhóm do YT_GT_COC tạo (\"<tuyến> - Cọc\"), không có thì nhóm đầu tiên.")]
+        public string? SampleLineGroupName { get; set; }
+        [Description("Trắc dọc thiết kế lấy cao độ TK. null = trắc dọc đã dùng khi rải cọc (ghi trong nhóm); chuỗi rỗng = không lấy.")]
+        public string? ProfileName { get; set; }
+    }
+
+    [Description("Tham số YT_GT_BANGCOC: xuất bảng tọa độ cọc của các tuyến từ Sample Line đã chốt (kể cả cọc người dùng sửa, thêm tay).")]
+    public sealed class StakeExportInput
+    {
+        [Description("Các tuyến cần xuất. Rỗng = mọi tuyến có nhóm Sample Line.")]
+        public List<StakeExportTarget> Alignments { get; set; } = new List<StakeExportTarget>();
+        [Description("Mặt tự nhiên (Surface) lấy cao độ TN tại cọc. Bỏ trống = không lấy.")] public string? SurfaceName { get; set; }
+        [Description("Tệp .xlsx cần ghi: sheet TỔNG HỢP và mỗi tuyến một sheet. Bỏ trống = không ghi.")] public string? ExcelPath { get; set; }
+    }
+
+    [Description("Kết quả YT_GT_BANGCOC.")]
+    public sealed class StakeExportResult
+    {
+        public List<StakeoutResult> Alignments { get; set; } = new List<StakeoutResult>();
+        [Description("Tổng số cọc.")] public int StakeCount { get; set; }
         [Description("Tệp .xlsx đã ghi.")] public string ExcelPath { get; set; } = string.Empty;
         public List<string> Notes { get; set; } = new List<string>();
     }
@@ -124,7 +171,7 @@ namespace YFaster.Core.GiaoThong
         /// (bỏ tên cọc chi tiết). Cọc ngoài [đầu, cuối] tuyến bị bỏ, có ghi chú.
         /// </summary>
         public static List<StakeRow> Build(double startStation, double endStation, IReadOnlyList<CurveGroup> curves,
-                                           StakeoutInput options, List<string>? notes = null)
+                                           StakeoutInput options, List<string>? notes = null, IEnumerable<ExtraStake>? extras = null)
         {
             if (options == null) throw new ArgumentNullException(nameof(options));
             if (!(endStation > startStation)) throw new ArgumentException("Lý trình cuối phải lớn hơn lý trình đầu.");
@@ -176,7 +223,7 @@ namespace YFaster.Core.GiaoThong
                 }
             }
 
-            foreach (var x in options.ExtraStakes ?? new List<ExtraStake>())
+            foreach (var x in extras ?? options.ExtraStakes ?? new List<ExtraStake>())
             {
                 if (x == null) continue;
                 string name = string.IsNullOrWhiteSpace(x.Name) ? "Cọc bổ sung" : x.Name.Trim();
@@ -228,6 +275,52 @@ namespace YFaster.Core.GiaoThong
                 prev = r.Station;
             }
             return rows;
+        }
+
+        /// <summary>
+        /// Cọc bổ sung của một tuyến: cọc ghi đúng tên tuyến; cọc không ghi tuyến chỉ nhận khi đang rải đúng một tuyến
+        /// (rải nhiều tuyến: bỏ, ghi chú một lần vào <paramref name="notes"/>).
+        /// </summary>
+        public static List<ExtraStake> ExtrasFor(StakeoutInput input, string alignmentName, List<string>? notes = null)
+        {
+            if (input == null) throw new ArgumentNullException(nameof(input));
+            int targets = input.Alignments?.Count ?? 0;
+            var res = new List<ExtraStake>();
+            int dropped = 0;
+            foreach (var x in input.ExtraStakes ?? new List<ExtraStake>())
+            {
+                if (x == null) continue;
+                if (string.IsNullOrWhiteSpace(x.AlignmentName))
+                {
+                    if (targets <= 1) res.Add(x);
+                    else dropped++;
+                }
+                else if (string.Equals(x.AlignmentName!.Trim(), alignmentName?.Trim(), StringComparison.OrdinalIgnoreCase)) res.Add(x);
+            }
+            if (dropped > 0 && notes != null)
+                notes.Add(dropped + " cọc bổ sung không ghi tuyến: bỏ vì đang rải " + targets + " tuyến.");
+            return res;
+        }
+
+        /// <summary>
+        /// Sắp cọc theo lý trình, đánh lại STT, lý trình dạng chữ, khoảng cách lẻ và cộng dồn từ <paramref name="startStation"/>
+        /// (dùng khi đọc lại Sample Line đã chốt: người dùng có thể đã dời, thêm, xóa cọc).
+        /// </summary>
+        public static List<StakeRow> Renumber(IEnumerable<StakeRow> rows, double startStation)
+        {
+            if (rows == null) throw new ArgumentNullException(nameof(rows));
+            var list = rows.Where(r => r != null).OrderBy(r => r.Station).ThenBy(r => r.Kind).ToList();
+            double prev = startStation;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                r.No = i + 1;
+                r.StationText = StationFormatter.Format(r.Station);
+                r.Distance = r.Station - prev;
+                r.Cumulative = r.Station - startStation;
+                prev = r.Station;
+            }
+            return list;
         }
 
         private static void AddMultiples(double start, double end, double step, Func<double, bool> accept, Action<double, StakeKind, string> add)
@@ -282,6 +375,7 @@ namespace YFaster.Core.GiaoThong
                 case StakeKind.BoSung: return "Bổ sung";
                 case StakeKind.DauTuyen: return "Đầu tuyến";
                 case StakeKind.CuoiTuyen: return "Cuối tuyến";
+                case StakeKind.SampleLine: return "Sample Line";
                 default: return "Chi tiết";
             }
         }
@@ -312,6 +406,45 @@ namespace YFaster.Core.GiaoThong
         {
             if (res == null) throw new ArgumentNullException(nameof(res));
             var wb = new XlsxWorkbook();
+            AddSheet(wb, res);
+            return wb;
+        }
+
+        /// <summary>Tiêu đề cột sheet TỔNG HỢP.</summary>
+        public static readonly string[] SummaryHeaders =
+        {
+            "STT", "Tuyến", "Nhóm Sample Line", "Trắc dọc TK", "Lý trình đầu", "Lý trình cuối", "Chiều dài (m)", "Số cọc", "Ghi chú",
+        };
+
+        /// <summary>Nhiều tuyến: sheet TỔNG HỢP (một dòng mỗi tuyến, dòng TỔNG) rồi mỗi tuyến một sheet.</summary>
+        public static XlsxWorkbook ToWorkbook(IEnumerable<StakeoutResult> alignments)
+        {
+            if (alignments == null) throw new ArgumentNullException(nameof(alignments));
+            var list = alignments.Where(a => a != null).ToList();
+            var wb = new XlsxWorkbook();
+            var sum = wb.AddSheet("TONG HOP");
+            sum.TitleLines.Add("BẢNG TỔNG HỢP CỌC CÁC TUYẾN");
+            sum.TitleLines.Add(list.Count + " tuyến. Chi tiết tọa độ, cao độ mỗi tuyến ở sheet cùng tên.");
+            sum.Headers.AddRange(SummaryHeaders);
+            sum.ColumnFormats[6] = "0.00";
+            sum.ColumnWidths[0] = 6;
+            sum.ColumnWidths[1] = 22;
+            sum.ColumnWidths[2] = 22;
+            sum.ColumnWidths[3] = 16;
+            sum.ColumnWidths[4] = 14;
+            sum.ColumnWidths[5] = 14;
+            sum.ColumnWidths[8] = 30;
+            int no = 0;
+            foreach (var a in list)
+                sum.AddRow(++no, a.AlignmentName, a.SampleLineGroupName, a.ProfileName, StationFormatter.Format(a.StartStation),
+                           StationFormatter.Format(a.EndStation), a.EndStation - a.StartStation, a.Stakes.Count, string.Join("; ", a.Notes));
+            sum.AddRow(null, "TỔNG", null, null, null, null, list.Sum(a => a.EndStation - a.StartStation), list.Sum(a => a.Stakes.Count)).Bold = true;
+            foreach (var a in list) AddSheet(wb, a);
+            return wb;
+        }
+
+        private static void AddSheet(XlsxWorkbook wb, StakeoutResult res)
+        {
             var sh = wb.AddSheet(string.IsNullOrWhiteSpace(res.AlignmentName) ? "Toa do coc" : res.AlignmentName);
             sh.TitleLines.Add("BẢNG TỌA ĐỘ CỌC: " + res.AlignmentName);
             sh.TitleLines.Add("Lý trình " + StationFormatter.Format(res.StartStation) + " – " + StationFormatter.Format(res.EndStation)
@@ -333,7 +466,6 @@ namespace YFaster.Core.GiaoThong
             foreach (var s in res.Stakes)
                 sh.AddRow(s.No, s.Name, s.StationText, s.Distance, s.Cumulative, s.Northing, s.Easting, s.ExistingZ, s.DesignZ, s.Height,
                           StakeoutBuilder.KindText(s.Kind), s.Note);
-            return wb;
         }
     }
 }

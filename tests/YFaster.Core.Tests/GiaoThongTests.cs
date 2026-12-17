@@ -355,6 +355,61 @@ namespace YFaster.Core.Tests
         }
 
         [Fact]
+        public void ExtrasFor_ByAlignment()
+        {
+            var one = new StakeoutInput
+            {
+                Alignments = { new StakeoutTarget { AlignmentName = "T1" } },
+                ExtraStakes = { new ExtraStake { Name = "Cống", Station = 50 }, new ExtraStake { Name = "Cầu", Station = 80, AlignmentName = "t2" } },
+            };
+            // Một tuyến: cọc không ghi tuyến được nhận, cọc của tuyến khác bị bỏ
+            Assert.Equal(new[] { "Cống" }, StakeoutBuilder.ExtrasFor(one, "T1").Select(x => x.Name));
+
+            one.Alignments.Add(new StakeoutTarget { AlignmentName = "T2" });
+            var notes = new List<string>();
+            Assert.Empty(StakeoutBuilder.ExtrasFor(one, "T1", notes));
+            Assert.Single(notes);
+            Assert.Equal(new[] { "Cầu" }, StakeoutBuilder.ExtrasFor(one, "T2").Select(x => x.Name));
+            var rows = StakeoutBuilder.Build(0, 100, new List<CurveGroup>(), one, null, StakeoutBuilder.ExtrasFor(one, "T2"));
+            Assert.Contains(rows, r => r.Name == "Cầu" && r.Kind == StakeKind.BoSung);
+            Assert.DoesNotContain(rows, r => r.Name == "Cống");
+        }
+
+        [Fact]
+        public void Renumber_SortsAndRecomputesDistances()
+        {
+            var rows = StakeoutBuilder.Renumber(new[]
+            {
+                new StakeRow { Name = "C2", Station = 140, Kind = StakeKind.ChiTiet },
+                new StakeRow { Name = "Cọc tay", Station = 125.5, Kind = StakeKind.SampleLine },
+                new StakeRow { Name = "H1", Station = 100, Kind = StakeKind.H },
+            }, 0);
+            Assert.Equal(new[] { "H1", "Cọc tay", "C2" }, rows.Select(r => r.Name));
+            Assert.Equal(new[] { 1, 2, 3 }, rows.Select(r => r.No));
+            Assert.Equal(100, rows[0].Distance, 9);
+            Assert.Equal(25.5, rows[1].Distance, 9);
+            Assert.Equal(14.5, rows[2].Distance, 9);
+            Assert.Equal(140, rows[2].Cumulative, 9);
+            Assert.Equal("Km0+125.50", rows[1].StationText);
+            Assert.Equal("Sample Line", StakeoutBuilder.KindText(StakeKind.SampleLine));
+        }
+
+        [Fact]
+        public void Workbook_ManyAlignments_SummaryFirst()
+        {
+            var a = new StakeoutResult { AlignmentName = "RD_D24", SampleLineGroupName = "RD_D24 - Cọc", ProfileName = "TK_24", EndStation = 250,
+                                         Stakes = { new StakeRow { No = 1, Name = "Km0" }, new StakeRow { No = 2, Name = "H1" } } };
+            var b = new StakeoutResult { AlignmentName = "RD_A3-A1", StartStation = 10, EndStation = 110, Stakes = { new StakeRow { No = 1, Name = "H1" } } };
+            var wb = StakeTable.ToWorkbook(new[] { a, b });
+            Assert.Equal(3, wb.Sheets.Count);
+            Assert.Equal("TONG HOP", wb.Sheets[0].Name);
+            Assert.Equal(StakeTable.SummaryHeaders.Length, wb.Sheets[0].Headers.Count);
+            Assert.Equal("BẢNG TỌA ĐỘ CỌC: RD_D24", wb.Sheets[1].TitleLines[0]);
+            Assert.Equal("BẢNG TỌA ĐỘ CỌC: RD_A3-A1", wb.Sheets[2].TitleLines[0]);
+            using (var ms = new System.IO.MemoryStream()) wb.Save(ms);
+        }
+
+        [Fact]
         public void SampleLineNames_Unique()
         {
             var rows = StakeoutBuilder.Build(0, 2150, new List<CurveGroup>(), new StakeoutInput { DetailInterval = 0, IncludeStartEnd = false });
@@ -369,6 +424,9 @@ namespace YFaster.Core.Tests
         [Theory]
         [InlineData(typeof(StakeoutInput))]
         [InlineData(typeof(StakeoutResult))]
+        [InlineData(typeof(StakeoutBatchResult))]
+        [InlineData(typeof(StakeExportInput))]
+        [InlineData(typeof(StakeExportResult))]
         [InlineData(typeof(CurveTableInput))]
         [InlineData(typeof(CurveTableResult))]
         public void Dto_SchemaAndRoundTrip(Type t)
@@ -381,8 +439,13 @@ namespace YFaster.Core.Tests
         [Fact]
         public void StakeoutInput_FromJson()
         {
-            var i = JsonDto.Deserialize<StakeoutInput>("{\"alignmentName\":\"T1\",\"detailInterval\":25,\"extraStakes\":[{\"name\":\"Cống\",\"station\":120.5}]}");
-            Assert.Equal("T1", i.AlignmentName);
+            var i = JsonDto.Deserialize<StakeoutInput>("{\"alignments\":[{\"alignmentName\":\"T1\",\"profileName\":\"TK\"},{\"alignmentName\":\"T2\"}],"
+                + "\"detailInterval\":25,\"extraStakes\":[{\"name\":\"Cống\",\"station\":120.5,\"alignmentName\":\"T2\"}]}");
+            Assert.Equal(2, i.Alignments.Count);
+            Assert.Equal("T1", i.Alignments[0].AlignmentName);
+            Assert.Equal("TK", i.Alignments[0].ProfileName);
+            Assert.Null(i.Alignments[1].SampleLineGroupName);
+            Assert.Equal("T2", i.ExtraStakes[0].AlignmentName);
             Assert.Equal(25, i.DetailInterval);
             Assert.Equal(120.5, i.ExtraStakes[0].Station);
             Assert.True(i.IncludeKm);

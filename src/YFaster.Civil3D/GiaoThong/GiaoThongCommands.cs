@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
@@ -19,27 +23,35 @@ using CivilDb = Autodesk.Civil.DatabaseServices;
 
 namespace YFaster.Civil3D.GiaoThong
 {
-    /// <summary>Lệnh giao diện nhóm Giao thông GĐ2: rải cọc, bảng yếu tố cong.</summary>
+    /// <summary>
+    /// Lệnh giao diện nhóm Giao thông GĐ2: rải cọc (nhiều tuyến), xuất bảng tọa độ cọc, bảng yếu tố cong.
+    /// Mọi hộp thoại không modal (quy tắc Yan 17/12/2026): vẫn thao tác được bản vẽ khi hộp thoại mở; thao tác ghi bản vẽ
+    /// chạy qua <c>ExecuteInCommandContextAsync</c> (khóa bản vẽ, một nhóm Undo, chọn được đối tượng trên màn hình).
+    /// </summary>
     public sealed class GiaoThongCommands
     {
         private static readonly CultureInfo Cu = CultureInfo.CurrentCulture;
 
         // Tham số lần chạy trước trong phiên làm việc (không ghi ra đĩa).
         private static StakeoutInput _lastStakeout = new StakeoutInput();
+        private static StakeExportInput _lastExport = new StakeExportInput();
+
+        // Mỗi lệnh một hộp thoại đang mở; gọi lại lệnh thì đưa hộp thoại lên trước.
+        private static StakeoutForm? _stakeoutForm;
+        private static StakeExportForm? _exportForm;
 
         [CommandMethod("YT_GT_COC", CommandFlags.UsePickSet)]
         [RibbonCommand(Discipline.GiaoThong, "Rải\ncọc", Glyph = "K", Order = 20,
-            TooltipTitle = "Rải cọc và bảng tọa độ cọc",
-            Tooltip = "Rải cọc Km, H, TĐ/NĐ/P/NC/TC, cọc chi tiết và cọc bổ sung thành Sample Line Civil 3D (chọn style từ template); bảng tọa độ + cao độ TN/TK, xuất Excel.",
-            Description = "Rải cọc trên tuyến (Alignment) AlignmentName: cọc Km (bội 1000 m), H1..H9 (bội 100 m), cọc chủ yếu đường cong "
-                + "TĐn/NĐn/Pn/NCn/TCn (n = số đỉnh), đầu/cuối tuyến, cọc chi tiết theo bội số DetailInterval trên đoạn thẳng và CurveInterval "
-                + "trong cong (đánh số DetailPrefix + số thứ tự), cọc bổ sung ExtraStakes. Cọc trùng lý trình (≤ 5 mm) gộp, giữ tên ưu tiên "
-                + "Km > H > đường cong > bổ sung > đầu/cuối > chi tiết. Bảng: STT, tên, lý trình, khoảng cách lẻ/cộng dồn, X (Bắc), Y (Đông), "
-                + "cao độ tự nhiên từ mặt SurfaceName, cao độ thiết kế từ trắc dọc ProfileName, đào/đắp. CreateSampleLines = true tạo mỗi cọc "
-                + "một Sample Line (tên = tên cọc, bề rộng SwathLeft/SwathRight) trong Sample Line Group SampleLineGroupName (chưa có thì tạo), "
-                + "style SampleLineStyleName, nhãn nhóm mới LabelStyleName, lấy mẫu mặt SurfaceName nếu SampleSurface; ReplaceOld xóa Sample Line "
-                + "do YFaster tạo trước đó trong nhóm. ExcelPath: ghi .xlsx. Chưa xét phương trình lý trình (station equation). "
-                + "Ghi vào bản vẽ khi CreateSampleLines.",
+            TooltipTitle = "Rải cọc (một hoặc nhiều tuyến)",
+            Tooltip = "Rải cọc Km, H, TĐ/NĐ/P/NC/TC, cọc chi tiết, cọc bổ sung thành Sample Line Civil 3D (style, label style từ template) cho nhiều tuyến cùng lúc. Chọn tuyến trong bảng hoặc trên màn hình; bảng hiện tuyến nào chưa rải.",
+            Description = "Rải cọc trên các tuyến Alignments (mỗi tuyến: trắc dọc ProfileName, nhóm SampleLineGroupName, mặc định \"<tuyến> - Cọc\"): "
+                + "cọc Km (bội 1000 m), H1..H9 (bội 100 m), cọc chủ yếu đường cong TĐn/NĐn/Pn/NCn/TCn (n = số đỉnh), đầu/cuối tuyến, cọc chi tiết "
+                + "theo bội số DetailInterval trên đoạn thẳng và CurveInterval trong cong (tên DetailPrefix + số thứ tự), cọc bổ sung ExtraStakes "
+                + "(mỗi cọc ghi tuyến). Cọc trùng lý trình (≤ 5 mm) gộp, giữ tên ưu tiên Km > H > đường cong > bổ sung > đầu/cuối > chi tiết. "
+                + "Mỗi cọc một Sample Line (tên = tên cọc, bề rộng SwathLeft/SwathRight), style SampleLineStyleName; nhãn nhóm theo LabelStyleName "
+                + "(rải lại thì đổi nhãn đang có sang style mới; bỏ trống = xóa nhãn); lấy mẫu mặt SurfaceName nếu SampleSurface. ReplaceOld xóa "
+                + "Sample Line do YFaster tạo trước đó trong nhóm, giữ Sample Line người dùng vẽ tay. Tuyến lỗi bị bỏ, tuyến khác vẫn rải. "
+                + "Không xuất Excel: dùng YT_GT_BANGCOC sau khi chốt cọc. Chưa xét phương trình lý trình (station equation).",
             Access = CommandAccess.Write,
             Service = typeof(StakeoutService))]
         public void RaiCoc()
@@ -47,59 +59,87 @@ namespace YFaster.Civil3D.GiaoThong
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             var ed = doc?.Editor;
             if (ed == null) return;
+            var picked = PickedAlignmentNames(ed, doc!.Database);
 
-            // Tuyến, trắc dọc, mặt, nhóm Sample Line, style (từ template) để điền hộp thoại
-            var choices = new StakeoutFormChoices();
-            string? picked = PickedAlignmentName(ed, doc!.Database);
-            using (doc.LockDocument())
-            using (var tr = doc.TransactionManager.StartTransaction())
+            if (_stakeoutForm != null && !_stakeoutForm.IsDisposed)
             {
-                var ctx = new AcadServiceContext(doc, tr, true);
-                foreach (var a in AlignmentReader.All(ctx))
-                {
-                    choices.Alignments.Add(a.Name);
-                    choices.Profiles[a.Name] = AlignmentReader.ProfileNames(tr, a);
-                    choices.Groups[a.Name] = AlignmentReader.SampleLineGroupNames(tr, a);
-                }
-                choices.Surfaces.AddRange(CivilHelpers.SurfaceNames(ctx));
-                var civil = CivilHelpers.CivilDoc(ctx);
-                choices.SampleLineStyles.AddRange(AlignmentReader.StyleNames(tr, civil.Styles.SampleLineStyles));
-                choices.LabelStyles.AddRange(AlignmentReader.StyleNames(tr, civil.Styles.LabelStyles.SampleLineLabelStyles.LabelStyles));
-                tr.Commit();
+                _stakeoutForm.CheckAlignments(picked);
+                _stakeoutForm.Activate();
+                return;
             }
-            if (choices.Alignments.Count == 0)
+
+            var host = new Host(doc);
+            StakeoutFormChoices first;
+            try { first = host.LoadChoices(); }
+            catch (ServiceException ex) { ed.WriteMessage("\n[YFaster] " + ex.Message); return; }
+            if (first.Alignments.Count == 0)
             {
                 ed.WriteMessage("\n[YFaster] Bản vẽ không có tuyến (Alignment) nào.");
                 return;
             }
 
             var initial = Clone(_lastStakeout);
-            if (picked != null && !string.Equals(picked, initial.AlignmentName, System.StringComparison.OrdinalIgnoreCase))
-            {
-                initial.AlignmentName = picked;
-                initial.SampleLineGroupName = null; // nhóm của tuyến khác
-            }
+            // Tuyến chọn sẵn thay cho tuyến lần trước
+            if (picked.Count > 0) initial.Alignments = picked.Select(n => new StakeoutTarget { AlignmentName = n }).ToList();
             HostInfo.ApplyThemeToUi();
-            StakeoutInput input;
-            using (var form = new StakeoutForm(choices, initial))
+            var form = new StakeoutForm(host, initial);
+            host.Owner = form;
+            form.FormClosed += (s, e) =>
             {
-                if (AcApp.ShowModalDialog(form) != System.Windows.Forms.DialogResult.OK || form.Result == null) return;
-                input = form.Result;
+                if (form.LastInput != null) _lastStakeout = Clone(form.LastInput);
+                _stakeoutForm = null;
+            };
+            _stakeoutForm = form;
+            AcApp.ShowModelessDialog(form);
+        }
+
+        [CommandMethod("YT_GT_BANGCOC", CommandFlags.UsePickSet)]
+        [RibbonCommand(Discipline.GiaoThong, "Xuất bảng\ntọa độ cọc", Glyph = "X", Order = 25,
+            TooltipTitle = "Xuất bảng tọa độ cọc (sau khi chốt cọc)",
+            Tooltip = "Đọc Sample Line đã chốt của các tuyến (kể cả cọc dời, đổi tên, thêm tay; tuyến nút giao), lập bảng tọa độ + cao độ TN/TK và xuất một tệp Excel: sheet TỔNG HỢP và mỗi tuyến một sheet.",
+            Description = "Xuất bảng tọa độ cọc của các tuyến Alignments từ Sample Line hiện có trong nhóm SampleLineGroupName (bỏ trống = nhóm cọc "
+                + "do YT_GT_COC tạo, không có thì nhóm đầu tiên). Mỗi Sample Line một cọc: tên (tên cọc YFaster hoặc tên Sample Line nếu đã đổi), "
+                + "lý trình, khoảng cách lẻ/cộng dồn, X (Bắc), Y (Đông) tại tim tuyến, cao độ tự nhiên từ mặt SurfaceName, cao độ thiết kế từ trắc "
+                + "dọc ProfileName (null = trắc dọc đã dùng khi rải), đào/đắp. Alignments rỗng = mọi tuyến có nhóm Sample Line. ExcelPath: ghi .xlsx "
+                + "(TỔNG HỢP + mỗi tuyến một sheet). Chỉ đọc bản vẽ.",
+            Access = CommandAccess.ReadOnly,
+            Service = typeof(StakeExportService))]
+        public void BangCoc()
+        {
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            var ed = doc?.Editor;
+            if (ed == null) return;
+            var picked = PickedAlignmentNames(ed, doc!.Database);
+
+            if (_exportForm != null && !_exportForm.IsDisposed)
+            {
+                _exportForm.CheckAlignments(picked);
+                _exportForm.Activate();
+                return;
             }
-            _lastStakeout = Clone(input);
 
-            var res = KhaoSatCommands.Run(ed, "YT_GT_COC", () => ServiceRunner.Run(new StakeoutService(), input));
-            if (res == null || res.Stakes.Count == 0) return;
+            var host = new Host(doc);
+            StakeoutFormChoices first;
+            try { first = host.LoadChoices(); }
+            catch (ServiceException ex) { ed.WriteMessage("\n[YFaster] " + ex.Message); return; }
+            if (first.Alignments.Count == 0)
+            {
+                ed.WriteMessage("\n[YFaster] Bản vẽ không có tuyến (Alignment) nào.");
+                return;
+            }
 
-            string footer = res.Stakes.Count + " cọc · " + res.CurveCount + " đường cong · Dài " + (res.EndStation - res.StartStation).ToString("N2", Cu) + " m";
+            var initial = YFaster.Core.Json.JsonDto.Deserialize<StakeExportInput>(YFaster.Core.Json.JsonDto.Serialize(_lastExport));
+            if (picked.Count > 0) initial.Alignments = picked.Select(n => new StakeExportTarget { AlignmentName = n }).ToList();
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm("Bảng tọa độ cọc: " + res.AlignmentName,
-                       "Lý trình " + StationFormatter.Format(res.StartStation) + " – " + StationFormatter.Format(res.EndStation) + ". X hướng Bắc, Y hướng Đông.",
-                       StakeTable.Headers, StakeTable.Rows(res.Stakes, Cu), footer))
+            var form = new StakeExportForm(host, initial);
+            host.Owner = form;
+            form.FormClosed += (s, e) =>
             {
-                form.ExcelWorkbookFactory = () => StakeTable.ToWorkbook(res);
-                AcApp.ShowModalDialog(form);
-            }
+                if (form.LastInput != null) _lastExport = form.LastInput;
+                _exportForm = null;
+            };
+            _exportForm = form;
+            AcApp.ShowModelessDialog(form);
         }
 
         [CommandMethod("YT_GT_CONG", CommandFlags.UsePickSet)]
@@ -120,17 +160,21 @@ namespace YFaster.Civil3D.GiaoThong
             if (ed == null) return;
 
             var input = new CurveTableInput();
-            string? picked = PickedAlignmentName(ed, doc!.Database);
-            if (picked == null)
+            var picked = PickedAlignmentNames(ed, doc!.Database);
+            if (picked.Count == 0)
             {
                 var o = new PromptEntityOptions("\nChọn tuyến (Enter = mọi tuyến): ") { AllowNone = true };
                 o.SetRejectMessage("\nĐối tượng không phải tuyến (Alignment).");
                 o.AddAllowedClass(typeof(CivilDb.Alignment), false);
                 var r = ed.GetEntity(o);
-                if (r.Status == PromptStatus.OK) picked = NameOf(doc.Database, r.ObjectId);
+                if (r.Status == PromptStatus.OK)
+                {
+                    string? n = NameOf(doc.Database, r.ObjectId);
+                    if (n != null) picked.Add(n);
+                }
                 else if (r.Status != PromptStatus.None) return;
             }
-            if (picked != null) input.AlignmentNames.Add(picked);
+            input.AlignmentNames.AddRange(picked);
 
             var res = KhaoSatCommands.Run(ed, "YT_GT_CONG", () => ServiceRunner.Run(new CurveTableService(), input));
             if (res == null) return;
@@ -141,26 +185,193 @@ namespace YFaster.Civil3D.GiaoThong
             }
 
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm("Bảng yếu tố cong",
+            // Không modal: xem bảng song song với bản vẽ; form tự hủy khi đóng
+            var form = new TableResultForm("Bảng yếu tố cong",
                        res.AlignmentCount + " tuyến. α góc chuyển hướng, T tiếp tuyến, P phân cự, K chiều dài cong (kể cả chuyển tiếp).",
-                       CurveTable.Headers, CurveTable.Rows(res.Curves, Cu), res.Curves.Count + " đường cong"))
+                       CurveTable.Headers, CurveTable.Rows(res.Curves, Cu), res.Curves.Count + " đường cong")
             {
-                form.ExcelWorkbookFactory = () => CurveTable.ToWorkbook(res);
-                AcApp.ShowModalDialog(form);
+                ExcelWorkbookFactory = () => CurveTable.ToWorkbook(res),
+            };
+            AcApp.ShowModelessDialog(form);
+        }
+
+        // ---------- phía AutoCAD của hộp thoại không modal ----------
+
+        /// <summary>Gắn với bản vẽ lúc mở hộp thoại; mọi thao tác chạy trong ngữ cảnh lệnh của bản vẽ đó.</summary>
+        private sealed class Host : IStakeoutHost, IStakeExportHost
+        {
+            private readonly Document _doc;
+
+            public Host(Document doc)
+            {
+                _doc = doc;
+            }
+
+            private System.Windows.Forms.Form? _owner;
+
+            /// <summary>Hộp thoại dùng host này. Đóng bản vẽ thì đóng hộp thoại (không để hộp thoại trỏ vào bản vẽ đã đóng).</summary>
+            public System.Windows.Forms.Form? Owner
+            {
+                get => _owner;
+                set
+                {
+                    _owner = value;
+                    if (value == null) return;
+                    DocumentCollectionEventHandler onClose = (s, e) =>
+                    {
+                        if (e.Document == _doc && !value.IsDisposed) value.Close();
+                    };
+                    AcApp.DocumentManager.DocumentToBeDestroyed += onClose;
+                    value.FormClosed += (s, e) => AcApp.DocumentManager.DocumentToBeDestroyed -= onClose;
+                }
+            }
+
+            public StakeoutFormChoices LoadChoices()
+            {
+                var choices = new StakeoutFormChoices { DocumentName = Path.GetFileName(_doc.Name) };
+                using (_doc.LockDocument())
+                using (var tr = _doc.TransactionManager.StartTransaction())
+                {
+                    var ctx = new AcadServiceContext(_doc, tr, true);
+                    foreach (var a in AlignmentReader.All(ctx))
+                    {
+                        choices.Alignments.Add(a.Name);
+                        choices.Profiles[a.Name] = AlignmentReader.ProfileNames(tr, a);
+                        choices.Groups[a.Name] = AlignmentReader.SampleLineGroupNames(tr, a);
+                        choices.Status[a.Name] = AlignmentReader.StakeStatus(tr, a);
+                        var g = AlignmentReader.FindGroup(tr, a, null);
+                        var gx = g == null ? null : StakeXData.ReadGroup(g);
+                        if (gx != null)
+                        {
+                            choices.StakeGroups[a.Name] = g!.Name;
+                            choices.LastProfiles[a.Name] = gx.Value.Profile;
+                        }
+                    }
+                    choices.Surfaces.AddRange(CivilHelpers.SurfaceNames(ctx));
+                    var civil = CivilHelpers.CivilDoc(ctx);
+                    choices.SampleLineStyles.AddRange(AlignmentReader.StyleNames(tr, civil.Styles.SampleLineStyles));
+                    choices.LabelStyles.AddRange(AlignmentReader.StyleNames(tr, civil.Styles.LabelStyles.SampleLineLabelStyles.LabelStyles));
+                    tr.Abort();
+                }
+                return choices;
+            }
+
+            public void PickAlignments(Action<IReadOnlyList<string>> done)
+            {
+                InCommandContext(() =>
+                {
+                    var names = new List<string>();
+                    Autodesk.AutoCAD.Internal.Utils.SetFocusToDwgView();
+                    var o = new PromptSelectionOptions { MessageForAdding = "\nChọn các tuyến (Alignment), Enter để xong: " };
+                    var r = _doc.Editor.GetSelection(o);
+                    if (r.Status == PromptStatus.OK && r.Value != null)
+                        foreach (var id in r.Value.GetObjectIds())
+                        {
+                            string? n = NameOf(_doc.Database, id);
+                            if (n != null && !names.Contains(n, StringComparer.OrdinalIgnoreCase)) names.Add(n);
+                        }
+                    return names;
+                }, names => done(names ?? new List<string>()));
+            }
+
+            public void Run(StakeoutInput input, Action<string?> done)
+            {
+                InCommandContext(() =>
+                {
+                    var service = new StakeoutService();
+                    StakeoutBatchResult? res;
+                    using (var p = ProgressDialog.Start("Rải cọc", Owner))
+                    {
+                        service.Progress = (i, n, name) => p.Step("Tuyến " + (i + 1) + "/" + n + ": " + name, i, n, 0, 100);
+                        res = KhaoSatCommands.Run(_doc.Editor, "YT_GT_COC", () => ServiceRunner.Run(service, input));
+                    }
+                    if (res == null) return null;
+                    _doc.Editor.Regen();
+                    string s = "Đã rải " + res.Alignments.Count + "/" + input.Alignments.Count + " tuyến: " + res.StakeCount + " cọc, tạo "
+                               + res.CreatedCount + " Sample Line.";
+                    if (res.Notes.Count > 0) s += " " + res.Notes.Count + " ghi chú ở dòng lệnh.";
+                    return s;
+                }, done);
+            }
+
+            public void Export(StakeExportInput input, Action<string?> done)
+            {
+                InCommandContext(() =>
+                {
+                    string path = input.ExcelPath ?? string.Empty;
+                    var run = YFaster.Core.Json.JsonDto.Deserialize<StakeExportInput>(YFaster.Core.Json.JsonDto.Serialize(input));
+                    run.ExcelPath = null; // ghi tệp ở đây để có thanh tiến trình và hỏi mở tệp
+                    var service = new StakeExportService();
+                    StakeExportResult? res;
+                    using (var p = ProgressDialog.Start("Xuất bảng tọa độ cọc", Owner))
+                    {
+                        service.Progress = (i, n, name) => p.Step("Đọc cọc tuyến " + (i + 1) + "/" + n + ": " + name, i, n, 0, 100);
+                        res = KhaoSatCommands.Run(_doc.Editor, "YT_GT_BANGCOC", () => ServiceRunner.Run(service, run));
+                    }
+                    if (res == null) return null;
+                    if (res.Alignments.Count == 0) return "Không có tuyến nào có cọc để xuất.";
+                    string summary = res.Alignments.Count + " tuyến, " + res.StakeCount + " cọc";
+                    if (!ExcelExport.SaveWithProgress(Owner, path, () => StakeTable.ToWorkbook(res.Alignments), summary, "Xuất bảng tọa độ cọc"))
+                        return null;
+                    return "Đã xuất " + summary + ": " + path;
+                }, done);
+            }
+
+            /// <summary>
+            /// Chạy <paramref name="work"/> trong ngữ cảnh lệnh của bản vẽ (gọi từ nút của hộp thoại không modal), rồi gọi
+            /// <paramref name="done"/> với kết quả (null nếu lỗi). Bản vẽ khác đang mở hoặc AutoCAD đang bận lệnh khác: báo và trả null.
+            /// </summary>
+            private void InCommandContext<T>(Func<T?> work, Action<T?> done) where T : class
+            {
+                var dm = AcApp.DocumentManager;
+                if (dm.MdiActiveDocument != _doc)
+                {
+                    System.Windows.Forms.MessageBox.Show(Owner, "Hộp thoại đang làm việc với bản vẽ " + Path.GetFileName(_doc.Name)
+                        + ". Chuyển về bản vẽ đó, hoặc đóng hộp thoại rồi gọi lại lệnh trên bản vẽ đang mở.", "YFaster",
+                        System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
+                    done(null);
+                    return;
+                }
+                try
+                {
+                    dm.ExecuteInCommandContextAsync(_ =>
+                    {
+                        T? result = null;
+                        try
+                        {
+                            result = work();
+                        }
+                        catch (System.Exception ex)
+                        {
+                            Log.Error("Giao thông: thao tác từ hộp thoại thất bại", ex);
+                            _doc.Editor.WriteMessage("\n[YFaster] Lỗi: " + ex.Message);
+                        }
+                        done(result);
+                        return Task.CompletedTask;
+                    }, null);
+                }
+                catch (System.Exception ex)
+                {
+                    // AutoCAD đang chạy lệnh khác (ngữ cảnh lệnh không sẵn sàng)
+                    Log.Error("Giao thông: không vào được ngữ cảnh lệnh", ex);
+                    System.Windows.Forms.MessageBox.Show(Owner, "AutoCAD đang bận lệnh khác. Nhấn Esc trên bản vẽ để kết thúc lệnh rồi bấm lại.\n" + ex.Message,
+                        "YFaster", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
+                    done(null);
+                }
             }
         }
 
         // ---------- dùng chung ----------
 
-        /// <summary>Tuyến trong tập chọn sẵn (PICKFIRST) nếu có đúng một tuyến; xóa tập chọn sẵn khi đã dùng.</summary>
-        private static string? PickedAlignmentName(Editor ed, Database db)
+        /// <summary>Các tuyến trong tập chọn sẵn (PICKFIRST); xóa tập chọn sẵn khi đã dùng.</summary>
+        private static List<string> PickedAlignmentNames(Editor ed, Database db)
         {
             var sel = ed.SelectImplied();
-            if (sel.Status != PromptStatus.OK || sel.Value == null) return null;
-            var names = sel.Value.GetObjectIds().Select(id => NameOf(db, id)).Where(n => n != null).Distinct().ToList();
-            if (names.Count != 1) return null;
-            ed.SetImpliedSelection(new ObjectId[0]);
-            return names[0];
+            if (sel.Status != PromptStatus.OK || sel.Value == null) return new List<string>();
+            var names = sel.Value.GetObjectIds().Select(id => NameOf(db, id)).Where(n => n != null).Select(n => n!)
+                           .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (names.Count > 0) ed.SetImpliedSelection(new ObjectId[0]);
+            return names;
         }
 
         private static string? NameOf(Database db, ObjectId id)

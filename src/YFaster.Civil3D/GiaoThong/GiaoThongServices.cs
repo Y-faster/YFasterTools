@@ -103,6 +103,48 @@ namespace YFaster.Civil3D.GiaoThong
             return list;
         }
 
+        /// <summary>Tình trạng cọc của tuyến để hiện trong hộp thoại: số Sample Line YFaster và tổng Sample Line trong mọi nhóm.</summary>
+        public static string StakeStatus(Transaction tr, CivilDb.Alignment al)
+        {
+            int ours = 0, total = 0, groups = 0;
+            foreach (ObjectId gid in al.GetSampleLineGroupIds())
+            {
+                if (!(tr.GetObject(gid, OpenMode.ForRead) is CivilDb.SampleLineGroup g)) continue;
+                groups++;
+                foreach (ObjectId id in g.GetSampleLineIds())
+                {
+                    if (id.IsErased || !(tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLine sl)) continue;
+                    total++;
+                    if (StakeXData.Read(sl) != null) ours++;
+                }
+            }
+            if (groups == 0) return "Chưa rải";
+            return ours > 0 ? "Đã rải " + ours + " cọc" + (total > ours ? " (+" + (total - ours) + " tay)" : string.Empty)
+                            : total + " Sample Line (tay)";
+        }
+
+        /// <summary>Nhóm Sample Line theo tên; tên rỗng = nhóm "&lt;tuyến&gt; - Cọc", không có thì nhóm có cọc YFaster, rồi nhóm đầu tiên.</summary>
+        public static CivilDb.SampleLineGroup? FindGroup(Transaction tr, CivilDb.Alignment al, string? name)
+        {
+            var groups = new List<CivilDb.SampleLineGroup>();
+            foreach (ObjectId id in al.GetSampleLineGroupIds())
+                if (tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLineGroup g) groups.Add(g);
+            if (!string.IsNullOrWhiteSpace(name))
+                return groups.FirstOrDefault(g => string.Equals(g.Name, name!.Trim(), StringComparison.OrdinalIgnoreCase));
+            return groups.FirstOrDefault(g => string.Equals(g.Name, StakeoutService.DefaultGroupName(al.Name), StringComparison.OrdinalIgnoreCase))
+                   ?? groups.FirstOrDefault(g => StakeXData.ReadGroup(g) != null)
+                   ?? groups.FirstOrDefault();
+        }
+
+        public static CivilDb.Profile? FindProfile(Transaction tr, CivilDb.Alignment al, string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            foreach (ObjectId id in al.GetProfileIds())
+                if (tr.GetObject(id, OpenMode.ForRead) is CivilDb.Profile p && string.Equals(p.Name, name!.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return p;
+            return null;
+        }
+
         public static CivilDb.Profile RequireProfile(Transaction tr, CivilDb.Alignment al, string name)
         {
             foreach (ObjectId id in al.GetProfileIds())
@@ -154,104 +196,94 @@ namespace YFaster.Civil3D.GiaoThong
         }
     }
 
-    /// <summary>YT_GT_COC: rải cọc, bảng tọa độ cọc, vẽ vạch cọc.</summary>
-    public sealed class StakeoutService : CommandService<StakeoutInput, StakeoutResult>
+    /// <summary>YT_GT_COC: rải cọc thành Sample Line trên một hoặc nhiều tuyến.</summary>
+    public sealed class StakeoutService : CommandService<StakeoutInput, StakeoutBatchResult>
     {
-        /// <summary>Tên ứng dụng XData đánh dấu đối tượng do YFaster Giao thông vẽ.</summary>
+        /// <summary>Tên ứng dụng XData đánh dấu đối tượng do YFaster Giao thông tạo.</summary>
         public const string XDataApp = "YT_GT";
 
         public override string CommandName => "YT_GT_COC";
         public override CommandAccess Access => CommandAccess.Write;
 
-        protected override StakeoutResult Execute(StakeoutInput input, ServiceContext context)
+        /// <summary>Báo tiến trình (tuyến thứ i từ 0, tổng số tuyến, tên tuyến) cho thanh tiến trình của hộp thoại. Không bắt buộc.</summary>
+        public Action<int, int, string>? Progress { get; set; }
+
+        protected override StakeoutBatchResult Execute(StakeoutInput input, ServiceContext context)
         {
             var ctx = CivilHelpers.RequireContext(context, CommandName);
-            var tr = ctx.Transaction;
-            var al = AlignmentReader.RequireAlignment(ctx, input.AlignmentName);
-            var res = new StakeoutResult { AlignmentName = al.Name, StartStation = al.StartingStation, EndStation = al.EndingStation };
+            var targets = (input.Alignments ?? new List<StakeoutTarget>()).Where(t => t != null && !string.IsNullOrWhiteSpace(t.AlignmentName))
+                .GroupBy(t => t.AlignmentName.Trim(), StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            if (targets.Count == 0) throw new ServiceException("Chưa chọn tuyến nào để rải cọc.");
+            if (input.CreateSampleLines && (!(input.SwathLeft >= 0) || !(input.SwathRight >= 0) || input.SwathLeft + input.SwathRight <= 0))
+                throw new ServiceException("Bề rộng lấy mẫu trái/phải phải ≥ 0 và tổng > 0.");
 
+            // Kiểm tra chung trước khi sửa bản vẽ: tuyến có thật, mặt, style có trong bản vẽ
+            var alignments = targets.Select(t => AlignmentReader.RequireAlignment(ctx, t.AlignmentName)).ToList();
+            CivilDb.Surface? surface = string.IsNullOrWhiteSpace(input.SurfaceName) ? null : CivilHelpers.RequireSurface(ctx, input.SurfaceName, "tự nhiên");
+            var styles = input.CreateSampleLines ? ResolveStyles(ctx, input) : default;
+
+            var batch = new StakeoutBatchResult();
+            StakeoutBuilder.ExtrasFor(input, string.Empty, batch.Notes); // chỉ để ghi chú cọc bổ sung không ghi tuyến bị bỏ
+            for (int k = 0; k < targets.Count; k++)
+            {
+                Progress?.Invoke(k, targets.Count, targets[k].AlignmentName);
+                StakeoutResult res;
+                try
+                {
+                    res = StakeOne(ctx, alignments[k], targets[k], input, surface, styles);
+                }
+                catch (ServiceException ex) when (targets.Count > 1)
+                {
+                    batch.Notes.Add("Bỏ tuyến \"" + targets[k].AlignmentName + "\": " + ex.Message);
+                    continue;
+                }
+                batch.Alignments.Add(res);
+                batch.StakeCount += res.Stakes.Count;
+                batch.CreatedCount += res.CreatedCount;
+                context.Info("Tuyến " + res.AlignmentName + ": " + res.Stakes.Count + " cọc, " + res.CurveCount + " đường cong"
+                             + (input.CreateSampleLines && !context.DryRun
+                                ? ", tạo " + res.CreatedCount + " Sample Line trong nhóm \"" + res.SampleLineGroupName + "\""
+                                  + (res.ErasedCount > 0 ? " (xóa " + res.ErasedCount + " cọc cũ)" : string.Empty)
+                                : string.Empty) + ".");
+                foreach (var n in res.Notes) context.Warn(res.AlignmentName + ": " + n);
+            }
+            if (context.DryRun) context.Info("Xem trước: không tạo Sample Line.");
+            if (targets.Count > 1) context.Info("Tổng: " + batch.Alignments.Count + "/" + targets.Count + " tuyến, " + batch.StakeCount + " cọc.");
+            foreach (var n in batch.Notes) context.Warn(n);
+            return batch;
+        }
+
+        private static StakeoutResult StakeOne(AcadServiceContext ctx, CivilDb.Alignment al, StakeoutTarget target, StakeoutInput input,
+                                               CivilDb.Surface? surface, (ObjectId Style, ObjectId Label) styles)
+        {
+            var tr = ctx.Transaction;
+            var res = new StakeoutResult { AlignmentName = al.Name, StartStation = al.StartingStation, EndStation = al.EndingStation };
             var geom = AlignmentReader.Read(al, res.Notes);
             var curves = CurveGrouper.Group(geom.Segments);
             res.CurveCount = curves.Count;
             try
             {
-                res.Stakes = StakeoutBuilder.Build(geom.StartStation, geom.EndStation, curves, input, res.Notes);
+                res.Stakes = StakeoutBuilder.Build(geom.StartStation, geom.EndStation, curves, input, res.Notes,
+                                                   StakeoutBuilder.ExtrasFor(input, al.Name));
             }
             catch (ArgumentException ex)
             {
                 throw new ServiceException(ex.Message, ex);
             }
 
-            CivilDb.Profile? profile = string.IsNullOrWhiteSpace(input.ProfileName) ? null : AlignmentReader.RequireProfile(tr, al, input.ProfileName!);
-            CivilDb.Surface? surface = string.IsNullOrWhiteSpace(input.SurfaceName) ? null : CivilHelpers.RequireSurface(ctx, input.SurfaceName, "tự nhiên");
-            var sampler = surface == null ? null : CivilHelpers.Sampler(surface);
-            int noEg = 0, noFg = 0;
-            foreach (var s in res.Stakes)
-            {
-                var p = geom.PointAt(s.Station);
-                s.Easting = p.X;
-                s.Northing = p.Y;
-                if (sampler != null)
-                {
-                    s.ExistingZ = sampler(p.X, p.Y);
-                    if (!s.ExistingZ.HasValue) noEg++;
-                }
-                if (profile != null)
-                {
-                    s.DesignZ = ProfileElevation(profile, s.Station);
-                    if (!s.DesignZ.HasValue) noFg++;
-                }
-                s.UpdateHeight();
-            }
-            if (noEg > 0) res.Notes.Add(noEg + " cọc nằm ngoài mặt \"" + input.SurfaceName + "\": không có cao độ tự nhiên.");
-            if (noFg > 0) res.Notes.Add(noFg + " cọc nằm ngoài phạm vi trắc dọc \"" + input.ProfileName + "\": không có cao độ thiết kế.");
+            CivilDb.Profile? profile = string.IsNullOrWhiteSpace(target.ProfileName) ? null : AlignmentReader.RequireProfile(tr, al, target.ProfileName!);
+            res.ProfileName = profile?.Name ?? string.Empty;
+            StakeElevations.Fill(s => geom.PointAt(s), res, profile, surface);
 
-            if (context.DryRun)
-            {
-                context.Info("Xem trước: " + res.Stakes.Count + " cọc, " + res.CurveCount + " đường cong. Không vẽ, không ghi tệp.");
-                return res;
-            }
-
-            if (input.CreateSampleLines)
-            {
-                if (!(input.SwathLeft >= 0) || !(input.SwathRight >= 0) || input.SwathLeft + input.SwathRight <= 0)
-                    throw new ServiceException("Bề rộng lấy mẫu trái/phải phải ≥ 0 và tổng > 0.");
-                CreateSampleLines(ctx, al, geom, res, input, surface);
-            }
-
-            if (!string.IsNullOrWhiteSpace(input.ExcelPath))
-            {
-                StakeTable.ToWorkbook(res).Save(input.ExcelPath!);
-                res.ExcelPath = input.ExcelPath!;
-            }
-
-            context.Info("Tuyến " + al.Name + ": " + res.Stakes.Count + " cọc, " + res.CurveCount + " đường cong"
-                         + (input.CreateSampleLines ? ", tạo " + res.CreatedCount + " Sample Line trong nhóm \"" + res.SampleLineGroupName + "\""
-                            + (res.ErasedCount > 0 ? " (xóa " + res.ErasedCount + " cọc cũ)" : string.Empty) : string.Empty)
-                         + ".");
-            foreach (var n in res.Notes) context.Warn(n);
+            if (ctx.DryRun || !input.CreateSampleLines) return res;
+            CreateSampleLines(ctx, al, geom, res, target, input, surface, styles);
             return res;
         }
 
-        private static double? ProfileElevation(CivilDb.Profile profile, double station)
+        /// <summary>Style và label style theo tên trong bản vẽ (nạp từ template). Thiếu → ServiceException trước khi sửa bản vẽ.</summary>
+        private static (ObjectId Style, ObjectId Label) ResolveStyles(AcadServiceContext ctx, StakeoutInput input)
         {
-            if (station < profile.StartingStation - 1e-6 || station > profile.EndingStation + 1e-6) return null;
-            try { return profile.ElevationAt(station); }
-            catch (Exception) { return null; } // ngoài phạm vi / trắc dọc có khoảng trống
-        }
-
-        /// <summary>Tên mặc định của nhóm Sample Line cọc.</summary>
-        public static string DefaultGroupName(string alignmentName) => alignmentName + " - Cọc";
-
-        private static void CreateSampleLines(AcadServiceContext ctx, CivilDb.Alignment al, AlignmentGeometry geom, StakeoutResult res,
-                                              StakeoutInput input, CivilDb.Surface? surface)
-        {
-            var tr = ctx.Transaction;
             var civil = CivilHelpers.CivilDoc(ctx);
-            string groupName = string.IsNullOrWhiteSpace(input.SampleLineGroupName) ? DefaultGroupName(al.Name) : input.SampleLineGroupName!.Trim();
-            res.SampleLineGroupName = groupName;
-
-            // Style lấy theo tên từ bản vẽ (đã có sẵn từ template)
             ObjectId styleId = ObjectId.Null, labelStyleId = ObjectId.Null;
             if (!string.IsNullOrWhiteSpace(input.SampleLineStyleName))
             {
@@ -265,6 +297,18 @@ namespace YFaster.Civil3D.GiaoThong
                 if (!labels.Contains(input.LabelStyleName)) throw new ServiceException("Bản vẽ không có Sample Line Label Style \"" + input.LabelStyleName + "\".");
                 labelStyleId = labels[input.LabelStyleName];
             }
+            return (styleId, labelStyleId);
+        }
+
+        /// <summary>Tên mặc định của nhóm Sample Line cọc.</summary>
+        public static string DefaultGroupName(string alignmentName) => alignmentName + " - Cọc";
+
+        private static void CreateSampleLines(AcadServiceContext ctx, CivilDb.Alignment al, AlignmentGeometry geom, StakeoutResult res,
+                                              StakeoutTarget target, StakeoutInput input, CivilDb.Surface? surface, (ObjectId Style, ObjectId Label) styles)
+        {
+            var tr = ctx.Transaction;
+            string groupName = string.IsNullOrWhiteSpace(target.SampleLineGroupName) ? DefaultGroupName(al.Name) : target.SampleLineGroupName!.Trim();
+            res.SampleLineGroupName = groupName;
 
             // Nhóm: tìm theo tên trên tuyến, chưa có thì tạo
             ObjectId groupId = ObjectId.Null;
@@ -275,14 +319,18 @@ namespace YFaster.Civil3D.GiaoThong
                     res.SampleLineGroupName = g.Name;
                     break;
                 }
-            bool newGroup = groupId.IsNull;
-            if (newGroup)
+            if (groupId.IsNull)
             {
                 try { groupId = CivilDb.SampleLineGroup.Create(groupName, al.ObjectId); }
                 catch (ArgumentException ex) { throw new ServiceException("Không tạo được Sample Line Group \"" + groupName + "\": " + ex.Message, ex); }
             }
             var group = (CivilDb.SampleLineGroup)tr.GetObject(groupId, OpenMode.ForWrite);
 
+            // Style mặc định của nhóm: Sample Line tạo sau (kể cả tạo tay trong Civil 3D) theo đúng style đã chọn
+            if (!styles.Style.IsNull) TrySet(() => group.DefaultSamplineStyleId = styles.Style, "style mặc định của nhóm", res.Notes);
+            if (!styles.Label.IsNull) TrySet(() => group.DefaultSamplineLabelStyleId = styles.Label, "label style mặc định của nhóm", res.Notes);
+
+            EnsureRegApp(tr, ctx.Database);
             if (input.ReplaceOld) res.ErasedCount = EraseOld(ctx, al, group, res.Notes);
 
             var existing = new List<string>();
@@ -290,7 +338,6 @@ namespace YFaster.Civil3D.GiaoThong
                 if (!id.IsErased && tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLine old) existing.Add(old.Name);
             StakeoutBuilder.AssignSampleLineNames(res.Stakes, existing);
 
-            EnsureRegApp(tr, ctx.Database);
             string handle = al.Handle.ToString();
             foreach (var s in res.Stakes)
             {
@@ -311,22 +358,27 @@ namespace YFaster.Civil3D.GiaoThong
                     continue;
                 }
                 var sl = (CivilDb.SampleLine)tr.GetObject(slId, OpenMode.ForWrite);
-                if (!styleId.IsNull) sl.StyleId = styleId;
+                if (!styles.Style.IsNull) sl.StyleId = styles.Style;
                 sl.XData = new ResultBuffer(
                     new TypedValue((int)DxfCode.ExtendedDataRegAppName, XDataApp),
                     new TypedValue((int)DxfCode.ExtendedDataAsciiString, "COC"),
                     new TypedValue((int)DxfCode.ExtendedDataAsciiString, handle),
                     new TypedValue((int)DxfCode.ExtendedDataAsciiString, s.Name),
                     new TypedValue((int)DxfCode.ExtendedDataAsciiString, al.Name),
-                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, res.SampleLineGroupName));
+                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, res.SampleLineGroupName),
+                    new TypedValue((int)DxfCode.ExtendedDataInteger32, (int)s.Kind),
+                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, s.SampleLineName));
                 res.CreatedCount++;
             }
 
-            if (newGroup && !labelStyleId.IsNull)
-            {
-                try { CivilDb.SampleLineLabelGroup.Create(groupId, labelStyleId); }
-                catch (ArgumentException ex) { res.Notes.Add("Không tạo được nhãn Sample Line: " + ex.Message); }
-            }
+            ApplyLabels(tr, group, styles.Label, res.Notes);
+
+            // Ghi trắc dọc/mặt đã dùng vào nhóm: YT_GT_BANGCOC đọc lại làm mặc định
+            group.XData = new ResultBuffer(
+                new TypedValue((int)DxfCode.ExtendedDataRegAppName, XDataApp),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, "NHOM"),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, res.ProfileName),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, surface?.Name ?? string.Empty));
 
             if (surface != null && input.SampleSurface)
             {
@@ -339,6 +391,54 @@ namespace YFaster.Civil3D.GiaoThong
                 }
                 if (!found) res.Notes.Add("Nhóm \"" + res.SampleLineGroupName + "\" không có nguồn lấy mẫu là mặt \"" + surface.Name + "\".");
             }
+        }
+
+        /// <summary>
+        /// Nhãn của nhóm: có label style → đổi mọi nhóm nhãn đang có sang style đó (chưa có thì tạo); không chọn nhãn → xóa nhãn của nhóm.
+        /// Sửa lỗi bản trước: rải lại trên nhóm đã có thì nhãn giữ style cũ.
+        /// </summary>
+        private static void ApplyLabels(Transaction tr, CivilDb.SampleLineGroup group, ObjectId labelStyleId, List<string> notes)
+        {
+            var labelGroups = new List<ObjectId>();
+            try
+            {
+                foreach (ObjectId id in group.GetAvailableSampleLineLabelGroupIds())
+                    if (!id.IsErased) labelGroups.Add(id);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is Autodesk.AutoCAD.Runtime.Exception)
+            {
+                notes.Add("Không đọc được nhãn của nhóm: " + ex.Message);
+            }
+
+            int changed = 0, erased = 0;
+            foreach (var id in labelGroups)
+            {
+                if (!(tr.GetObject(id, OpenMode.ForWrite) is CivilDb.SampleLineLabelGroup lg)) continue;
+                if (labelStyleId.IsNull)
+                {
+                    lg.Erase();
+                    erased++;
+                }
+                else if (lg.StyleId != labelStyleId)
+                {
+                    lg.StyleId = labelStyleId;
+                    changed++;
+                }
+            }
+
+            if (!labelStyleId.IsNull && labelGroups.Count == 0)
+            {
+                try { CivilDb.SampleLineLabelGroup.Create(group.ObjectId, labelStyleId); }
+                catch (ArgumentException ex) { notes.Add("Không tạo được nhãn Sample Line: " + ex.Message); }
+            }
+            if (changed > 0) notes.Add("Đổi " + changed + " nhóm nhãn sang label style mới.");
+            if (erased > 0) notes.Add("Xóa " + erased + " nhóm nhãn (đã chọn không ghi nhãn).");
+        }
+
+        private static void TrySet(Action set, string what, List<string> notes)
+        {
+            try { set(); }
+            catch (ArgumentException ex) { notes.Add("Không đặt được " + what + ": " + ex.Message); }
         }
 
         /// <summary>
@@ -390,6 +490,184 @@ namespace YFaster.Civil3D.GiaoThong
             var r = new RegAppTableRecord { Name = XDataApp };
             rat.Add(r);
             tr.AddNewlyCreatedDBObject(r, true);
+        }
+    }
+
+    /// <summary>XData "YT_GT" trên Sample Line cọc và trên nhóm Sample Line.</summary>
+    internal static class StakeXData
+    {
+        /// <summary>Dữ liệu cọc YFaster trên Sample Line, null nếu Sample Line người dùng tự tạo.</summary>
+        public sealed class Stake
+        {
+            public string AlignmentHandle = string.Empty;
+            public string StakeName = string.Empty;
+            public string AlignmentName = string.Empty;
+            public string GroupName = string.Empty;
+            public StakeKind? Kind;
+            public string SampleLineName = string.Empty;
+        }
+
+        public static Stake? Read(Entity ent)
+        {
+            using (var rb = ent.GetXDataForApplication(StakeoutService.XDataApp))
+            {
+                if (rb == null) return null;
+                var v = rb.AsArray();
+                if (v.Length < 4 || !Equals(v[1].Value, "COC")) return null;
+                var s = new Stake
+                {
+                    AlignmentHandle = v[2].Value as string ?? string.Empty,
+                    StakeName = v[3].Value as string ?? string.Empty,
+                    AlignmentName = v.Length > 4 ? v[4].Value as string ?? string.Empty : string.Empty,
+                    GroupName = v.Length > 5 ? v[5].Value as string ?? string.Empty : string.Empty,
+                    SampleLineName = v.Length > 7 ? v[7].Value as string ?? string.Empty : string.Empty,
+                };
+                if (v.Length > 6 && v[6].Value is int k && Enum.IsDefined(typeof(StakeKind), k)) s.Kind = (StakeKind)k;
+                return s;
+            }
+        }
+
+        /// <summary>(trắc dọc, mặt) đã dùng khi rải cọc vào nhóm; null nếu nhóm không do YT_GT_COC ghi.</summary>
+        public static (string Profile, string Surface)? ReadGroup(Entity group)
+        {
+            using (var rb = group.GetXDataForApplication(StakeoutService.XDataApp))
+            {
+                if (rb == null) return null;
+                var v = rb.AsArray();
+                if (v.Length < 4 || !Equals(v[1].Value, "NHOM")) return null;
+                return (v[2].Value as string ?? string.Empty, v[3].Value as string ?? string.Empty);
+            }
+        }
+    }
+
+    /// <summary>Điền tọa độ, cao độ TN (mặt), cao độ TK (trắc dọc) và đào/đắp cho các cọc của một tuyến.</summary>
+    internal static class StakeElevations
+    {
+        public static void Fill(Func<double, Pt2> pointAt, StakeoutResult res, CivilDb.Profile? profile, CivilDb.Surface? surface)
+        {
+            var sampler = surface == null ? null : CivilHelpers.Sampler(surface);
+            int noEg = 0, noFg = 0;
+            foreach (var s in res.Stakes)
+            {
+                var p = pointAt(s.Station);
+                s.Easting = p.X;
+                s.Northing = p.Y;
+                if (sampler != null)
+                {
+                    s.ExistingZ = sampler(p.X, p.Y);
+                    if (!s.ExistingZ.HasValue) noEg++;
+                }
+                if (profile != null)
+                {
+                    s.DesignZ = ProfileElevation(profile, s.Station);
+                    if (!s.DesignZ.HasValue) noFg++;
+                }
+                s.UpdateHeight();
+            }
+            if (noEg > 0) res.Notes.Add(noEg + " cọc nằm ngoài mặt \"" + surface!.Name + "\": không có cao độ tự nhiên.");
+            if (noFg > 0) res.Notes.Add(noFg + " cọc nằm ngoài phạm vi trắc dọc \"" + profile!.Name + "\": không có cao độ thiết kế.");
+        }
+
+        private static double? ProfileElevation(CivilDb.Profile profile, double station)
+        {
+            if (station < profile.StartingStation - 1e-6 || station > profile.EndingStation + 1e-6) return null;
+            try { return profile.ElevationAt(station); }
+            catch (Exception) { return null; } // ngoài phạm vi / trắc dọc có khoảng trống
+        }
+    }
+
+    /// <summary>
+    /// YT_GT_BANGCOC: đọc lại Sample Line đã chốt (gồm cọc người dùng dời, thêm, đổi tên) của các tuyến, lập bảng tọa độ + cao độ.
+    /// Chỉ đọc.
+    /// </summary>
+    public sealed class StakeExportService : CommandService<StakeExportInput, StakeExportResult>
+    {
+        public override string CommandName => "YT_GT_BANGCOC";
+        public override CommandAccess Access => CommandAccess.ReadOnly;
+
+        /// <summary>Báo tiến trình (tuyến thứ i từ 0, tổng số tuyến, tên tuyến). Không bắt buộc.</summary>
+        public Action<int, int, string>? Progress { get; set; }
+
+        protected override StakeExportResult Execute(StakeExportInput input, ServiceContext context)
+        {
+            var ctx = CivilHelpers.RequireContext(context, CommandName);
+            var tr = ctx.Transaction;
+            var targets = (input.Alignments ?? new List<StakeExportTarget>()).Where(t => t != null && !string.IsNullOrWhiteSpace(t.AlignmentName)).ToList();
+            if (targets.Count == 0)
+                targets = AlignmentReader.All(ctx).Where(a => a.GetSampleLineGroupIds().Count > 0)
+                                                  .Select(a => new StakeExportTarget { AlignmentName = a.Name }).ToList();
+            if (targets.Count == 0) throw new ServiceException("Chưa có tuyến nào có nhóm Sample Line (chạy YT_GT_COC trước).");
+            CivilDb.Surface? surface = string.IsNullOrWhiteSpace(input.SurfaceName) ? null : CivilHelpers.RequireSurface(ctx, input.SurfaceName, "tự nhiên");
+
+            var res = new StakeExportResult();
+            for (int k = 0; k < targets.Count; k++)
+            {
+                var t = targets[k];
+                Progress?.Invoke(k, targets.Count, t.AlignmentName);
+                var al = AlignmentReader.RequireAlignment(ctx, t.AlignmentName);
+                var group = AlignmentReader.FindGroup(tr, al, t.SampleLineGroupName);
+                if (group == null)
+                {
+                    res.Notes.Add("Bỏ tuyến \"" + al.Name + "\": không có nhóm Sample Line" + (string.IsNullOrWhiteSpace(t.SampleLineGroupName) ? "." : " \"" + t.SampleLineGroupName + "\"."));
+                    continue;
+                }
+                var one = new StakeoutResult
+                {
+                    AlignmentName = al.Name, StartStation = al.StartingStation, EndStation = al.EndingStation, SampleLineGroupName = group.Name,
+                };
+                string? profileName = t.ProfileName ?? StakeXData.ReadGroup(group)?.Profile;
+                var profile = AlignmentReader.FindProfile(tr, al, profileName);
+                if (profile == null && !string.IsNullOrWhiteSpace(profileName)) one.Notes.Add("Không có trắc dọc \"" + profileName + "\": bỏ cao độ thiết kế.");
+                one.ProfileName = profile?.Name ?? string.Empty;
+                try
+                {
+                    one.CurveCount = CurveGrouper.Group(AlignmentReader.Read(al, one.Notes).Segments).Count;
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+                {
+                    one.Notes.Add("Không đọc được đường cong: " + ex.Message);
+                }
+
+                var rows = new List<StakeRow>();
+                int outside = 0;
+                foreach (ObjectId id in group.GetSampleLineIds())
+                {
+                    if (id.IsErased || !(tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLine sl)) continue;
+                    double sta = sl.Station;
+                    if (sta < al.StartingStation - 1e-6 || sta > al.EndingStation + 1e-6) { outside++; continue; }
+                    var x = StakeXData.Read(sl);
+                    bool renamed = x == null || (x.SampleLineName.Length > 0 ? !string.Equals(sl.Name, x.SampleLineName, StringComparison.Ordinal)
+                                                                              : !string.Equals(sl.Name, x.StakeName, StringComparison.Ordinal));
+                    rows.Add(new StakeRow
+                    {
+                        Station = sta,
+                        Name = renamed ? sl.Name : x!.StakeName,
+                        Kind = x?.Kind ?? StakeKind.SampleLine,
+                        Note = x == null ? "Sample Line thêm tay" : string.Empty,
+                    });
+                }
+                if (outside > 0) one.Notes.Add(outside + " Sample Line ngoài phạm vi lý trình tuyến: bỏ.");
+                one.Stakes = StakeoutBuilder.Renumber(rows, al.StartingStation);
+                StakeElevations.Fill(s =>
+                {
+                    double e = 0, n = 0;
+                    al.PointLocation(s, 0.0, ref e, ref n);
+                    return new Pt2(e, n);
+                }, one, profile, surface);
+                res.Alignments.Add(one);
+                res.StakeCount += one.Stakes.Count;
+            }
+
+            if (!context.DryRun && !string.IsNullOrWhiteSpace(input.ExcelPath))
+            {
+                StakeTable.ToWorkbook(res.Alignments).Save(input.ExcelPath!);
+                res.ExcelPath = input.ExcelPath!;
+            }
+            context.Info(res.Alignments.Count + " tuyến, " + res.StakeCount + " cọc.");
+            foreach (var a in res.Alignments)
+                foreach (var n in a.Notes) context.Warn(a.AlignmentName + ": " + n);
+            foreach (var n in res.Notes) context.Warn(n);
+            return res;
         }
     }
 }
