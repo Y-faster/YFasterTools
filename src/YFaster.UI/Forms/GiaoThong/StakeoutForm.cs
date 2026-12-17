@@ -20,6 +20,7 @@ namespace YFaster.UI.Forms
         private const string KeepLabel = "(giữ nhãn đang có)";
         private const string RemoveLabel = "(xóa nhãn của nhóm)";
         private const string AnyAlignment = "(tuyến đang rải)";
+        private const string CivilCurbOnly = "(chỉ Curb Return Civil 3D)";
 
         private readonly IStakeoutHost _host;
         private StakeoutFormChoices _choices;
@@ -36,6 +37,11 @@ namespace YFaster.UI.Forms
         private readonly NumericUpDown _numCurve = Num(0, 1000, 1);
         private readonly TextBox _txtPrefix = new TextBox { Width = 60 };
         private readonly DataGridView _gridExtra = new DataGridView();
+        private readonly CheckBox _chkCross = Check("Giao tim tuyến");
+        private readonly CheckBox _chkCurb = Check("Đầu/cuối bó vỉa, layer");
+        private readonly ComboBox _cboCurbLayer = Combo(190);
+        private readonly NumericUpDown _numJunctionOffset = Num(1, 200, 1);
+        private StakeoutInput _junctionMemory = new StakeoutInput();
         private readonly CheckBox _chkReplace = Check("Xóa cọc YFaster cũ trong nhóm trước khi tạo (giữ Sample Line vẽ tay)");
         private readonly ComboBox _cboSlStyle = Combo(420);
         private readonly ComboBox _cboLabelStyle = Combo(420);
@@ -75,7 +81,7 @@ namespace YFaster.UI.Forms
             y += 40;
 
             // ---- Tuyến
-            var gTuyen = Group("Tuyến cần rải cọc", M, y, GW, 262);
+            var gTuyen = Group("Tuyến cần rải cọc", M, y, GW, 236);
             var btnPick = Place(gTuyen, Btn("Chọn trên màn hình...", 150), 12, 22);
             var btnAll = Place(gTuyen, Btn("Chọn tất cả", 96), 168, 22);
             var btnNone = Place(gTuyen, Btn("Bỏ chọn", 80), 270, 22);
@@ -83,11 +89,11 @@ namespace YFaster.UI.Forms
             Place(gTuyen, _chkOnlyNew, 448, 27);
             btnReload.Click += (s, e) => Reload();
             _grid.Location = new Point(12, 56);
-            _grid.Size = new Size(GW - 24, 162);
+            _grid.Size = new Size(GW - 24, 136);
             gTuyen.Controls.Add(_grid);
-            Place(gTuyen, Lbl("Mặt tự nhiên"), 12, 231);
-            Place(gTuyen, _cboSurface, 100, 228);
-            Place(gTuyen, _lblCount, 380, 231);
+            Place(gTuyen, Lbl("Mặt tự nhiên"), 12, 205);
+            Place(gTuyen, _cboSurface, 100, 202);
+            Place(gTuyen, _lblCount, 380, 205);
             btnPick.Click += (s, e) => Pick();
             btnAll.Click += (s, e) => _grid.CheckAll(true);
             btnNone.Click += (s, e) => _grid.CheckAll(false);
@@ -111,21 +117,46 @@ namespace YFaster.UI.Forms
             Place(gCoc, Lbl("m (0 = không rải trong cong)"), 352, 109);
             y += gCoc.Height + 8;
 
-            // ---- Cọc bổ sung
-            var gExtra = Group("Cọc bổ sung (cống, cầu, giao cắt...)", M, y, GW, 122);
-            _gridExtra.Location = new Point(12, 22);
-            _gridExtra.Size = new Size(GW - 24, 88);
+            // ---- Cọc bổ sung + cọc nút giao tự phát sinh
+            var gExtra = Group("Cọc bổ sung, cọc nút giao (xem trước, xóa dòng không cần rồi mới rải)", M, y, GW, 210);
+            Place(gExtra, _chkCross, 12, 24);
+            Place(gExtra, _chkCurb, 128, 24);
+            Place(gExtra, _cboCurbLayer, 292, 21);
+            Place(gExtra, Lbl("cách tim ≤"), 490, 24);
+            Place(gExtra, _numJunctionOffset, 560, 21).Width = 58;
+            Place(gExtra, Lbl("m"), 622, 24);
+            var btnFind = Place(gExtra, Btn("Tìm cọc nút giao", 130, "primary"), 12, 50);
+            var btnPickSta = Place(gExtra, Btn("Lấy điểm trên màn hình...", 170), 148, 50);
+            var btnDel = Place(gExtra, Btn("Xóa dòng chọn", 110), 324, 50);
+            var btnClear = Place(gExtra, Btn("Xóa hết", 70), 440, 50);
+            _gridExtra.Location = new Point(12, 84);
+            _gridExtra.Size = new Size(GW - 24, 114);
             _gridExtra.AllowUserToResizeRows = false;
-            _gridExtra.RowHeadersVisible = false;
+            _gridExtra.RowHeadersVisible = true;
+            _gridExtra.RowHeadersWidth = 24;
+            _gridExtra.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
+            _gridExtra.AllowUserToDeleteRows = true;
+            _gridExtra.SelectionMode = DataGridViewSelectionMode.RowHeaderSelect;
             _gridExtra.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            _gridExtra.EditMode = DataGridViewEditMode.EditOnEnter;
+            _gridExtra.EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2;
             _gridExtra.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
             _colExtraAlignment = NewExtraAlignmentColumn();
             _gridExtra.Columns.Add(_colExtraAlignment);
-            _gridExtra.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Tên cọc", FillWeight = 30 });
-            _gridExtra.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Lý trình (1250.5 hoặc Km1+250.50)", FillWeight = 40 });
+            _gridExtra.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Tên cọc", FillWeight = 22 });
+            _gridExtra.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Lý trình (1250.5 / Km1+250.50)", FillWeight = 34 });
+            _gridExtra.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Ghi chú", FillWeight = 34 });
             _gridExtra.DataError += (s, e) => e.ThrowException = false;
+            // Bấm một lần vào ô tuyến là mở danh sách (không cần bấm đúp)
+            _gridExtra.CellClick += (s, e) =>
+            {
+                if (e.RowIndex >= 0 && e.ColumnIndex == 0 && _gridExtra.Columns[0] is DataGridViewComboBoxColumn) _gridExtra.BeginEdit(true);
+            };
             gExtra.Controls.Add(_gridExtra);
+            btnFind.Click += (s, e) => FindJunctions();
+            btnPickSta.Click += (s, e) => PickStations();
+            btnDel.Click += (s, e) => DeleteExtraRows(false);
+            btnClear.Click += (s, e) => DeleteExtraRows(true);
+            _chkCurb.CheckedChanged += (s, e) => _cboCurbLayer.Enabled = _chkCurb.Checked;
             y += gExtra.Height + 8;
 
             // ---- Sample Line
@@ -198,6 +229,7 @@ namespace YFaster.UI.Forms
 
         private void LoadFrom(StakeoutInput i)
         {
+            _junctionMemory = i;
             FillChoices(i.Alignments.Select(t => new AlignmentRowState
             {
                 AlignmentName = t.AlignmentName, Checked = true, ProfileName = t.ProfileName, SampleLineGroupName = t.SampleLineGroupName,
@@ -213,11 +245,11 @@ namespace YFaster.UI.Forms
             _numCurve.Value = Clamp(_numCurve, i.CurveInterval ?? (i.DetailInterval > 0 ? i.DetailInterval / 2 : 10));
             _txtPrefix.Text = i.DetailPrefix ?? string.Empty;
             _gridExtra.Rows.Clear();
-            foreach (var x in i.ExtraStakes ?? new List<ExtraStake>())
-            {
-                _gridExtra.Rows.Add(PickItem(_colExtraAlignment.Items, x.AlignmentName) ?? AnyAlignment, x.Name,
-                                    x.Station.ToString("0.######", CultureInfo.CurrentCulture));
-            }
+            AddExtraRows(i.ExtraStakes ?? new List<ExtraStake>());
+            _chkCross.Checked = i.AutoIntersections || !i.AutoCurbReturns;
+            _chkCurb.Checked = i.AutoCurbReturns;
+            _cboCurbLayer.Enabled = _chkCurb.Checked;
+            _numJunctionOffset.Value = Clamp(_numJunctionOffset, i.JunctionMaxOffset > 0 ? i.JunctionMaxOffset : 30);
             _chkReplace.Checked = i.ReplaceOld;
             SelectItem(_cboSlStyle, i.SampleLineStyleName);
             SelectItem(_cboLabelStyle, i.RemoveLabels ? RemoveLabel : i.LabelStyleName);
@@ -234,6 +266,9 @@ namespace YFaster.UI.Forms
             Fill(_cboSurface, None, _choices.Surfaces);
             Fill(_cboSlStyle, DefaultStyle, _choices.SampleLineStyles);
             Fill(_cboLabelStyle, KeepLabel, new[] { RemoveLabel }.Concat(_choices.LabelStyles));
+            string? layer = _cboCurbLayer.SelectedItem as string ?? _junctionMemory.CurbLayer;
+            Fill(_cboCurbLayer, CivilCurbOnly, _choices.Layers);
+            SelectItem(_cboCurbLayer, layer ?? GuessCurbLayer(_choices.Layers));
             SyncExtraAlignments();
             UpdateCount();
         }
@@ -304,9 +339,13 @@ namespace YFaster.UI.Forms
                                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                 return;
             LastInput = input;
+            // Cọc nút giao đã nằm trong bảng (người dùng đã xem, xóa): không cho lệnh tự phát sinh lại
+            var run = Clone(input);
+            run.AutoIntersections = false;
+            run.AutoCurbReturns = false;
             var keep = _grid.States();
             SetBusy(true, "Đang rải cọc " + input.Alignments.Count + " tuyến...");
-            _host.Run(input, summary =>
+            _host.Run(run, summary =>
             {
                 if (IsDisposed) return;
                 SetBusy(false);
@@ -345,11 +384,16 @@ namespace YFaster.UI.Forms
                 string al = Convert.ToString(r.Cells[0].Value, CultureInfo.CurrentCulture)?.Trim() ?? string.Empty;
                 string name = Convert.ToString(r.Cells[1].Value, CultureInfo.CurrentCulture)?.Trim() ?? string.Empty;
                 string sta = Convert.ToString(r.Cells[2].Value, CultureInfo.CurrentCulture)?.Trim() ?? string.Empty;
+                string note = Convert.ToString(r.Cells[3].Value, CultureInfo.CurrentCulture)?.Trim() ?? string.Empty;
                 if (name.Length == 0 && sta.Length == 0) continue;
                 if (!StationParser.TryParse(sta, out double v)) { error = "Lý trình cọc bổ sung \"" + name + "\" không đọc được: " + sta; return null; }
                 bool any = al.Length == 0 || al == AnyAlignment;
                 if (any && targets.Count > 1) { error = "Cọc bổ sung \"" + name + "\": rải nhiều tuyến thì phải chọn tuyến của cọc."; return null; }
-                extras.Add(new ExtraStake { Name = name, Station = v, AlignmentName = any ? null : al });
+                extras.Add(new ExtraStake
+                {
+                    Name = name, Station = v, AlignmentName = any ? null : al, Kind = r.Tag is StakeKind k ? k : (StakeKind?)null,
+                    Note = note.Length == 0 ? null : note,
+                });
             }
 
             return new StakeoutInput
@@ -376,7 +420,95 @@ namespace YFaster.UI.Forms
                 SwathLeft = (double)_numLeft.Value,
                 SwathRight = (double)_numRight.Value,
                 SampleSurface = _chkSampleSurface.Checked,
+                AutoIntersections = _chkCross.Checked,
+                AutoCurbReturns = _chkCurb.Checked,
+                CurbLayer = _cboCurbLayer.SelectedItem is string cl && cl != CivilCurbOnly ? cl : null,
+                JunctionMaxOffset = (double)_numJunctionOffset.Value,
+                CurbMaxRadius = _junctionMemory.CurbMaxRadius > 0 ? _junctionMemory.CurbMaxRadius : 50,
+                IntersectionPrefix = string.IsNullOrWhiteSpace(_junctionMemory.IntersectionPrefix) ? "NG" : _junctionMemory.IntersectionPrefix,
+                CurbPrefix = string.IsNullOrWhiteSpace(_junctionMemory.CurbPrefix) ? "BV" : _junctionMemory.CurbPrefix,
             };
+        }
+
+        private static StakeoutInput Clone(StakeoutInput i)
+            => YFaster.Core.Json.JsonDto.Deserialize<StakeoutInput>(YFaster.Core.Json.JsonDto.Serialize(i));
+
+        /// <summary>Layer bó vỉa đoán theo tên (BO VIA, BOVIA, CURB, VIA HE...), không có thì null.</summary>
+        private static string? GuessCurbLayer(IEnumerable<string> layers)
+        {
+            string Norm(string x) => new string(x.ToUpperInvariant().Where(char.IsLetterOrDigit).ToArray());
+            return layers.FirstOrDefault(l => Norm(l).Contains("BOVIA") || Norm(l).Contains("BÓVỈA") || Norm(l).Contains("CURB"));
+        }
+
+        private void AddExtraRows(IEnumerable<ExtraStake> stakes)
+        {
+            foreach (var x in stakes)
+            {
+                int i = _gridExtra.Rows.Add(PickItem(_colExtraAlignment.Items, x.AlignmentName) ?? AnyAlignment, x.Name,
+                                            x.Station.ToString("0.###", CultureInfo.CurrentCulture), x.Note ?? string.Empty);
+                if (x.Kind.HasValue && x.Kind.Value != StakeKind.BoSung) _gridExtra.Rows[i].Tag = x.Kind.Value;
+            }
+        }
+
+        /// <summary>Xóa các dòng đang chọn (chọn dòng ở cột đầu, hoặc dòng của ô đang chọn), hoặc xóa hết.</summary>
+        private void DeleteExtraRows(bool all)
+        {
+            _gridExtra.EndEdit();
+            var rows = all
+                ? _gridExtra.Rows.Cast<DataGridViewRow>().ToList()
+                : _gridExtra.SelectedRows.Cast<DataGridViewRow>()
+                    .Concat(_gridExtra.SelectedCells.Cast<DataGridViewCell>().Select(c => c.OwningRow).Where(r => r != null).Select(r => r!)).Distinct().ToList();
+            int n = 0;
+            foreach (var r in rows)
+            {
+                if (r == null || r.IsNewRow || r.DataGridView == null) continue;
+                _gridExtra.Rows.Remove(r);
+                n++;
+            }
+            SetStatus(n == 0 ? "Chọn dòng cần xóa (bấm ô đầu dòng, giữ Ctrl/Shift để chọn nhiều)." : "Đã xóa " + n + " cọc bổ sung.", n == 0);
+        }
+
+        private void FindJunctions()
+        {
+            if (Busy) return;
+            if (!_chkCross.Checked && !_chkCurb.Checked) { SetStatus("Đánh dấu \"Giao tim tuyến\" hoặc \"Đầu/cuối bó vỉa\" trước.", true); return; }
+            var input = BuildInput(out string? error);
+            if (input == null) { SetStatus(error ?? "Tham số chưa hợp lệ.", true); return; }
+            SetBusy(true, "Đang tìm cọc nút giao trên " + input.Alignments.Count + " tuyến...");
+            _host.FindJunctions(input, res =>
+            {
+                if (IsDisposed) return;
+                SetBusy(false);
+                if (res == null) { SetStatus("Không tìm được cọc nút giao: xem dòng lệnh.", true); return; }
+                // Thay kết quả tìm lần trước, giữ cọc nhập tay
+                foreach (var r in _gridExtra.Rows.Cast<DataGridViewRow>().Where(r => !r.IsNewRow && r.Tag is StakeKind).ToList()) _gridExtra.Rows.Remove(r);
+                AddExtraRows(res.Stakes);
+                int ng = res.Stakes.Count(x => x.Kind == StakeKind.NutGiao), bv = res.Stakes.Count(x => x.Kind == StakeKind.BoVia);
+                string msg = "Tìm được " + ng + " cọc giao tim, " + bv + " cọc bó vỉa trên " + res.Stakes.Select(x => x.AlignmentName).Distinct().Count()
+                             + " tuyến. Xóa dòng không cần rồi bấm Rải cọc.";
+                if (res.Notes.Count > 0) msg += " " + string.Join(" ", res.Notes.Take(2));
+                SetStatus(msg, ng + bv == 0);
+                Activate();
+            });
+        }
+
+        private void PickStations()
+        {
+            if (Busy) return;
+            var names = _grid.CheckedStates().Select(t => t.AlignmentName).ToList();
+            SetBusy(true, "Bấm điểm trên bản vẽ (cọc lấy trên tuyến " + (names.Count == 0 ? "gần nhất" : "đã chọn gần nhất") + "), Enter để xong...");
+            _host.PickStations(names, stakes =>
+            {
+                if (IsDisposed) return;
+                SetBusy(false);
+                int start = _gridExtra.Rows.Cast<DataGridViewRow>().Count(r => !r.IsNewRow) + 1;
+                var list = stakes?.ToList() ?? new List<ExtraStake>();
+                for (int k = 0; k < list.Count; k++)
+                    if (string.IsNullOrWhiteSpace(list[k].Name)) list[k].Name = "BS" + (start + k).ToString(CultureInfo.InvariantCulture);
+                AddExtraRows(list);
+                SetStatus(list.Count == 0 ? "Không lấy được điểm nào." : "Đã thêm " + list.Count + " cọc: sửa tên trong bảng nếu cần.", list.Count == 0);
+                Activate();
+            });
         }
 
         private static object? PickItem(System.Collections.IList items, string? value)
@@ -394,6 +526,10 @@ namespace YFaster.UI.Forms
             public void PickAlignments(Action<IReadOnlyList<string>> done) => done(new List<string>());
 
             public void Run(StakeoutInput input, Action<string?> done) => done(null);
+
+            public void FindJunctions(StakeoutInput input, Action<JunctionPreview?> done) => done(null);
+
+            public void PickStations(IReadOnlyList<string> alignments, Action<IReadOnlyList<ExtraStake>> done) => done(new List<ExtraStake>());
         }
     }
 }

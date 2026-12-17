@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -299,6 +300,10 @@ namespace YFaster.Civil3D.GiaoThong
                     var civil = CivilHelpers.CivilDoc(ctx);
                     choices.SampleLineStyles.AddRange(AlignmentReader.StyleNames(tr, civil.Styles.SampleLineStyles));
                     choices.LabelStyles.AddRange(AlignmentReader.StyleNames(tr, civil.Styles.LabelStyles.SampleLineLabelStyles.LabelStyles));
+                    var lt = (LayerTable)tr.GetObject(_doc.Database.LayerTableId, OpenMode.ForRead);
+                    foreach (ObjectId id in lt)
+                        if (tr.GetObject(id, OpenMode.ForRead) is LayerTableRecord l && !l.IsErased) choices.Layers.Add(l.Name);
+                    choices.Layers.Sort(StringComparer.CurrentCultureIgnoreCase);
                     tr.Abort();
                 }
                 return choices;
@@ -333,13 +338,80 @@ namespace YFaster.Civil3D.GiaoThong
                         service.Progress = (i, n, name) => p.Step("Tuyến " + (i + 1) + "/" + n + ": " + name, i, n, 0, 100);
                         res = KhaoSatCommands.Run(_doc.Editor, "YT_GT_COC", () => ServiceRunner.Run(service, input));
                     }
+                    string? log = WriteStakeoutLog(input, res, service.Diagnostics);
                     if (res == null) return null;
                     _doc.Editor.Regen();
-                    string s = "Đã rải " + res.Alignments.Count + "/" + input.Alignments.Count + " tuyến: " + res.StakeCount + " cọc, tạo "
-                               + res.CreatedCount + " Sample Line.";
-                    if (res.Notes.Count > 0) s += " " + res.Notes.Count + " ghi chú ở dòng lệnh.";
+                    var names = input.EffectiveTargets().Select(t => t.AlignmentName).ToList();
+                    var rows = StakeoutReportForm.Rows(res, names);
+                    int ok = rows.Count(r => r.Status == StakeoutReportForm.StatusOk);
+                    // Bảng kết quả từng tuyến (không modal): thấy ngay tuyến nào lỗi, vì sao
+                    if (names.Count > 1 || ok < rows.Count)
+                    {
+                        HostInfo.ApplyThemeToUi();
+                        AcApp.ShowModelessDialog(new StakeoutReportForm(res, names, log));
+                    }
+                    string s = "Đạt " + ok + "/" + names.Count + " tuyến: " + res.StakeCount + " cọc, tạo " + res.CreatedCount + " Sample Line.";
+                    if (ok < rows.Count) s += " Tuyến lỗi xem bảng kết quả.";
                     return s;
                 }, done);
+            }
+
+            public void FindJunctions(StakeoutInput input, Action<JunctionPreview?> done)
+            {
+                InCommandContext(() =>
+                {
+                    var preview = new JunctionPreview();
+                    using (_doc.LockDocument())
+                    using (var tr = _doc.TransactionManager.StartTransaction())
+                    {
+                        var ctx = new AcadServiceContext(_doc, tr, true);
+                        preview.Stakes.AddRange(JunctionReader.Find(ctx, input, input.EffectiveTargets().Select(t => t.AlignmentName), preview.Notes));
+                        tr.Abort();
+                    }
+                    foreach (var n in preview.Notes) _doc.Editor.WriteMessage("\n[YFaster] " + n);
+                    return preview;
+                }, done);
+            }
+
+            public void PickStations(IReadOnlyList<string> alignments, Action<IReadOnlyList<ExtraStake>> done)
+            {
+                InCommandContext(() =>
+                {
+                    var list = new List<ExtraStake>();
+                    Autodesk.AutoCAD.Internal.Utils.SetFocusToDwgView();
+                    var wanted = new HashSet<string>(alignments ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+                    while (true)
+                    {
+                        var o = new PromptPointOptions("\nBấm điểm đặt cọc bổ sung (Enter để xong): ") { AllowNone = true };
+                        var r = _doc.Editor.GetPoint(o);
+                        if (r.Status != PromptStatus.OK) break;
+                        var p = r.Value.TransformBy(_doc.Editor.CurrentUserCoordinateSystem);
+                        using (var tr = _doc.TransactionManager.StartTransaction())
+                        {
+                            var ctx = new AcadServiceContext(_doc, tr, true);
+                            (string Name, double Sta, double Off)? best = null;
+                            foreach (var al in AlignmentReader.All(ctx))
+                            {
+                                if (wanted.Count > 0 && !wanted.Contains(al.Name)) continue;
+                                if (al.AlignmentType == CivilDb.AlignmentType.CurbReturn || al.AlignmentType == CivilDb.AlignmentType.Offset) continue;
+                                double sta = 0, off = 0;
+                                try { al.StationOffset(p.X, p.Y, ref sta, ref off); }
+                                catch (System.Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is Autodesk.AutoCAD.Runtime.Exception) { continue; }
+                                if (!best.HasValue || Math.Abs(off) < Math.Abs(best.Value.Off)) best = (al.Name, sta, off);
+                            }
+                            tr.Abort();
+                            if (!best.HasValue)
+                            {
+                                _doc.Editor.WriteMessage("\n[YFaster] Điểm nằm ngoài phạm vi lý trình của các tuyến" + (wanted.Count > 0 ? " đã chọn" : string.Empty) + ".");
+                                continue;
+                            }
+                            list.Add(new ExtraStake { AlignmentName = best.Value.Name, Station = Math.Round(best.Value.Sta, 3),
+                                                      Note = "lấy trên màn hình, lệch " + best.Value.Off.ToString("0.00") + " m" });
+                            _doc.Editor.WriteMessage("\n[YFaster] " + best.Value.Name + ": lý trình " + StationFormatter.Format(best.Value.Sta) + ".");
+                        }
+                    }
+                    return list;
+                }, r => done(r ?? new List<ExtraStake>()));
             }
 
             public void Export(StakeExportInput input, Action<string?> done)
@@ -442,6 +514,47 @@ namespace YFaster.Civil3D.GiaoThong
         {
             using (var tr = db.TransactionManager.StartOpenCloseTransaction())
                 return tr.GetObject(id, OpenMode.ForRead) is CivilDb.Alignment a ? a.Name : null;
+        }
+
+        /// <summary>
+        /// Ghi %LOCALAPPDATA%\YFaster\YT_GT_COC.log (ghi đè mỗi lần): tham số, kết quả và ghi chú từng tuyến, lỗi Civil 3D từng cọc.
+        /// Dùng chẩn đoán khi Civil 3D từ chối tạo Sample Line. Lỗi ghi tệp bị bỏ qua (trả null).
+        /// </summary>
+        private static string? WriteStakeoutLog(StakeoutInput input, StakeoutBatchResult? res, List<string> diagnostics)
+        {
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YFaster");
+                Directory.CreateDirectory(dir);
+                string path = Path.Combine(dir, "YT_GT_COC.log");
+                var sb = new StringBuilder();
+                sb.AppendLine("YT_GT_COC " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " | Civil 3D " + AcApp.Version);
+                sb.AppendLine("Tham số: " + YFaster.Core.Json.JsonDto.Serialize(input));
+                if (res == null) sb.AppendLine("Lệnh lỗi trước khi rải (xem dòng lệnh).");
+                else
+                {
+                    foreach (var a in res.Alignments)
+                    {
+                        sb.AppendLine();
+                        sb.AppendLine("== " + a.AlignmentName + " | nhóm " + a.SampleLineGroupName + " | cọc " + a.Stakes.Count + " | tạo " + a.CreatedCount
+                                      + " | lỗi " + a.FailedCount + " | lý trình " + a.StartStation.ToString("0.###") + " – " + a.EndStation.ToString("0.###"));
+                        foreach (var n in a.Notes) sb.AppendLine("  - " + n);
+                    }
+                    if (res.Notes.Count > 0) sb.AppendLine().AppendLine("Ghi chú chung:");
+                    foreach (var n in res.Notes) sb.AppendLine("  - " + n);
+                }
+                if (diagnostics.Count > 0)
+                {
+                    sb.AppendLine().AppendLine("Lỗi Civil 3D từng cọc (tuyến | cọc | lý trình | cách tạo | tọa độ, hướng | lỗi):");
+                    foreach (var d in diagnostics.Take(2000)) sb.AppendLine("  " + d);
+                }
+                File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+                return path;
+            }
+            catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
+            {
+                return null;
+            }
         }
 
         private static StakeoutInput Clone(StakeoutInput i)

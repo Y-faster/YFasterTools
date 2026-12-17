@@ -501,4 +501,95 @@ namespace YFaster.Core.Tests
         [InlineData("Km-1+20")]
         public void Rejects(string text) => Assert.False(StationParser.TryParse(text, out _));
     }
+
+    public class JunctionFinderTests
+    {
+        // Tuyến thẳng lấy điểm mỗi 1 m, lý trình bắt đầu từ start
+        private static StationTrack Line(string name, double x0, double y0, double x1, double y1, double start = 0)
+        {
+            double len = Math.Sqrt(((x1 - x0) * (x1 - x0)) + ((y1 - y0) * (y1 - y0)));
+            int n = (int)Math.Ceiling(len);
+            var pts = Enumerable.Range(0, n + 1).Select(i => Math.Min(i, len))
+                .Select(d => (start + d, new Pt2(x0 + ((x1 - x0) * d / len), y0 + ((y1 - y0) * d / len))));
+            return new StationTrack(name, pts);
+        }
+
+        private static StakeoutInput Opt(bool cross = true, bool curb = false) => new StakeoutInput { AutoIntersections = cross, AutoCurbReturns = curb };
+
+        [Fact]
+        public void Crossing_StakesOnBothTargets_NotOnOthers()
+        {
+            var a = Line("A", 0, 0, 200, 0);               // Đông
+            var b = Line("B", 120.5, -50, 120.5, 80, 1000); // Bắc, cắt A tại x=120.5
+            var c = Line("C", 0, 30, 200, 30);             // song song A, cắt B
+            var r = JunctionFinder.Find(new[] { "A", "B" }, new[] { a, b, c }, Opt());
+            var onA = r.Where(x => x.AlignmentName == "A").ToList();
+            var onB = r.Where(x => x.AlignmentName == "B").OrderBy(x => x.Station).ToList();
+            Assert.Single(onA);
+            Assert.Equal(120.5, onA[0].Station, 3);
+            Assert.Equal("NG1", onA[0].Name);
+            Assert.Equal(StakeKind.NutGiao, onA[0].Kind);
+            Assert.Contains("B", onA[0].Note);
+            Assert.Equal(2, onB.Count);                     // giao A và giao C (C không rải vẫn tính)
+            Assert.Equal(1050, onB[0].Station, 3);
+            Assert.Equal(1080, onB[1].Station, 3);
+            Assert.Equal(new[] { "NG1", "NG2" }, onB.Select(x => x.Name));
+            Assert.DoesNotContain(r, x => x.AlignmentName == "C");
+        }
+
+        [Fact]
+        public void TJunction_EndNearCenterline_Counts()
+        {
+            var main = Line("Chinh", 0, 0, 300, 0);
+            var side = Line("Nhanh", 150, 0.4, 150, 100);   // đầu tuyến nhánh hụt 0,4 m
+            var r = JunctionFinder.Find(new[] { "Chinh", "Nhanh" }, new[] { main, side }, Opt());
+            Assert.Equal(150, r.Single(x => x.AlignmentName == "Chinh").Station, 3);
+            Assert.Equal(0, r.Single(x => x.AlignmentName == "Nhanh").Station, 3);
+        }
+
+        [Fact]
+        public void Refine_UsedWhenClose()
+        {
+            var a = Line("A", 0, 0, 100, 0);
+            var b = Line("B", 40, -10, 40, 10);
+            var r = JunctionFinder.Find(new[] { "A" }, new[] { a, b }, Opt(), refine: (al, p) => al == "A" ? 40.0004 : (double?)null);
+            Assert.Equal(40.0004, r.Single().Station, 4);
+        }
+
+        [Fact]
+        public void CurbReturns_TwoRoads_OneStakePerEnd_SameRoadArcSkipped()
+        {
+            var main = Line("Chinh", 0, 0, 300, 0);
+            var side = Line("Nhanh", 150, 0, 150, 100);
+            // Cung bó vỉa góc phần tư trên-phải: mép chính y = 7,5 (x = 162,5) nối mép nhánh x = 157,5 (y = 12,5)
+            var arcs = new[]
+            {
+                new CurbArc(new Pt2(162.5, 7.5), new Pt2(157.5, 12.5), "R5"),
+                new CurbArc(new Pt2(200, 7.5), new Pt2(230, 7.5), "cong tuyến"), // hai đầu cùng tuyến chính: bỏ
+            };
+            var notes = new List<string>();
+            var r = JunctionFinder.Find(new[] { "Chinh", "Nhanh" }, new[] { main, side }, Opt(cross: false, curb: true), arcs, notes: notes);
+            var bvMain = r.Single(x => x.AlignmentName == "Chinh");
+            var bvSide = r.Single(x => x.AlignmentName == "Nhanh");
+            Assert.Equal(StakeKind.BoVia, bvMain.Kind);
+            Assert.Equal("BV1", bvMain.Name);
+            Assert.Equal(162.5, bvMain.Station, 3);
+            Assert.Equal(12.5, bvSide.Station, 3);
+            Assert.Contains("trái", bvMain.Note);
+            Assert.Single(notes);
+        }
+
+        [Fact]
+        public void Build_JunctionStakeOverridesDetail_KeepsNote()
+        {
+            var rows = StakeoutBuilder.Build(0, 100, new List<CurveGroup>(), new StakeoutInput { DetailInterval = 20, IncludeH = false, IncludeKm = false },
+                extras: new[] { new ExtraStake { Name = "NG1", Station = 40, Kind = StakeKind.NutGiao, Note = "giao B" } });
+            var r = rows.Single(x => Math.Abs(x.Station - 40) < 1e-9);
+            Assert.Equal("NG1", r.Name);
+            Assert.Equal(StakeKind.NutGiao, r.Kind);
+            Assert.Equal("giao B", r.Note);
+            Assert.Equal(StakeKind.NutGiao, StakeoutBuilder.GuessKind("NG2"));
+            Assert.Equal(StakeKind.BoVia, StakeoutBuilder.GuessKind("BV10"));
+        }
+    }
 }

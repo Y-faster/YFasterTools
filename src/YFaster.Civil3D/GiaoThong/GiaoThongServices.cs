@@ -208,6 +208,9 @@ namespace YFaster.Civil3D.GiaoThong
         /// <summary>Báo tiến trình (tuyến thứ i từ 0, tổng số tuyến, tên tuyến) cho thanh tiến trình của hộp thoại. Không bắt buộc.</summary>
         public Action<int, int, string>? Progress { get; set; }
 
+        /// <summary>Chi tiết lỗi từng cọc (loại lỗi Civil 3D, lý trình, tọa độ) để ghi tệp nhật ký chẩn đoán. Không vào kết quả JSON.</summary>
+        public List<string> Diagnostics { get; } = new List<string>();
+
         protected override StakeoutBatchResult Execute(StakeoutInput input, ServiceContext context)
         {
             var ctx = CivilHelpers.RequireContext(context, CommandName);
@@ -222,13 +225,24 @@ namespace YFaster.Civil3D.GiaoThong
 
             var batch = new StakeoutBatchResult();
             batch.Notes.AddRange(StakeoutBuilder.ExtraNotes(input));
+
+            // Cọc nút giao tự phát sinh (chạy headless/AI; hộp thoại tìm trước rồi gửi vào ExtraStakes để người dùng xem, xóa)
+            var auto = new List<ExtraStake>();
+            if (input.AutoIntersections || input.AutoCurbReturns)
+            {
+                auto = JunctionReader.Find(ctx, input, targets.Select(t => t.AlignmentName), batch.Notes);
+                context.Info("Tự phát sinh " + auto.Count + " cọc nút giao/bó vỉa.");
+            }
             for (int k = 0; k < targets.Count; k++)
             {
                 Progress?.Invoke(k, targets.Count, targets[k].AlignmentName);
                 StakeoutResult res;
                 try
                 {
-                    res = StakeOne(ctx, AlignmentReader.RequireAlignment(ctx, targets[k].AlignmentName), targets[k], input, surface, styles);
+                    var al = AlignmentReader.RequireAlignment(ctx, targets[k].AlignmentName);
+                    var extras = StakeoutBuilder.ExtrasFor(input, al.Name)
+                        .Concat(auto.Where(x => string.Equals(x.AlignmentName, al.Name, StringComparison.OrdinalIgnoreCase))).ToList();
+                    res = StakeOne(ctx, al, targets[k], input, surface, styles, extras, Diagnostics);
                 }
                 catch (ServiceException ex) when (targets.Count > 1)
                 {
@@ -245,6 +259,8 @@ namespace YFaster.Civil3D.GiaoThong
                     continue;
                 }
                 batch.Alignments.Add(res);
+                if (res.FailedCount > 0 && res.CreatedCount == 0 && input.CreateSampleLines && !context.DryRun)
+                    batch.Notes.Add("Tuyến \"" + res.AlignmentName + "\": KHÔNG tạo được Sample Line nào (" + res.FailedCount + " cọc). Xem ghi chú của tuyến.");
                 batch.StakeCount += res.Stakes.Count;
                 batch.CreatedCount += res.CreatedCount;
                 context.Info("Tuyến " + res.AlignmentName + ": " + res.Stakes.Count + " cọc, " + res.CurveCount + " đường cong"
@@ -255,13 +271,18 @@ namespace YFaster.Civil3D.GiaoThong
                 foreach (var n in res.Notes) context.Warn(res.AlignmentName + ": " + n);
             }
             if (context.DryRun) context.Info("Xem trước: không tạo Sample Line.");
-            if (targets.Count > 1) context.Info("Tổng: " + batch.Alignments.Count + "/" + targets.Count + " tuyến, " + batch.StakeCount + " cọc.");
+            if (targets.Count > 1)
+            {
+                int ok = batch.Alignments.Count(a => !input.CreateSampleLines || context.DryRun || a.FailedCount == 0);
+                context.Info("Tổng: " + ok + "/" + targets.Count + " tuyến đủ cọc, " + batch.StakeCount + " cọc, tạo " + batch.CreatedCount + " Sample Line.");
+            }
             foreach (var n in batch.Notes) context.Warn(n);
             return batch;
         }
 
         private static StakeoutResult StakeOne(AcadServiceContext ctx, CivilDb.Alignment al, StakeoutTarget target, StakeoutInput input,
-                                               CivilDb.Surface? surface, (ObjectId Style, ObjectId Label) styles)
+                                               CivilDb.Surface? surface, (ObjectId Style, ObjectId Label) styles, List<ExtraStake> extras,
+                                               List<string> diagnostics)
         {
             var tr = ctx.Transaction;
             var res = new StakeoutResult { AlignmentName = al.Name, StartStation = al.StartingStation, EndStation = al.EndingStation };
@@ -270,8 +291,7 @@ namespace YFaster.Civil3D.GiaoThong
             res.CurveCount = curves.Count;
             try
             {
-                res.Stakes = StakeoutBuilder.Build(geom.StartStation, geom.EndStation, curves, input, res.Notes,
-                                                   StakeoutBuilder.ExtrasFor(input, al.Name));
+                res.Stakes = StakeoutBuilder.Build(geom.StartStation, geom.EndStation, curves, input, res.Notes, extras);
             }
             catch (ArgumentException ex)
             {
@@ -283,7 +303,7 @@ namespace YFaster.Civil3D.GiaoThong
             StakeElevations.Fill(s => geom.PointAt(s), res, profile, surface);
 
             if (ctx.DryRun || !input.CreateSampleLines) return res;
-            CreateSampleLines(ctx, al, geom, res, target, input, surface, styles);
+            CreateSampleLines(ctx, al, geom, res, target, input, surface, styles, diagnostics);
             return res;
         }
 
@@ -311,7 +331,8 @@ namespace YFaster.Civil3D.GiaoThong
         public static string DefaultGroupName(string alignmentName) => alignmentName + " - Cọc";
 
         private static void CreateSampleLines(AcadServiceContext ctx, CivilDb.Alignment al, AlignmentGeometry geom, StakeoutResult res,
-                                              StakeoutTarget target, StakeoutInput input, CivilDb.Surface? surface, (ObjectId Style, ObjectId Label) styles)
+                                              StakeoutTarget target, StakeoutInput input, CivilDb.Surface? surface, (ObjectId Style, ObjectId Label) styles,
+                                              List<string> diagnostics)
         {
             var tr = ctx.Transaction;
             string groupName = string.IsNullOrWhiteSpace(target.SampleLineGroupName) ? DefaultGroupName(al.Name) : target.SampleLineGroupName!.Trim();
@@ -347,24 +368,20 @@ namespace YFaster.Civil3D.GiaoThong
             StakeoutBuilder.AssignSampleLineNames(res.Stakes, existing);
 
             string handle = al.Handle.ToString();
+            string? firstError = null;
+            var fallbacks = new Dictionary<string, int>();
             foreach (var s in res.Stakes)
             {
                 Pt2 d;
                 try { d = geom.DirectionAt(s.Station, s.Station - (2 * AlignmentGeometry.DirectionStep) >= geom.StartStation); }
                 catch (InvalidOperationException) { res.Notes.Add("Bỏ cọc " + s.Name + ": không xác định được hướng tuyến."); continue; }
-                double nx = -d.Y, ny = d.X; // pháp tuyến trái
-                var pts = new Point2dCollection
+                ObjectId slId = CreateSampleLine(groupId, s, d, input, al.Name, diagnostics, ref firstError, out string? how);
+                if (slId.IsNull)
                 {
-                    new Point2d(s.Easting + (nx * input.SwathLeft), s.Northing + (ny * input.SwathLeft)),
-                    new Point2d(s.Easting - (nx * input.SwathRight), s.Northing - (ny * input.SwathRight)),
-                };
-                ObjectId slId;
-                try { slId = CivilDb.SampleLine.Create(s.SampleLineName, groupId, pts); }
-                catch (ArgumentException ex)
-                {
-                    res.Notes.Add("Không tạo được Sample Line " + s.SampleLineName + " (" + s.StationText + "): " + ex.Message);
+                    res.FailedCount++;
                     continue;
                 }
+                if (how != null) fallbacks[how] = fallbacks.TryGetValue(how, out int c) ? c + 1 : 1;
                 var sl = (CivilDb.SampleLine)tr.GetObject(slId, OpenMode.ForWrite);
                 if (!styles.Style.IsNull) sl.StyleId = styles.Style;
                 sl.XData = new ResultBuffer(
@@ -378,6 +395,10 @@ namespace YFaster.Civil3D.GiaoThong
                     new TypedValue((int)DxfCode.ExtendedDataAsciiString, s.SampleLineName));
                 res.CreatedCount++;
             }
+            if (res.FailedCount > 0)
+                res.Notes.Add("Không tạo được " + res.FailedCount + "/" + res.Stakes.Count + " Sample Line. Lỗi Civil 3D đầu tiên: " + firstError);
+            foreach (var f in fallbacks)
+                res.Notes.Add(f.Value + " cọc tạo bằng cách dự phòng \"" + f.Key + "\" (cách thường bị Civil 3D từ chối).");
 
             ApplyLabels(tr, group, styles.Label, input.RemoveLabels, res.Notes);
 
@@ -399,6 +420,53 @@ namespace YFaster.Civil3D.GiaoThong
                 }
                 if (!found) res.Notes.Add("Nhóm \"" + res.SampleLineGroupName + "\" không có nguồn lấy mẫu là mặt \"" + surface.Name + "\".");
             }
+        }
+
+        /// <summary>
+        /// Tạo Sample Line của một cọc. Civil 3D (SampleLine.Create) từ chối khi không chiếu vuông góc được đầu mút về tuyến (bề rộng
+        /// lớn hơn bán kính cong, sát đầu/cuối tuyến) hoặc tên không hợp lệ: thử lần lượt các cách dự phòng, ghi lỗi chi tiết
+        /// vào <paramref name="diagnostics"/>. Trả ObjectId.Null nếu mọi cách đều lỗi; <paramref name="how"/> = cách dự phòng đã dùng.
+        /// </summary>
+        private static ObjectId CreateSampleLine(ObjectId groupId, StakeRow s, Pt2 d, StakeoutInput input, string alignmentName,
+                                                 List<string> diagnostics, ref string? firstError, out string? how)
+        {
+            how = null;
+            double nx = -d.Y, ny = d.X; // pháp tuyến trái
+            Point2d P(double off) => new Point2d(s.Easting + (nx * off), s.Northing + (ny * off));
+            Point2dCollection Pts(double left, double right) => new Point2dCollection { P(left), P(-right) };
+            double l5 = Math.Min(input.SwathLeft, 5), r5 = Math.Min(input.SwathRight, 5);
+            string name = s.SampleLineName;
+            var attempts = new List<(string? How, Func<ObjectId> Make)>
+            {
+                (null, () => CivilDb.SampleLine.Create(name, groupId, Pts(input.SwathLeft, input.SwathRight))),
+                ("3 điểm qua tim", () => CivilDb.SampleLine.Create(name, groupId, new Point2dCollection { P(input.SwathLeft), P(0), P(-input.SwathRight) })),
+                ("đổi tên", () => CivilDb.SampleLine.Create(name + "_YT", groupId, Pts(input.SwathLeft, input.SwathRight))),
+                ("bề rộng 5 m", () => CivilDb.SampleLine.Create(name, groupId, Pts(l5, r5))),
+                ("tạo theo lý trình", () => CivilDb.SampleLine.Create(name, groupId, s.Station)),
+            };
+            foreach (var a in attempts)
+            {
+                if (a.How == "bề rộng 5 m" && l5 + r5 <= 0) continue;
+                try
+                {
+                    var id = a.Make();
+                    if (id.IsNull) continue;
+                    how = a.How;
+                    if (how == "đổi tên") s.SampleLineName = name + "_YT";
+                    return id;
+                }
+                catch (Exception ex) when (!(ex is OutOfMemoryException) && !(ex is StackOverflowException))
+                {
+                    string msg = ex.GetType().Name + ": " + ex.Message;
+                    diagnostics.Add(alignmentName + " | " + name + " | " + s.StationText + " | " + (a.How ?? "2 điểm")
+                                    + " | E=" + s.Easting.ToString("0.000", CultureInfo.InvariantCulture)
+                                    + " N=" + s.Northing.ToString("0.000", CultureInfo.InvariantCulture)
+                                    + " hướng=(" + d.X.ToString("0.0000", CultureInfo.InvariantCulture) + "," + d.Y.ToString("0.0000", CultureInfo.InvariantCulture)
+                                    + ") | " + msg);
+                    if (firstError == null) firstError = msg + " (cọc " + name + ", " + s.StationText + ")";
+                }
+            }
+            return ObjectId.Null;
         }
 
         /// <summary>

@@ -20,6 +20,9 @@ namespace YFaster.UI.Forms
         public List<string> Surfaces { get; } = new List<string>();
         public List<string> SampleLineStyles { get; } = new List<string>();
         public List<string> LabelStyles { get; } = new List<string>();
+
+        /// <summary>Tên layer của bản vẽ (chọn layer bó vỉa cho cọc nút giao).</summary>
+        public List<string> Layers { get; } = new List<string>();
         public Dictionary<string, List<string>> Profiles { get; } = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, List<string>> Groups { get; } = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
@@ -61,6 +64,25 @@ namespace YFaster.UI.Forms
 
         /// <summary>Rải cọc; <paramref name="done"/> nhận dòng tóm tắt (null nếu lỗi, lỗi đã báo ở dòng lệnh).</summary>
         void Run(StakeoutInput input, Action<string?> done);
+
+        /// <summary>
+        /// Tìm cọc nút giao theo AutoIntersections/AutoCurbReturns/CurbLayer... của <paramref name="input"/> trên các tuyến đã chọn
+        /// (chỉ đọc bản vẽ); <paramref name="done"/> nhận cọc tìm được và ghi chú, null nếu lỗi.
+        /// </summary>
+        void FindJunctions(StakeoutInput input, Action<JunctionPreview?> done);
+
+        /// <summary>
+        /// Cho người dùng bấm điểm trên màn hình (Enter để xong); mỗi điểm thành một cọc bổ sung trên tuyến gần nhất trong
+        /// <paramref name="alignments"/> (rỗng = mọi tuyến), lý trình là chân vuông góc.
+        /// </summary>
+        void PickStations(IReadOnlyList<string> alignments, Action<IReadOnlyList<ExtraStake>> done);
+    }
+
+    /// <summary>Cọc nút giao tìm được (xem trước trong bảng cọc bổ sung).</summary>
+    public sealed class JunctionPreview
+    {
+        public List<ExtraStake> Stakes { get; } = new List<ExtraStake>();
+        public List<string> Notes { get; } = new List<string>();
     }
 
     /// <summary>Phía AutoCAD của hộp thoại xuất bảng tọa độ cọc (không modal).</summary>

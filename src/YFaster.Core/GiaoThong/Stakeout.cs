@@ -34,6 +34,10 @@ namespace YFaster.Core.GiaoThong
         ChiTiet = 10,
         /// <summary>Sample Line người dùng tự tạo/sửa (không do YFaster rải), đọc khi xuất bảng.</summary>
         SampleLine = 11,
+        /// <summary>Cọc nút giao: giao tim hai tuyến (tự phát sinh).</summary>
+        NutGiao = 12,
+        /// <summary>Cọc đầu/cuối bó vỉa (tiếp điểm cung bó vỉa tại nút giao, tự phát sinh).</summary>
+        BoVia = 13,
     }
 
     [Description("Một tuyến cần rải cọc: tên tuyến, trắc dọc thiết kế, nhóm Sample Line.")]
@@ -52,6 +56,8 @@ namespace YFaster.Core.GiaoThong
         [Description("Lý trình (m).")] public double Station { get; set; }
         [Description("Tuyến của cọc. Bỏ trống = tuyến duy nhất đang rải (rải nhiều tuyến thì cọc không ghi tuyến bị bỏ).")]
         public string? AlignmentName { get; set; }
+        [Description("Loại cọc. Bỏ trống = BoSung. NutGiao/BoVia: cọc nút giao tự phát sinh.")] public StakeKind? Kind { get; set; }
+        [Description("Ghi chú (ví dụ tuyến giao). Không bắt buộc.")] public string? Note { get; set; }
     }
 
     [Description("Tham số YT_GT_COC: rải cọc thành Sample Line trên một hoặc nhiều tuyến cùng lúc (cùng quy tắc cọc, cùng style).")]
@@ -94,6 +100,19 @@ namespace YFaster.Core.GiaoThong
         [Description("Lấy mẫu mặt SurfaceName trong nhóm (để sau này tạo trắc ngang).")] public bool SampleSurface { get; set; } = true;
         [Description("Xóa Sample Line do YFaster tạo trước đó trong cùng nhóm trước khi tạo lại. Sample Line người dùng tự tạo được giữ.")]
         public bool ReplaceOld { get; set; } = true;
+
+        [Description("Tự phát sinh cọc nút giao tại điểm giao tim tuyến với mọi tuyến tim khác trong bản vẽ (kể cả tuyến không rải, nút chữ T).")]
+        public bool AutoIntersections { get; set; }
+        [Description("Tự phát sinh cọc đầu/cuối bó vỉa: chiếu hai đầu cung bó vỉa (Curb Return của Civil 3D và cung trên CurbLayer) về tim tuyến gần nhất.")]
+        public bool AutoCurbReturns { get; set; }
+        [Description("Layer chứa cung bó vỉa (ARC hoặc đoạn cung của polyline). Bỏ trống = chỉ dùng tuyến Curb Return của Civil 3D.")]
+        public string? CurbLayer { get; set; }
+        [Description("Khoảng cách lớn nhất (m) từ đầu cung bó vỉa tới tim tuyến để nhận là bó vỉa của tuyến đó.")]
+        public double JunctionMaxOffset { get; set; } = 30;
+        [Description("Bán kính lớn nhất (m) của cung bó vỉa trên CurbLayer (cung lớn hơn coi là đường cong tuyến, bỏ).")]
+        public double CurbMaxRadius { get; set; } = 50;
+        [Description("Tiền tố tên cọc giao tim tuyến, đánh số theo lý trình (NG1, NG2...).")] public string IntersectionPrefix { get; set; } = "NG";
+        [Description("Tiền tố tên cọc đầu/cuối bó vỉa (BV1, BV2...).")] public string CurbPrefix { get; set; } = "BV";
     }
 
     [Description("Một cọc.")]
@@ -130,6 +149,7 @@ namespace YFaster.Core.GiaoThong
         [Description("Tên Sample Line Group đã dùng.")] public string SampleLineGroupName { get; set; } = string.Empty;
         [Description("Số Sample Line đã tạo.")] public int CreatedCount { get; set; }
         [Description("Số đối tượng cọc cũ đã xóa.")] public int ErasedCount { get; set; }
+        [Description("Số cọc không tạo được Sample Line (Civil 3D từ chối), lý do trong Notes.")] public int FailedCount { get; set; }
         public List<string> Notes { get; set; } = new List<string>();
     }
 
@@ -196,11 +216,12 @@ namespace YFaster.Core.GiaoThong
             double curveStep = options.CurveInterval ?? options.DetailInterval;
             if (curveStep < 0) throw new ArgumentException("Khoảng cách cọc trong cong không được âm.");
 
-            var raw = new List<(double Sta, StakeKind Kind, string Name)>();
-            void Add(double s, StakeKind k, string n)
+            var raw = new List<(double Sta, StakeKind Kind, string Name, string Note)>();
+            void Add(double s, StakeKind k, string n) => AddNoted(s, k, n, string.Empty);
+            void AddNoted(double s, StakeKind k, string n, string note)
             {
                 if (s < startStation - MergeTolerance || s > endStation + MergeTolerance) return;
-                raw.Add((Math.Min(Math.Max(s, startStation), endStation), k, n));
+                raw.Add((Math.Min(Math.Max(s, startStation), endStation), k, n, note ?? string.Empty));
                 if (raw.Count > MaxStakes) throw new ArgumentException("Quá " + MaxStakes + " cọc: tăng khoảng cách cọc.");
             }
 
@@ -244,7 +265,7 @@ namespace YFaster.Core.GiaoThong
                 string name = string.IsNullOrWhiteSpace(x.Name) ? "Cọc bổ sung" : x.Name.Trim();
                 if (x.Station < startStation - MergeTolerance || x.Station > endStation + MergeTolerance)
                     notes.Add("Bỏ cọc \"" + name + "\" lý trình " + StationFormatter.Format(x.Station) + ": ngoài phạm vi tuyến.");
-                else Add(x.Station, StakeKind.BoSung, name);
+                else AddNoted(x.Station, x.Kind ?? StakeKind.BoSung, name, x.Note ?? string.Empty);
             }
 
             // Cọc chi tiết: bội số khoảng cách, đánh số sau khi gộp
@@ -253,12 +274,12 @@ namespace YFaster.Core.GiaoThong
             AddMultiples(startStation, endStation, curveStep, InCurve, Add);
 
             // Gộp theo lý trình
-            var sorted = raw.OrderBy(r => r.Sta).ThenBy(r => r.Kind).ToList();
-            var clusters = new List<List<(double Sta, StakeKind Kind, string Name)>>();
+            var sorted = raw.OrderBy(r => r.Sta).ThenBy(r => Rank(r.Kind)).ToList();
+            var clusters = new List<List<(double Sta, StakeKind Kind, string Name, string Note)>>();
             foreach (var r in sorted)
             {
                 if (clusters.Count > 0 && r.Sta - clusters[clusters.Count - 1][0].Sta <= MergeTolerance) clusters[clusters.Count - 1].Add(r);
-                else clusters.Add(new List<(double, StakeKind, string)> { r });
+                else clusters.Add(new List<(double, StakeKind, string, string)> { r });
             }
 
             var rows = new List<StakeRow>();
@@ -266,7 +287,7 @@ namespace YFaster.Core.GiaoThong
             string prefix = options.DetailPrefix ?? string.Empty;
             foreach (var cl in clusters)
             {
-                var best = cl.OrderBy(r => r.Kind).First();
+                var best = cl.OrderBy(r => Rank(r.Kind)).First();
                 string name = best.Name;
                 if (best.Kind == StakeKind.ChiTiet)
                 {
@@ -274,7 +295,7 @@ namespace YFaster.Core.GiaoThong
                     name = prefix + detailNo.ToString(CultureInfo.InvariantCulture);
                 }
                 var others = cl.Where(r => r.Kind != StakeKind.ChiTiet && !(r.Kind == best.Kind && r.Name == best.Name))
-                               .Select(r => r.Name).Distinct().ToList();
+                               .Select(r => r.Name).Concat(cl.Select(r => r.Note)).Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
                 // Lý trình đại diện: của cọc ưu tiên nhất (Km/H/đường cong chính xác hơn cọc chi tiết tính bằng phép nhân)
                 rows.Add(new StakeRow { Name = name, Kind = best.Kind, Station = best.Sta, Note = string.Join(", ", others) });
             }
@@ -318,6 +339,12 @@ namespace YFaster.Core.GiaoThong
             return notes;
         }
 
+        /// <summary>
+        /// Thứ tự ưu tiên đặt tên khi nhiều cọc trùng lý trình (nhỏ = ưu tiên): theo giá trị StakeKind, riêng cọc nút giao và
+        /// bó vỉa ngang cọc bổ sung (đứng trước đầu/cuối tuyến và cọc chi tiết).
+        /// </summary>
+        public static int Rank(StakeKind k) => k == StakeKind.NutGiao || k == StakeKind.BoVia ? (int)StakeKind.BoSung : (int)k;
+
         /// <summary>Đoán loại cọc từ tên (Sample Line do bản cũ tạo, XData chưa ghi loại).</summary>
         public static StakeKind GuessKind(string? name)
         {
@@ -331,6 +358,8 @@ namespace YFaster.Core.GiaoThong
             if (Num("NC")) return StakeKind.NoiCuoi;
             if (Num("TC")) return StakeKind.TiepCuoi;
             if (Num("P")) return StakeKind.GiuaCong;
+            if (Num("NG")) return StakeKind.NutGiao;
+            if (Num("BV")) return StakeKind.BoVia;
             if (n == "Đầu tuyến") return StakeKind.DauTuyen;
             if (n == "Cuối tuyến") return StakeKind.CuoiTuyen;
             return StakeKind.ChiTiet;
@@ -410,6 +439,8 @@ namespace YFaster.Core.GiaoThong
                 case StakeKind.DauTuyen: return "Đầu tuyến";
                 case StakeKind.CuoiTuyen: return "Cuối tuyến";
                 case StakeKind.SampleLine: return "Sample Line";
+                case StakeKind.NutGiao: return "Nút giao";
+                case StakeKind.BoVia: return "Bó vỉa";
                 default: return "Chi tiết";
             }
         }
