@@ -17,11 +17,23 @@ Các lệnh P2 (band trắc dọc, trắc ngang hàng loạt, khối lượng th
 
 | Lệnh | Panel | Ghi bản vẽ | Dịch vụ / DTO | Việc làm |
 |---|---|---|---|---|
-| `YT_GT_COC` | Giao thông | Có (khi CreateSampleLines) | `StakeoutService` / `StakeoutInput` → `StakeoutResult` | Rải cọc thành Sample Line Civil 3D, bảng tọa độ + cao độ TN/TK, .xlsx |
+| `YT_GT_COC` | Giao thông | Có (khi CreateSampleLines) | `StakeoutService` / `StakeoutInput` → `StakeoutBatchResult` | Rải cọc thành Sample Line Civil 3D cho một hoặc nhiều tuyến |
+| `YT_GT_BANGCOC` | Giao thông | Không | `StakeExportService` / `StakeExportInput` → `StakeExportResult` | Đọc Sample Line đã chốt của các tuyến, bảng tọa độ + cao độ TN/TK, .xlsx TỔNG HỢP + mỗi tuyến một sheet |
 | `YT_GT_CONG` | Giao thông | Không | `CurveTableService` / `CurveTableInput` → `CurveTableResult` | Bảng yếu tố cong mọi đỉnh, .xlsx mỗi tuyến một sheet |
 
-Cả hai nhận tuyến đã chọn sẵn (PICKFIRST). `YT_GT_COC` mở hộp thoại WinForms `StakeoutForm` (nhớ tham số lần trước trong phiên).
-`YT_GT_CONG` hỏi chọn tuyến trên màn hình, Enter = mọi tuyến.
+Cả ba nhận tuyến đã chọn sẵn (PICKFIRST). `YT_GT_CONG` hỏi chọn tuyến trên màn hình, Enter = mọi tuyến.
+
+Góp ý Yan 17/12/2026 (đã làm):
+- Hộp thoại không modal (`AcApp.ShowModelessDialog`): `StakeoutForm` (YT_GT_COC), `StakeExportForm` (YT_GT_BANGCOC), bảng kết quả
+  YT_GT_CONG. Nút sửa bản vẽ/chọn trên màn hình chạy qua `DocumentCollection.ExecuteInCommandContextAsync` (khóa bản vẽ, một nhóm Undo,
+  dùng được `Editor.GetSelection`). Hộp thoại gắn với bản vẽ lúc mở; gọi lệnh ở bản vẽ khác thì mở lại cho bản vẽ đó; gọi lại lệnh
+  cùng bản vẽ thì đọc lại danh sách (có nút Làm mới).
+- Chọn tuyến: bảng nhiều tuyến (ô chọn, trắc dọc, nhóm, tình trạng "Chưa rải"/"Đã rải n cọc"), nút **Chọn trên màn hình**, lọc tuyến
+  chưa rải. Kế hoạch tổng không có lệnh rải cọc mọi tuyến nên gộp vào YT_GT_COC (cùng quy tắc cọc, cùng style cho các tuyến đã chọn).
+- Xuất bảng tọa độ tách khỏi rải cọc: YT_GT_BANGCOC, dùng sau khi chốt cọc (kể cả tuyến nút giao). Cọc đọc từ Sample Line hiện có:
+  cọc dời/đổi tên/thêm tay đều vào bảng; STT, khoảng cách tính lại theo lý trình.
+- Mọi xuất Excel của GT: thanh tiến trình, thông báo xong, hỏi mở tệp (`GtExcelExport`; chuyển sang `ExportRunner` chung khi
+  nhánh giao diện chung vào main).
 
 ## Đọc hình học tuyến (`AlignmentReader` → `AlignmentGeometry`)
 
@@ -77,12 +89,15 @@ không dùng text/line thay cọc.
   bên trái và `SwathRight` bên phải. Tên Sample Line = tên cọc, duy nhất trong nhóm: cọc H lặp ở các km thêm hậu tố
   `H1 (Km1)`; trùng tên có sẵn thêm `_2`.
 - Style: `SampleLineStyleName` lấy từ `Styles.SampleLineStyles` của bản vẽ (từ template); trống = mặc định Civil 3D.
-- Nhãn: nhóm mới tạo nhãn bằng `SampleLineLabelGroup.Create(nhóm, LabelStyleName)` (style từ
-  `Styles.LabelStyles.SampleLineLabelStyles`); trống = không tạo nhãn. Nhóm có sẵn giữ nhãn của nhóm.
+- Nhãn (sửa lỗi 17/12: rải lại không đổi nhãn): `LabelStyleName` có giá trị → đặt `DefaultSamplineLabelStyleId` của nhóm, đổi
+  `StyleId` mọi nhóm nhãn `GetAvailableSampleLineLabelGroupIds()` sang style đó, nhóm chưa có nhãn thì `SampleLineLabelGroup.Create`.
+  Trống = giữ nguyên nhãn. `RemoveLabels` = xóa nhãn của nhóm. Style Sample Line cũng đặt làm `DefaultSamplineStyleId` của nhóm.
 - `SampleSurface`: đánh dấu lấy mẫu mặt `SurfaceName` trong nguồn lấy mẫu của nhóm (chuẩn bị trắc ngang).
-- Sample Line gắn XData `YT_GT`: `COC`, handle tuyến, tên cọc, tên tuyến, tên nhóm. `ReplaceOld` xóa Sample Line YFaster trong đúng
+- Sample Line gắn XData `YT_GT`: `COC`, handle tuyến, tên cọc, tên tuyến, tên nhóm, loại cọc (int), tên Sample Line lúc tạo
+  (để biết người dùng đổi tên). Nhóm gắn XData `YT_GT`: `NHOM`, trắc dọc, mặt đã dùng (YT_GT_BANGCOC lấy làm mặc định). `ReplaceOld` xóa Sample Line YFaster trong đúng
   nhóm (và vạch/chữ cọc của bản thử trước) trước khi tạo; Sample Line người dùng tự tạo không bị xóa. Đối tượng trên layer khóa giữ lại.
-- Cả lệnh nằm trong 1 transaction: một lần `U` hoàn tác toàn bộ.
+- Cả lần rải (nhiều tuyến) nằm trong 1 transaction: một lần `U` hoàn tác toàn bộ. Rải nhiều tuyến: tuyến lỗi được bỏ, ghi chú,
+  tuyến khác vẫn rải. Cọc bổ sung ghi tuyến; cọc không ghi tuyến chỉ dùng khi rải một tuyến.
 
 ## Câu hỏi cần bộ môn Giao thông chốt (ghi trong CHECKLIST_GT)
 
@@ -90,3 +105,4 @@ không dùng text/line thay cọc.
 2. Có bỏ cọc chi tiết quá gần cọc chính (ví dụ < 1 m, như C27 cách P1 0,28 m) không?
 3. Bảng yếu tố cong cần thêm cột nào (độ mở rộng, siêu cao isc, chiều dài đoạn chêm, phương vị)?
 4. Bề rộng Sample Line trái/phải mặc định (đang 20 m) và style/label style nào trong template của đơn vị dùng cho cọc?
+5. Bảng tọa độ cọc nút giao: chỉ cọc trên tuyến curb return, hay thêm cọc riêng của nút?

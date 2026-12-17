@@ -11,12 +11,12 @@ namespace YFaster.UI.Forms
     /// Cửa sổ tiến trình nhỏ cho việc dài chạy trên luồng AutoCAD (đọc bản vẽ, ghi Excel). Gọi <see cref="Step"/> giữa các bước:
     /// cửa sổ tự vẽ lại ngay, không cần vòng lặp thông điệp. Dispose để đóng.
     /// </summary>
-    public sealed class ProgressDialog : YTFormBase
+    public sealed class GtProgressDialog : YTFormBase
     {
         private readonly Label _lbl = new Label { AutoSize = false, Location = new Point(12, 12), Size = new Size(396, 36) };
         private readonly ProgressBar _bar = new ProgressBar { Location = new Point(12, 52), Size = new Size(396, 20), Minimum = 0, Maximum = 100 };
 
-        private ProgressDialog(string title)
+        private GtProgressDialog(string title)
         {
             Text = title;
             FormBorderStyle = FormBorderStyle.FixedToolWindow;
@@ -29,9 +29,9 @@ namespace YFaster.UI.Forms
         }
 
         /// <summary>Hiện cửa sổ tiến trình (không modal) trên <paramref name="owner"/>.</summary>
-        public static ProgressDialog Start(string title, IWin32Window? owner = null)
+        public static GtProgressDialog Start(string title, IWin32Window? owner = null)
         {
-            var d = new ProgressDialog(title);
+            var d = new GtProgressDialog(title);
             if (owner is Form f && !f.IsDisposed) d.Show(f);
             else d.Show();
             d.Refresh();
@@ -64,9 +64,10 @@ namespace YFaster.UI.Forms
     }
 
     /// <summary>
-    /// Quy trình chung khi xuất Excel (quy tắc Yan 17/12/2026): thanh tiến trình, thông báo hoàn thành, hỏi mở tệp.
+    /// Xuất Excel của nhóm Giao thông (quy tắc Yan 17/12/2026): thanh tiến trình, thông báo hoàn thành, hỏi mở tệp.
+    /// Tạm riêng cho GT; khi ExportRunner chung (giao diện chung) vào main thì chuyển sang dùng nó.
     /// </summary>
-    public static class ExcelExport
+    public static class GtExcelExport
     {
         /// <summary>
         /// Tạo workbook (<paramref name="build"/>) và ghi ra <paramref name="path"/> với thanh tiến trình; xong thì báo và hỏi mở tệp.
@@ -77,7 +78,7 @@ namespace YFaster.UI.Forms
             if (build == null) throw new ArgumentNullException(nameof(build));
             try
             {
-                using (var p = ProgressDialog.Start(title, owner))
+                using (var p = GtProgressDialog.Start(title, owner))
                 {
                     p.Step("Đang tạo bảng...", 30);
                     var wb = build();
@@ -86,9 +87,10 @@ namespace YFaster.UI.Forms
                     p.Step("Xong.", 100);
                 }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException
+                                       || ex is ArgumentException || ex is NotSupportedException)
             {
-                MessageBox.Show(owner, "Không ghi được tệp (tệp đang mở trong Excel?):\n" + ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(owner, "Không ghi được tệp (đường dẫn sai hoặc tệp đang mở trong Excel?):\n" + ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
             AskOpen(owner, path, summary, title);

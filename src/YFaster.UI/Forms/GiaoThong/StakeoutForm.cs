@@ -17,7 +17,8 @@ namespace YFaster.UI.Forms
     {
         private const string None = "(không lấy)";
         private const string DefaultStyle = "(mặc định Civil 3D)";
-        private const string NoLabel = "(không ghi nhãn)";
+        private const string KeepLabel = "(giữ nhãn đang có)";
+        private const string RemoveLabel = "(xóa nhãn của nhóm)";
         private const string AnyAlignment = "(tuyến đang rải)";
 
         private readonly IStakeoutHost _host;
@@ -53,11 +54,12 @@ namespace YFaster.UI.Forms
 
         /// <param name="host">Phía AutoCAD: đọc bản vẽ, chọn tuyến, chạy lệnh.</param>
         /// <param name="initial">Tham số lần trước (hoặc mặc định). Tuyến trong <see cref="StakeoutInput.Alignments"/> được chọn sẵn.</param>
-        public StakeoutForm(IStakeoutHost host, StakeoutInput initial)
+        /// <param name="choices">Dữ liệu đã đọc sẵn từ bản vẽ (null = đọc qua <paramref name="host"/>).</param>
+        public StakeoutForm(IStakeoutHost host, StakeoutInput initial, StakeoutFormChoices? choices = null)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             initial ??= new StakeoutInput();
-            _choices = _host.LoadChoices();
+            _choices = choices ?? _host.LoadChoices();
             Text = "Rải cọc tuyến";
             const int W = 680, M = 12, GW = W - (2 * M);
             int y = M;
@@ -77,7 +79,9 @@ namespace YFaster.UI.Forms
             var btnPick = Place(gTuyen, Btn("Chọn trên màn hình...", 150), 12, 22);
             var btnAll = Place(gTuyen, Btn("Chọn tất cả", 96), 168, 22);
             var btnNone = Place(gTuyen, Btn("Bỏ chọn", 80), 270, 22);
-            Place(gTuyen, _chkOnlyNew, 364, 27);
+            var btnReload = Place(gTuyen, Btn("Làm mới", 80), 356, 22);
+            Place(gTuyen, _chkOnlyNew, 448, 27);
+            btnReload.Click += (s, e) => Reload();
             _grid.Location = new Point(12, 56);
             _grid.Size = new Size(GW - 24, 162);
             gTuyen.Controls.Add(_grid);
@@ -128,7 +132,7 @@ namespace YFaster.UI.Forms
             var gSl = Group("Sample Line: style từ template (áp cả khi rải lại)", M, y, GW, 162);
             Place(gSl, Lbl("Style Sample Line"), 12, 25);
             Place(gSl, _cboSlStyle, 170, 22);
-            Place(gSl, Lbl("Label style"), 12, 53);
+            Place(gSl, Lbl("Nhãn (label style)"), 12, 53);
             Place(gSl, _cboLabelStyle, 170, 50);
             Place(gSl, Lbl("Bề rộng trái"), 12, 83);
             Place(gSl, _numLeft, 170, 80);
@@ -168,6 +172,23 @@ namespace YFaster.UI.Forms
         /// <summary>Tham số của lần bấm "Rải cọc" gần nhất (để lệnh nhớ trong phiên).</summary>
         public StakeoutInput? LastInput { get; private set; }
 
+        /// <summary>Đọc lại tuyến, nhóm, tình trạng cọc, style từ bản vẽ (giữ lựa chọn hiện có).</summary>
+        public void Reload()
+        {
+            if (Busy) return;
+            try
+            {
+                var keep = _grid.States();
+                _choices = _host.LoadChoices();
+                FillChoices(keep);
+                SetStatus("Đã đọc lại bản vẽ.", false);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Không đọc lại được bản vẽ: " + ex.Message, true);
+            }
+        }
+
         /// <summary>Đánh dấu chọn thêm các tuyến (tập chọn sẵn khi gọi lệnh, hoặc gọi lại lệnh khi hộp thoại đang mở).</summary>
         public void CheckAlignments(IEnumerable<string> names)
         {
@@ -199,7 +220,7 @@ namespace YFaster.UI.Forms
             }
             _chkReplace.Checked = i.ReplaceOld;
             SelectItem(_cboSlStyle, i.SampleLineStyleName);
-            SelectItem(_cboLabelStyle, i.LabelStyleName);
+            SelectItem(_cboLabelStyle, i.RemoveLabels ? RemoveLabel : i.LabelStyleName);
             _numLeft.Value = Clamp(_numLeft, i.SwathLeft);
             _numRight.Value = Clamp(_numRight, i.SwathRight);
             _chkSampleSurface.Checked = i.SampleSurface;
@@ -212,7 +233,7 @@ namespace YFaster.UI.Forms
             _grid.Load(_choices, keep);
             Fill(_cboSurface, None, _choices.Surfaces);
             Fill(_cboSlStyle, DefaultStyle, _choices.SampleLineStyles);
-            Fill(_cboLabelStyle, NoLabel, _choices.LabelStyles);
+            Fill(_cboLabelStyle, KeepLabel, new[] { RemoveLabel }.Concat(_choices.LabelStyles));
             SyncExtraAlignments();
             UpdateCount();
         }
@@ -258,8 +279,8 @@ namespace YFaster.UI.Forms
             SetBusy(true, "Chọn tuyến trên màn hình, Enter để kết thúc...");
             _host.PickAlignments(names =>
             {
-                SetBusy(false);
                 if (IsDisposed) return;
+                SetBusy(false);
                 int n = names == null ? 0 : _grid.CheckByName(names);
                 SetStatus(n == 0 ? "Không chọn được tuyến nào." : "Đã chọn " + n + " tuyến trên màn hình.", n == 0);
                 Activate();
@@ -275,13 +296,20 @@ namespace YFaster.UI.Forms
                 SetStatus(error ?? "Tham số chưa hợp lệ.", true);
                 return;
             }
+            // Rải lại tuyến đã có cọc: cọc YFaster đã dời/đổi tên tay sẽ bị xóa và tạo lại, hỏi trước
+            var staked = input.Alignments.Where(t => _choices.StatusOf(t.AlignmentName) != StakeoutFormChoices.NotStaked).Select(t => t.AlignmentName).ToList();
+            if (input.ReplaceOld && staked.Count > 0
+                && MessageBox.Show(this, staked.Count + " tuyến đã có cọc (" + string.Join(", ", staked.Take(5)) + (staked.Count > 5 ? "..." : string.Empty)
+                                   + "). Rải lại sẽ xóa cọc YFaster cũ trong nhóm và tạo lại; cọc đã dời hoặc đổi tên tay sẽ mất.\n\nTiếp tục?",
+                                   Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
             LastInput = input;
             var keep = _grid.States();
             SetBusy(true, "Đang rải cọc " + input.Alignments.Count + " tuyến...");
             _host.Run(input, summary =>
             {
-                SetBusy(false);
                 if (IsDisposed) return;
+                SetBusy(false);
                 // Đọc lại tình trạng cọc; bỏ chọn tuyến vừa rải để chọn tiếp tuyến khác
                 try
                 {
@@ -328,7 +356,8 @@ namespace YFaster.UI.Forms
             {
                 Alignments = targets.Select(t => new StakeoutTarget
                 {
-                    AlignmentName = t.AlignmentName, ProfileName = t.ProfileName, SampleLineGroupName = t.SampleLineGroupName!.Trim(),
+                    AlignmentName = t.AlignmentName, ProfileName = string.IsNullOrEmpty(t.ProfileName) ? null : t.ProfileName,
+                    SampleLineGroupName = t.SampleLineGroupName!.Trim(),
                 }).ToList(),
                 SurfaceName = _cboSurface.SelectedItem is string sf && sf != None ? sf : null,
                 IncludeKm = _chkKm.Checked,
@@ -342,7 +371,8 @@ namespace YFaster.UI.Forms
                 CreateSampleLines = true,
                 ReplaceOld = _chkReplace.Checked,
                 SampleLineStyleName = _cboSlStyle.SelectedItem is string st && st != DefaultStyle ? st : null,
-                LabelStyleName = _cboLabelStyle.SelectedItem is string ls && ls != NoLabel ? ls : null,
+                LabelStyleName = _cboLabelStyle.SelectedItem is string ls && ls != KeepLabel && ls != RemoveLabel ? ls : null,
+                RemoveLabels = Equals(_cboLabelStyle.SelectedItem, RemoveLabel),
                 SwathLeft = (double)_numLeft.Value,
                 SwathRight = (double)_numRight.Value,
                 SampleSurface = _chkSampleSurface.Checked,

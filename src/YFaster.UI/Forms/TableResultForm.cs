@@ -79,9 +79,8 @@ namespace YFaster.UI.Forms
                 {
                     if (string.Equals(Path.GetExtension(dlg.FileName), ".csv", StringComparison.OrdinalIgnoreCase))
                         resultGrid.ExportCsv(dlg.FileName);
-                    else if (!ExcelExport.SaveWithProgress(this, dlg.FileName, () => ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook(),
-                                                           resultGrid.RowCount + " dòng", Text))
-                        return; // tiến trình, thông báo xong, hỏi mở tệp: ExcelExport
+                    else
+                        (ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook()).Save(dlg.FileName);
                     lblStatus.Text = "Đã lưu: " + dlg.FileName;
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException

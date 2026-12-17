@@ -59,6 +59,20 @@ namespace YFaster.Core.GiaoThong
     {
         [Description("Các tuyến cần rải cọc, mỗi tuyến một trắc dọc và một nhóm Sample Line.")]
         public List<StakeoutTarget> Alignments { get; set; } = new List<StakeoutTarget>();
+        [Description("Cũ, giữ để tương thích: một tuyến. Alignments rỗng thì dùng AlignmentName/ProfileName/SampleLineGroupName làm tuyến duy nhất.")]
+        public string? AlignmentName { get; set; }
+        [Description("Cũ, giữ để tương thích: trắc dọc của AlignmentName.")] public string? ProfileName { get; set; }
+        [Description("Cũ, giữ để tương thích: nhóm Sample Line của AlignmentName.")] public string? SampleLineGroupName { get; set; }
+
+        /// <summary>Danh sách tuyến thực dùng: Alignments (bỏ dòng rỗng, gộp tên trùng), hoặc tuyến đơn dạng cũ.</summary>
+        public List<StakeoutTarget> EffectiveTargets()
+        {
+            var list = (Alignments ?? new List<StakeoutTarget>()).Where(t => t != null && !string.IsNullOrWhiteSpace(t.AlignmentName))
+                .GroupBy(t => t.AlignmentName.Trim(), StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            if (list.Count == 0 && !string.IsNullOrWhiteSpace(AlignmentName))
+                list.Add(new StakeoutTarget { AlignmentName = AlignmentName!.Trim(), ProfileName = ProfileName, SampleLineGroupName = SampleLineGroupName });
+            return list;
+        }
         [Description("Tên mặt tự nhiên (Surface) để lấy cao độ tự nhiên tại cọc và lấy mẫu trong nhóm. Bỏ trống = không lấy.")] public string? SurfaceName { get; set; }
         [Description("Khoảng cách cọc chi tiết trên đoạn thẳng (m), rải theo bội số lý trình. 0 = không rải.")] public double DetailInterval { get; set; } = 20;
         [Description("Khoảng cách cọc chi tiết trong đường cong (m). Bỏ trống = bằng DetailInterval. 0 = không rải trong cong.")] public double? CurveInterval { get; set; }
@@ -72,8 +86,9 @@ namespace YFaster.Core.GiaoThong
         public bool CreateSampleLines { get; set; } = true;
         [Description("Tên Sample Line Style có trong bản vẽ/template. Bỏ trống = style mặc định của Civil 3D. Áp cho cả cọc tạo lại.")]
         public string? SampleLineStyleName { get; set; }
-        [Description("Tên Sample Line Label Style. Nhóm chưa có nhãn thì tạo nhãn; đã có thì đổi nhãn sang style này. Bỏ trống = xóa nhãn của nhóm.")]
+        [Description("Tên Sample Line Label Style. Nhóm chưa có nhãn thì tạo nhãn; đã có thì đổi nhãn sang style này. Bỏ trống = giữ nguyên nhãn đang có.")]
         public string? LabelStyleName { get; set; }
+        [Description("Xóa mọi nhãn Sample Line của nhóm (bỏ qua LabelStyleName).")] public bool RemoveLabels { get; set; }
         [Description("Bề rộng lấy mẫu bên trái tim tuyến (m).")] public double SwathLeft { get; set; } = 20;
         [Description("Bề rộng lấy mẫu bên phải tim tuyến (m).")] public double SwathRight { get; set; } = 20;
         [Description("Lấy mẫu mặt SurfaceName trong nhóm (để sau này tạo trắc ngang).")] public bool SampleSurface { get; set; } = true;
@@ -278,28 +293,47 @@ namespace YFaster.Core.GiaoThong
         }
 
         /// <summary>
-        /// Cọc bổ sung của một tuyến: cọc ghi đúng tên tuyến; cọc không ghi tuyến chỉ nhận khi đang rải đúng một tuyến
-        /// (rải nhiều tuyến: bỏ, ghi chú một lần vào <paramref name="notes"/>).
+        /// Cọc bổ sung của một tuyến: cọc ghi đúng tên tuyến; cọc không ghi tuyến chỉ nhận khi đang rải đúng một tuyến.
         /// </summary>
-        public static List<ExtraStake> ExtrasFor(StakeoutInput input, string alignmentName, List<string>? notes = null)
+        public static List<ExtraStake> ExtrasFor(StakeoutInput input, string alignmentName)
         {
             if (input == null) throw new ArgumentNullException(nameof(input));
-            int targets = input.Alignments?.Count ?? 0;
-            var res = new List<ExtraStake>();
-            int dropped = 0;
-            foreach (var x in input.ExtraStakes ?? new List<ExtraStake>())
-            {
-                if (x == null) continue;
-                if (string.IsNullOrWhiteSpace(x.AlignmentName))
-                {
-                    if (targets <= 1) res.Add(x);
-                    else dropped++;
-                }
-                else if (string.Equals(x.AlignmentName!.Trim(), alignmentName?.Trim(), StringComparison.OrdinalIgnoreCase)) res.Add(x);
-            }
-            if (dropped > 0 && notes != null)
-                notes.Add(dropped + " cọc bổ sung không ghi tuyến: bỏ vì đang rải " + targets + " tuyến.");
-            return res;
+            int targets = input.EffectiveTargets().Count;
+            return (input.ExtraStakes ?? new List<ExtraStake>()).Where(x => x != null && (string.IsNullOrWhiteSpace(x.AlignmentName)
+                ? targets <= 1
+                : string.Equals(x.AlignmentName!.Trim(), alignmentName?.Trim(), StringComparison.OrdinalIgnoreCase))).ToList();
+        }
+
+        /// <summary>Ghi chú cọc bổ sung bị bỏ: không ghi tuyến khi rải nhiều tuyến, hoặc ghi tuyến không có trong danh sách rải.</summary>
+        public static List<string> ExtraNotes(StakeoutInput input)
+        {
+            if (input == null) throw new ArgumentNullException(nameof(input));
+            var targets = new HashSet<string>(input.EffectiveTargets().Select(t => t.AlignmentName.Trim()), StringComparer.OrdinalIgnoreCase);
+            var notes = new List<string>();
+            var extras = (input.ExtraStakes ?? new List<ExtraStake>()).Where(x => x != null).ToList();
+            int unnamed = targets.Count > 1 ? extras.Count(x => string.IsNullOrWhiteSpace(x.AlignmentName)) : 0;
+            if (unnamed > 0) notes.Add(unnamed + " cọc bổ sung không ghi tuyến: bỏ vì đang rải " + targets.Count + " tuyến.");
+            foreach (var x in extras.Where(x => !string.IsNullOrWhiteSpace(x.AlignmentName) && !targets.Contains(x.AlignmentName!.Trim())))
+                notes.Add("Bỏ cọc bổ sung \"" + x.Name + "\": tuyến \"" + x.AlignmentName + "\" không nằm trong danh sách rải.");
+            return notes;
+        }
+
+        /// <summary>Đoán loại cọc từ tên (Sample Line do bản cũ tạo, XData chưa ghi loại).</summary>
+        public static StakeKind GuessKind(string? name)
+        {
+            string n = (name ?? string.Empty).Trim();
+            if (n.StartsWith("-", StringComparison.Ordinal)) n = n.Substring(1);
+            bool Num(string prefix) => n.StartsWith(prefix, StringComparison.Ordinal) && n.Length > prefix.Length && char.IsDigit(n[prefix.Length]);
+            if (Num("Km")) return StakeKind.Km;
+            if (Num("H")) return StakeKind.H;
+            if (Num("TĐ")) return StakeKind.TiepDau;
+            if (Num("NĐ")) return StakeKind.NoiDau;
+            if (Num("NC")) return StakeKind.NoiCuoi;
+            if (Num("TC")) return StakeKind.TiepCuoi;
+            if (Num("P")) return StakeKind.GiuaCong;
+            if (n == "Đầu tuyến") return StakeKind.DauTuyen;
+            if (n == "Cuối tuyến") return StakeKind.CuoiTuyen;
+            return StakeKind.ChiTiet;
         }
 
         /// <summary>

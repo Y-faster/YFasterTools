@@ -30,11 +30,11 @@ namespace YFaster.UI.Forms
         {
         }
 
-        public StakeExportForm(IStakeExportHost host, StakeExportInput initial)
+        public StakeExportForm(IStakeExportHost host, StakeExportInput initial, StakeoutFormChoices? choices = null)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             initial ??= new StakeExportInput();
-            _choices = _host.LoadChoices();
+            _choices = choices ?? _host.LoadChoices();
             Text = "Xuất bảng tọa độ cọc";
             const int W = 680, M = 12, GW = W - (2 * M);
             int y = M;
@@ -53,6 +53,8 @@ namespace YFaster.UI.Forms
             var btnPick = Place(gTuyen, Btn("Chọn trên màn hình...", 150), 12, 22);
             var btnStaked = Place(gTuyen, Btn("Chọn tuyến đã rải", 130), 168, 22);
             var btnNone = Place(gTuyen, Btn("Bỏ chọn", 80), 304, 22);
+            var btnReload = Place(gTuyen, Btn("Làm mới", 80), 390, 22);
+            btnReload.Click += (s, e) => Reload();
             _grid.Location = new Point(12, 56);
             _grid.Size = new Size(GW - 24, 196);
             gTuyen.Controls.Add(_grid);
@@ -101,6 +103,24 @@ namespace YFaster.UI.Forms
 
         public void CheckAlignments(IEnumerable<string> names) => _grid.CheckByName(names);
 
+        /// <summary>Đọc lại tuyến, nhóm, tình trạng cọc từ bản vẽ (sau khi rải thêm cọc), giữ lựa chọn hiện có.</summary>
+        public void Reload()
+        {
+            if (Busy) return;
+            try
+            {
+                var keep = _grid.States();
+                _choices = _host.LoadChoices();
+                _grid.Load(_choices, keep);
+                Fill(_cboSurface, None, _choices.Surfaces);
+                SetStatus("Đã đọc lại bản vẽ.", false);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Không đọc lại được bản vẽ: " + ex.Message, true);
+            }
+        }
+
         private void CheckStaked()
         {
             _grid.CheckAll(false);
@@ -113,8 +133,8 @@ namespace YFaster.UI.Forms
             SetBusy(true, "Chọn tuyến trên màn hình, Enter để kết thúc...");
             _host.PickAlignments(names =>
             {
-                SetBusy(false);
                 if (IsDisposed) return;
+                SetBusy(false);
                 int n = names == null ? 0 : _grid.CheckByName(names);
                 SetStatus(n == 0 ? "Không chọn được tuyến nào." : "Đã chọn " + n + " tuyến trên màn hình.", n == 0);
                 Activate();
@@ -144,6 +164,12 @@ namespace YFaster.UI.Forms
             if (string.IsNullOrWhiteSpace(_txtExcel.Text)) return;
             string path = _txtExcel.Text.Trim();
             if (!path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) path += ".xlsx";
+            try { path = Path.GetFullPath(path); }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException || ex is System.Security.SecurityException)
+            {
+                SetStatus("Đường dẫn tệp không hợp lệ: " + ex.Message, true);
+                return;
+            }
             _txtExcel.Text = path;
 
             var input = new StakeExportInput
@@ -159,8 +185,8 @@ namespace YFaster.UI.Forms
             SetBusy(true, "Đang đọc cọc " + targets.Count + " tuyến...");
             _host.Export(input, summary =>
             {
-                SetBusy(false);
                 if (IsDisposed) return;
+                SetBusy(false);
                 SetStatus(summary ?? "Xuất bảng bị lỗi: xem dòng lệnh.", summary == null);
             });
         }

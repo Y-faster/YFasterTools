@@ -76,7 +76,7 @@ namespace YFaster.UI.Forms
 
                 old.TryGetValue(a, out var st);
                 row.Cells[ColCheck].Value = st?.Checked ?? false;
-                pc.Value = Pick(pc, st?.ProfileName) ?? Pick(pc, _choices.DefaultProfileOf(a)) ?? Pick(pc, GuessDesignProfile(_choices.ProfilesOf(a))) ?? pc.Items[0];
+                pc.Value = (st?.ProfileName == string.Empty ? NoProfile : null) ?? Pick(pc, st?.ProfileName) ?? Pick(pc, _choices.DefaultProfileOf(a)) ?? Pick(pc, GuessDesignProfile(_choices.ProfilesOf(a))) ?? pc.Items[0];
                 gc.Value = Pick(gc, st?.SampleLineGroupName) ?? Pick(gc, def) ?? (gc.Items.Count > 0 ? gc.Items[0] : null);
                 if (gc.Items.Count == 0) gc.ReadOnly = true;
             }
@@ -148,7 +148,7 @@ namespace YFaster.UI.Forms
             {
                 AlignmentName = r.Cells[ColName].Value as string ?? string.Empty,
                 Checked = IsChecked(r),
-                ProfileName = r.Cells[ColProfile].Value is string p && p != NoProfile ? p : null,
+                ProfileName = r.Cells[ColProfile].Value is string p ? (p == NoProfile ? string.Empty : p) : null,
                 SampleLineGroupName = r.Cells[ColGroup].Value as string,
             }).Where(s => s.AlignmentName.Length > 0).ToList();
         }
@@ -196,6 +196,7 @@ namespace YFaster.UI.Forms
     {
         public string AlignmentName { get; set; } = string.Empty;
         public bool Checked { get; set; }
+        /// <summary>Trắc dọc; chuỗi rỗng = người dùng chọn "(không lấy)"; null = chưa chọn (lấy mặc định).</summary>
         public string? ProfileName { get; set; }
         public string? SampleLineGroupName { get; set; }
     }

@@ -23,8 +23,20 @@ namespace YFaster.UI.Forms
         /// <summary>Đang chờ AutoCAD (chọn trên màn hình, rải cọc, xuất bảng): khóa các nút để không gửi hai lệnh chồng nhau.</summary>
         protected bool Busy { get; private set; }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            // Đang chờ AutoCAD (chọn trên màn hình, rải cọc): không đóng, tránh callback chạy trên form đã hủy
+            if (Busy && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                SetStatus("Đang chờ AutoCAD: nhấn Esc trên bản vẽ để hủy chọn, hoặc đợi lệnh chạy xong rồi đóng.", true);
+            }
+            base.OnFormClosing(e);
+        }
+
         protected void SetBusy(bool busy, string? status = null)
         {
+            if (IsDisposed) return;
             Busy = busy;
             UseWaitCursor = busy;
             foreach (Control c in Controls) SetEnabled(c, !busy);

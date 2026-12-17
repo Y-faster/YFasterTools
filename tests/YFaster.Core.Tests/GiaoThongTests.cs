@@ -366,13 +366,33 @@ namespace YFaster.Core.Tests
             Assert.Equal(new[] { "Cống" }, StakeoutBuilder.ExtrasFor(one, "T1").Select(x => x.Name));
 
             one.Alignments.Add(new StakeoutTarget { AlignmentName = "T2" });
-            var notes = new List<string>();
-            Assert.Empty(StakeoutBuilder.ExtrasFor(one, "T1", notes));
-            Assert.Single(notes);
+            one.Alignments.Add(new StakeoutTarget { AlignmentName = " t1 " }); // trùng tên: không tính thêm tuyến
+            Assert.Empty(StakeoutBuilder.ExtrasFor(one, "T1"));
             Assert.Equal(new[] { "Cầu" }, StakeoutBuilder.ExtrasFor(one, "T2").Select(x => x.Name));
+            one.ExtraStakes.Add(new ExtraStake { Name = "Cọc lạ", Station = 5, AlignmentName = "T9" });
+            var notes = StakeoutBuilder.ExtraNotes(one);
+            Assert.Equal(2, notes.Count);
+            Assert.Contains("đang rải 2 tuyến", notes[0]);
+            Assert.Contains("T9", notes[1]);
             var rows = StakeoutBuilder.Build(0, 100, new List<CurveGroup>(), one, null, StakeoutBuilder.ExtrasFor(one, "T2"));
             Assert.Contains(rows, r => r.Name == "Cầu" && r.Kind == StakeKind.BoSung);
             Assert.DoesNotContain(rows, r => r.Name == "Cống");
+        }
+
+        [Fact]
+        public void LegacySingleAlignment_And_GuessKind()
+        {
+            var i = JsonDto.Deserialize<StakeoutInput>("{\"alignmentName\":\"T1\",\"profileName\":\"TK\"}");
+            var t = Assert.Single(i.EffectiveTargets());
+            Assert.Equal("T1", t.AlignmentName);
+            Assert.Equal("TK", t.ProfileName);
+            Assert.Equal(StakeKind.Km, StakeoutBuilder.GuessKind("Km2"));
+            Assert.Equal(StakeKind.H, StakeoutBuilder.GuessKind("-H3"));
+            Assert.Equal(StakeKind.TiepDau, StakeoutBuilder.GuessKind("TĐ1"));
+            Assert.Equal(StakeKind.GiuaCong, StakeoutBuilder.GuessKind("P12"));
+            Assert.Equal(StakeKind.CuoiTuyen, StakeoutBuilder.GuessKind("Cuối tuyến"));
+            Assert.Equal(StakeKind.ChiTiet, StakeoutBuilder.GuessKind("C15"));
+            Assert.Equal(StakeKind.ChiTiet, StakeoutBuilder.GuessKind("Hầm"));
         }
 
         [Fact]

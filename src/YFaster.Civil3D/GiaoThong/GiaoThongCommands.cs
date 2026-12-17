@@ -39,6 +39,7 @@ namespace YFaster.Civil3D.GiaoThong
         // Mỗi lệnh một hộp thoại đang mở; gọi lại lệnh thì đưa hộp thoại lên trước.
         private static StakeoutForm? _stakeoutForm;
         private static StakeExportForm? _exportForm;
+        private static Host? _stakeoutHost, _exportHost;
 
         [CommandMethod("YT_GT_COC", CommandFlags.UsePickSet)]
         [RibbonCommand(Discipline.GiaoThong, "Rải\ncọc", Glyph = "K", Order = 20,
@@ -63,15 +64,27 @@ namespace YFaster.Civil3D.GiaoThong
 
             if (_stakeoutForm != null && !_stakeoutForm.IsDisposed)
             {
-                _stakeoutForm.CheckAlignments(picked);
-                _stakeoutForm.Activate();
-                return;
+                if (_stakeoutHost?.Document == doc)
+                {
+                    // Gọi lại lệnh: đọc lại bản vẽ (có thể vừa thêm tuyến, rải cọc bằng cách khác) rồi chọn thêm tuyến chọn sẵn
+                    _stakeoutForm.Reload();
+                    _stakeoutForm.CheckAlignments(picked);
+                    _stakeoutForm.Activate();
+                    return;
+                }
+                _stakeoutForm.Close(); // hộp thoại của bản vẽ khác: mở lại cho bản vẽ đang làm
             }
 
             var host = new Host(doc);
             StakeoutFormChoices first;
             try { first = host.LoadChoices(); }
             catch (ServiceException ex) { ed.WriteMessage("\n[YFaster] " + ex.Message); return; }
+            catch (System.Exception ex)
+            {
+                Log.Error("Giao thông: đọc bản vẽ thất bại", ex);
+                ed.WriteMessage("\n[YFaster] Không đọc được tuyến trong bản vẽ: " + ex.Message);
+                return;
+            }
             if (first.Alignments.Count == 0)
             {
                 ed.WriteMessage("\n[YFaster] Bản vẽ không có tuyến (Alignment) nào.");
@@ -82,14 +95,28 @@ namespace YFaster.Civil3D.GiaoThong
             // Tuyến chọn sẵn thay cho tuyến lần trước
             if (picked.Count > 0) initial.Alignments = picked.Select(n => new StakeoutTarget { AlignmentName = n }).ToList();
             HostInfo.ApplyThemeToUi();
-            var form = new StakeoutForm(host, initial);
+            StakeoutForm form;
+            try { form = new StakeoutForm(host, initial, first); }
+            catch (System.Exception ex)
+            {
+                Log.Error("YT_GT_COC: mở hộp thoại thất bại", ex);
+                ed.WriteMessage("\n[YFaster] Không mở được hộp thoại rải cọc: " + ex.Message);
+                return;
+            }
             host.Owner = form;
             form.FormClosed += (s, e) =>
             {
-                if (form.LastInput != null) _lastStakeout = Clone(form.LastInput);
-                _stakeoutForm = null;
+                if (form.LastInput != null)
+                {
+                    // Nhớ tham số, không nhớ tuyến đã rải: mở lại không chọn sẵn tuyến cũ (tránh rải đè cọc đã chốt)
+                    _lastStakeout = Clone(form.LastInput);
+                    _lastStakeout.Alignments.Clear();
+                    _lastStakeout.ExtraStakes.Clear();
+                }
+                if (_stakeoutForm == form) { _stakeoutForm = null; _stakeoutHost = null; }
             };
             _stakeoutForm = form;
+            _stakeoutHost = host;
             AcApp.ShowModelessDialog(form);
         }
 
@@ -113,15 +140,26 @@ namespace YFaster.Civil3D.GiaoThong
 
             if (_exportForm != null && !_exportForm.IsDisposed)
             {
-                _exportForm.CheckAlignments(picked);
-                _exportForm.Activate();
-                return;
+                if (_exportHost?.Document == doc)
+                {
+                    _exportForm.Reload();
+                    _exportForm.CheckAlignments(picked);
+                    _exportForm.Activate();
+                    return;
+                }
+                _exportForm.Close();
             }
 
             var host = new Host(doc);
             StakeoutFormChoices first;
             try { first = host.LoadChoices(); }
             catch (ServiceException ex) { ed.WriteMessage("\n[YFaster] " + ex.Message); return; }
+            catch (System.Exception ex)
+            {
+                Log.Error("Giao thông: đọc bản vẽ thất bại", ex);
+                ed.WriteMessage("\n[YFaster] Không đọc được tuyến trong bản vẽ: " + ex.Message);
+                return;
+            }
             if (first.Alignments.Count == 0)
             {
                 ed.WriteMessage("\n[YFaster] Bản vẽ không có tuyến (Alignment) nào.");
@@ -131,14 +169,22 @@ namespace YFaster.Civil3D.GiaoThong
             var initial = YFaster.Core.Json.JsonDto.Deserialize<StakeExportInput>(YFaster.Core.Json.JsonDto.Serialize(_lastExport));
             if (picked.Count > 0) initial.Alignments = picked.Select(n => new StakeExportTarget { AlignmentName = n }).ToList();
             HostInfo.ApplyThemeToUi();
-            var form = new StakeExportForm(host, initial);
+            StakeExportForm form;
+            try { form = new StakeExportForm(host, initial, first); }
+            catch (System.Exception ex)
+            {
+                Log.Error("YT_GT_BANGCOC: mở hộp thoại thất bại", ex);
+                ed.WriteMessage("\n[YFaster] Không mở được hộp thoại xuất bảng: " + ex.Message);
+                return;
+            }
             host.Owner = form;
             form.FormClosed += (s, e) =>
             {
                 if (form.LastInput != null) _lastExport = form.LastInput;
-                _exportForm = null;
+                if (_exportForm == form) { _exportForm = null; _exportHost = null; }
             };
             _exportForm = form;
+            _exportHost = host;
             AcApp.ShowModelessDialog(form);
         }
 
@@ -206,6 +252,8 @@ namespace YFaster.Civil3D.GiaoThong
             {
                 _doc = doc;
             }
+
+            public Document Document => _doc;
 
             private System.Windows.Forms.Form? _owner;
 
@@ -280,7 +328,7 @@ namespace YFaster.Civil3D.GiaoThong
                 {
                     var service = new StakeoutService();
                     StakeoutBatchResult? res;
-                    using (var p = ProgressDialog.Start("Rải cọc", Owner))
+                    using (var p = GtProgressDialog.Start("Rải cọc", Owner))
                     {
                         service.Progress = (i, n, name) => p.Step("Tuyến " + (i + 1) + "/" + n + ": " + name, i, n, 0, 100);
                         res = KhaoSatCommands.Run(_doc.Editor, "YT_GT_COC", () => ServiceRunner.Run(service, input));
@@ -303,7 +351,7 @@ namespace YFaster.Civil3D.GiaoThong
                     run.ExcelPath = null; // ghi tệp ở đây để có thanh tiến trình và hỏi mở tệp
                     var service = new StakeExportService();
                     StakeExportResult? res;
-                    using (var p = ProgressDialog.Start("Xuất bảng tọa độ cọc", Owner))
+                    using (var p = GtProgressDialog.Start("Xuất bảng tọa độ cọc", Owner))
                     {
                         service.Progress = (i, n, name) => p.Step("Đọc cọc tuyến " + (i + 1) + "/" + n + ": " + name, i, n, 0, 100);
                         res = KhaoSatCommands.Run(_doc.Editor, "YT_GT_BANGCOC", () => ServiceRunner.Run(service, run));
@@ -311,7 +359,7 @@ namespace YFaster.Civil3D.GiaoThong
                     if (res == null) return null;
                     if (res.Alignments.Count == 0) return "Không có tuyến nào có cọc để xuất.";
                     string summary = res.Alignments.Count + " tuyến, " + res.StakeCount + " cọc";
-                    if (!ExcelExport.SaveWithProgress(Owner, path, () => StakeTable.ToWorkbook(res.Alignments), summary, "Xuất bảng tọa độ cọc"))
+                    if (!GtExcelExport.SaveWithProgress(Owner, path, () => StakeTable.ToWorkbook(res.Alignments), summary, "Xuất bảng tọa độ cọc"))
                         return null;
                     return "Đã xuất " + summary + ": " + path;
                 }, done);
@@ -332,9 +380,25 @@ namespace YFaster.Civil3D.GiaoThong
                     done(null);
                     return;
                 }
+                bool called = false;
+                void Finish(T? result)
+                {
+                    if (called) return;
+                    called = true;
+                    try
+                    {
+                        done(result);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Log.Error("Giao thông: cập nhật hộp thoại sau thao tác thất bại", ex);
+                    }
+                }
+
                 try
                 {
-                    dm.ExecuteInCommandContextAsync(_ =>
+                    // Kết quả (ExecutionResult) không cần chờ: mọi lỗi của work đã bắt bên trong và Finish luôn được gọi
+                    _ = dm.ExecuteInCommandContextAsync(_ =>
                     {
                         T? result = null;
                         try
@@ -346,7 +410,7 @@ namespace YFaster.Civil3D.GiaoThong
                             Log.Error("Giao thông: thao tác từ hộp thoại thất bại", ex);
                             _doc.Editor.WriteMessage("\n[YFaster] Lỗi: " + ex.Message);
                         }
-                        done(result);
+                        Finish(result);
                         return Task.CompletedTask;
                     }, null);
                 }
@@ -356,7 +420,7 @@ namespace YFaster.Civil3D.GiaoThong
                     Log.Error("Giao thông: không vào được ngữ cảnh lệnh", ex);
                     System.Windows.Forms.MessageBox.Show(Owner, "AutoCAD đang bận lệnh khác. Nhấn Esc trên bản vẽ để kết thúc lệnh rồi bấm lại.\n" + ex.Message,
                         "YFaster", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
-                    done(null);
+                    Finish(null);
                 }
             }
         }
