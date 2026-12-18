@@ -48,6 +48,7 @@ namespace YFaster.UI.Forms
         private readonly NumericUpDown _numLeft = Num(0, 10000, 2);
         private readonly NumericUpDown _numRight = Num(0, 10000, 2);
         private readonly CheckBox _chkSampleSurface = Check("Lấy mẫu mặt tự nhiên trong nhóm");
+        private readonly CheckBox _chkSlNameAl = Check("Tên Sample Line = \"<tuyến> - <cọc>\" (bỏ chọn: chỉ tên cọc, trùng mới thêm tuyến)");
         private readonly Button _btnRun = Btn("Rải cọc", 130, "primary");
         private DataGridViewComboBoxColumn _colExtraAlignment = new DataGridViewComboBoxColumn();
         private List<string> _extraAlignments = new List<string>();
@@ -160,7 +161,7 @@ namespace YFaster.UI.Forms
             y += gExtra.Height + 8;
 
             // ---- Sample Line
-            var gSl = Group("Sample Line: style từ template (áp cả khi rải lại)", M, y, GW, 162);
+            var gSl = Group("Sample Line: style từ template (áp cả khi rải lại)", M, y, GW, 186);
             Place(gSl, Lbl("Style Sample Line"), 12, 25);
             Place(gSl, _cboSlStyle, 170, 22);
             Place(gSl, Lbl("Nhãn (label style)"), 12, 53);
@@ -172,6 +173,7 @@ namespace YFaster.UI.Forms
             Place(gSl, Lbl("m"), 420, 83);
             Place(gSl, _chkReplace, 12, 110);
             Place(gSl, _chkSampleSurface, 12, 134);
+            Place(gSl, _chkSlNameAl, 12, 158);
             y += gSl.Height + 10;
 
             // ---- Trạng thái + nút
@@ -256,6 +258,7 @@ namespace YFaster.UI.Forms
             _numLeft.Value = Clamp(_numLeft, i.SwathLeft);
             _numRight.Value = Clamp(_numRight, i.SwathRight);
             _chkSampleSurface.Checked = i.SampleSurface;
+            _chkSlNameAl.Checked = i.SampleLineNameWithAlignment;
         }
 
         /// <summary>Đổ danh sách đọc từ bản vẽ vào bảng tuyến và các ô chọn, giữ lựa chọn hiện có.</summary>
@@ -425,6 +428,7 @@ namespace YFaster.UI.Forms
                 SwathLeft = (double)_numLeft.Value,
                 SwathRight = (double)_numRight.Value,
                 SampleSurface = _chkSampleSurface.Checked,
+                SampleLineNameWithAlignment = _chkSlNameAl.Checked,
                 AutoIntersections = _chkCross.Checked,
                 AutoCurbReturns = _chkCurb.Checked,
                 CurbLayer = _cboCurbLayer.SelectedItem is string cl && cl != CivilCurbOnly ? cl : null,

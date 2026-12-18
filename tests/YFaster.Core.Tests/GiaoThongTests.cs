@@ -441,6 +441,25 @@ namespace YFaster.Core.Tests
             Assert.Equal(rows.Count, rows.Select(r => r.SampleLineName).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         }
 
+        [Fact]
+        public void SampleLineNames_UniqueAcrossDrawing()
+        {
+            var a = StakeoutBuilder.Build(0, 150, new List<CurveGroup>(), new StakeoutInput { DetailInterval = 50 });
+            var b = StakeoutBuilder.Build(0, 150, new List<CurveGroup>(), new StakeoutInput { DetailInterval = 50 });
+            StakeoutBuilder.AssignSampleLineNames(a, new string[0], "RD_A2");
+            StakeoutBuilder.AssignSampleLineNames(b, a.Select(r => r.SampleLineName), "RD_A3-A1");
+            Assert.Equal("RD_A2 - Km0", a[0].SampleLineName);
+            Assert.Equal("RD_A3-A1 - Km0", b[0].SampleLineName);
+            Assert.Equal("Km0", b[0].Name);
+            Assert.Empty(a.Select(r => r.SampleLineName).Intersect(b.Select(r => r.SampleLineName)));
+
+            // Chỉ tên cọc: tuyến đầu giữ "Km0", tuyến sau trùng thì thêm tên tuyến
+            StakeoutBuilder.AssignSampleLineNames(a, new string[0], "RD_A2", withAlignment: false);
+            StakeoutBuilder.AssignSampleLineNames(b, a.Select(r => r.SampleLineName), "RD_A3-A1", withAlignment: false);
+            Assert.Equal("Km0", a[0].SampleLineName);
+            Assert.Equal("RD_A3-A1 - Km0", b[0].SampleLineName);
+        }
+
         [Theory]
         [InlineData(typeof(StakeoutInput))]
         [InlineData(typeof(StakeoutResult))]

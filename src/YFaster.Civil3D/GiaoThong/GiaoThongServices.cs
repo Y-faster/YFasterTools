@@ -369,10 +369,19 @@ namespace YFaster.Civil3D.GiaoThong
             EnsureRegApp(tr, ctx.Database);
             if (input.ReplaceOld) res.ErasedCount = EraseOld(ctx, al, group, res.Notes);
 
+            // Tên Sample Line phải duy nhất trong cả bản vẽ (mọi nhóm, mọi tuyến), không chỉ trong nhóm
             var existing = new List<string>();
-            foreach (ObjectId id in group.GetSampleLineIds())
-                if (!id.IsErased && tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLine old) existing.Add(old.Name);
-            StakeoutBuilder.AssignSampleLineNames(res.Stakes, existing);
+            foreach (ObjectId aid in CivilHelpers.CivilDoc(ctx).GetAlignmentIds())
+            {
+                if (!(tr.GetObject(aid, OpenMode.ForRead) is CivilDb.Alignment any)) continue;
+                foreach (ObjectId gid in any.GetSampleLineGroupIds())
+                {
+                    if (gid.IsErased || !(tr.GetObject(gid, OpenMode.ForRead) is CivilDb.SampleLineGroup g)) continue;
+                    foreach (ObjectId id in g.GetSampleLineIds())
+                        if (!id.IsErased && tr.GetObject(id, OpenMode.ForRead) is CivilDb.SampleLine old) existing.Add(old.Name);
+                }
+            }
+            StakeoutBuilder.AssignSampleLineNames(res.Stakes, existing, al.Name, input.SampleLineNameWithAlignment);
             var used = new HashSet<string>(existing.Concat(res.Stakes.Select(x => x.SampleLineName)), StringComparer.OrdinalIgnoreCase);
 
             string handle = al.Handle.ToString();

@@ -95,6 +95,8 @@ namespace YFaster.Core.GiaoThong
         [Description("Tên Sample Line Label Style. Nhóm chưa có nhãn thì tạo nhãn; đã có thì đổi nhãn sang style này. Bỏ trống = giữ nguyên nhãn đang có.")]
         public string? LabelStyleName { get; set; }
         [Description("Xóa mọi nhãn Sample Line của nhóm (bỏ qua LabelStyleName).")] public bool RemoveLabels { get; set; }
+        [Description("Tên Sample Line dạng \"<tuyến> - <cọc>\" (Civil 3D không cho trùng tên Sample Line trong cả bản vẽ). False = chỉ tên cọc, trùng với tuyến khác mới thêm tên tuyến. Tên cọc trong bảng tọa độ không đổi.")]
+        public bool SampleLineNameWithAlignment { get; set; } = true;
         [Description("Bề rộng lấy mẫu bên trái tim tuyến (m).")] public double SwathLeft { get; set; } = 20;
         [Description("Bề rộng lấy mẫu bên phải tim tuyến (m).")] public double SwathRight { get; set; } = 20;
         [Description("Lấy mẫu mặt SurfaceName trong nhóm (để sau này tạo trắc ngang).")] public bool SampleSurface { get; set; } = true;
@@ -400,10 +402,15 @@ namespace YFaster.Core.GiaoThong
         }
 
         /// <summary>
-        /// Gán <see cref="StakeRow.SampleLineName"/> duy nhất (Civil 3D không cho trùng tên trong nhóm): tên trùng (H1 ở mỗi km)
-        /// thêm hậu tố km "H1 (Km1)"; vẫn trùng (hoặc trùng tên có sẵn trong nhóm) thì thêm "_2", "_3"...
+        /// Gán <see cref="StakeRow.SampleLineName"/> duy nhất. Civil 3D không cho trùng tên Sample Line trong CẢ bản vẽ
+        /// ("Sample line name should not duplicate", log 17/12: mọi tuyến đều có Km0, C1... nên tuyến thứ hai trở đi lỗi hết):
+        /// <paramref name="existing"/> phải là tên Sample Line của mọi nhóm, mọi tuyến trong bản vẽ.
+        /// Có <paramref name="alignmentName"/>: tên dạng "&lt;tuyến&gt; - &lt;cọc&gt;" (<paramref name="withAlignment"/> = true), hoặc chỉ tên cọc,
+        /// trùng thì mới thêm tuyến (false). Tên trùng trong tuyến (H1 ở mỗi km) thêm hậu tố km "H1 (Km1)"; vẫn trùng thì "_2", "_3"...
+        /// Tên cọc (cột bảng tọa độ) không đổi: chỉ tên đối tượng Sample Line.
         /// </summary>
-        public static void AssignSampleLineNames(IList<StakeRow> rows, IEnumerable<string>? existing = null)
+        public static void AssignSampleLineNames(IList<StakeRow> rows, IEnumerable<string>? existing = null, string? alignmentName = null,
+                                                 bool withAlignment = true)
         {
             if (rows == null) throw new ArgumentNullException(nameof(rows));
             var used = new HashSet<string>(existing ?? new string[0], StringComparer.OrdinalIgnoreCase);
@@ -417,6 +424,7 @@ namespace YFaster.Core.GiaoThong
                     long km = (long)Math.Floor(Math.Abs(r.Station) / 1000.0 + 1e-9);
                     n += " (" + (r.Station < 0 ? "-" : string.Empty) + "Km" + km.ToString(CultureInfo.InvariantCulture) + ")";
                 }
+                if (!string.IsNullOrWhiteSpace(alignmentName) && (withAlignment || used.Contains(n))) n = alignmentName!.Trim() + " - " + n;
                 string candidate = n;
                 for (int k = 2; used.Contains(candidate); k++) candidate = n + "_" + k.ToString(CultureInfo.InvariantCulture);
                 used.Add(candidate);

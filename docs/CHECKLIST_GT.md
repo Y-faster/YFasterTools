@@ -26,7 +26,7 @@ thêm cọc nút giao tự động (trả lời câu 5). **Ưu tiên chạy bư�
 | 15 | Tệp Excel đang mở trong Excel, xuất lại cùng tên | Báo không ghi được tệp, Civil 3D không treo | | |
 | 16 | `YT_GT_CONG` → Enter | Bảng yếu tố cong hiện **không khóa bản vẽ** | | |
 | 17 | `YT_DANHMUC` | `catalog.json` có `YT_GT_COC`, `YT_GT_BANGCOC`, `YT_GT_CONG` | | |
-| 18 | **Lỗi 17/12 lần 2**: `YT_GT_COC`, **Chọn tất cả** (17 tuyến), bấm **Rải cọc 17 tuyến** | Xong hiện bảng **Kết quả rải cọc**: mỗi tuyến một dòng (Đạt / Thiếu cọc / Không tạo được / Bỏ qua), số cọc, số Sample Line đã tạo, số lỗi, ghi chú. Mong đợi cả 17 tuyến **Đạt** | | |
+| 18 | **Lỗi 17/12 lần 2** (nguyên nhân: Civil 3D không cho trùng tên Sample Line trong cả bản vẽ): `YT_GT_COC`, **Chọn tất cả** (17 tuyến), để đánh dấu **Tên Sample Line = "<tuyến> - <cọc>"**, bấm **Rải cọc 17 tuyến** | Sample Line tên `RD_A4 - Km0`, `RD_A4 - C1`...; bảng tọa độ (YT_GT_BANGCOC) vẫn ghi tên cọc `Km0`, `C1`. Xong hiện bảng **Kết quả rải cọc**: mỗi tuyến một dòng (Đạt / Thiếu cọc / Không tạo được / Bỏ qua), số cọc, số Sample Line đã tạo, số lỗi, ghi chú. Mong đợi cả 17 tuyến **Đạt** | | |
 | 19 | Nếu còn tuyến không Đạt: bấm **Mở tệp nhật ký** trong bảng kết quả | Mở `%LOCALAPPDATA%\YFaster\YT_GT_COC.log` có lỗi Civil 3D từng cọc. **Gửi tệp này vào thread** (đây là dữ liệu để sửa tận gốc) | | |
 | 20 | Prospector: kiểm tra vài tuyến trước đây không rải được | Có nhóm Sample Line và đủ cọc | | |
 | 21 | Khung **Cọc bổ sung, cọc nút giao**: đánh dấu **Giao tim tuyến**, bấm **Tìm cọc nút giao** | Bảng hiện cọc `NG1, NG2...` trên các tuyến đã chọn, ghi chú "giao <tuyến kia>"; lý trình đúng điểm giao tim (cả nút chữ T: tuyến nhánh bắt đầu trên tim tuyến chính) | | |
@@ -43,7 +43,7 @@ thêm cọc nút giao tự động (trả lời câu 5). **Ưu tiên chạy bư�
 3. Bảng yếu tố cong cần thêm cột nào: độ mở rộng, siêu cao, chiều dài đoạn chêm, phương vị cạnh?
 4. Bề rộng Sample Line mặc định bao nhiêu, và style/label style nào trong template đơn vị dùng cho cọc?
 5. ~~Cọc nút giao~~ Đã trả lời 17/12: tự phát sinh cọc tại giao tim tuyến và đầu/cuối bó vỉa (bước 21–26).
-6. Tên cọc nút giao: giữ `NG1, NG2...` và `BV1, BV2...` theo từng tuyến, hay theo tên nút (ví dụ `NG-A1`, `TC-BV1`)?
+6. ~~Tên cọc nút giao~~ Đã chốt 17/12: giữ `NG1, NG2...`, `BV1, BV2...` theo từng tuyến. Sửa tên cọc hàng loạt làm ở giai đoạn sau.
 7. Cung bó vỉa trong bản vẽ đơn vị thường vẽ bằng gì: Intersection của Civil 3D (Curb Return), ARC, hay polyline có cung? Trên layer nào?
 
 Ghi lỗi: chụp dòng lệnh + `%LOCALAPPDATA%\YFaster\journal.log` và `%LOCALAPPDATA%\YFaster\YT_GT_COC.log`, gửi vào thread.

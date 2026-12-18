@@ -40,6 +40,10 @@ Góp ý Yan 17/12/2026 lần 2 (đã làm):
   tính "đã rải". Nay: mỗi cọc thử lần lượt 2 điểm → 3 điểm qua tim → đổi tên an toàn → bề rộng 5 m → tạo theo lý trình
   (`SampleLine.Create(name, group, station)`); `StakeoutResult.FailedCount`; bảng **Kết quả rải cọc** (`StakeoutReportForm`) theo tuyến;
   nhật ký `%LOCALAPPDATA%\YFaster\YT_GT_COC.log` (tham số, ghi chú, lỗi Civil 3D từng cọc kèm tọa độ, hướng) để tìm nguyên nhân gốc.
+- NGUYÊN NHÂN GỐC (YT_GT_COC.log 17/12 14:15): `ArgumentException: Sample line name should not duplicate` — tên Sample Line phải
+  duy nhất trong CẢ bản vẽ, không chỉ trong nhóm. Nay tên Sample Line = "<tuyến> - <cọc>" (`SampleLineNameWithAlignment`, mặc định
+  true; false = chỉ tên cọc, trùng mới thêm tuyến), kiểm tra trùng với Sample Line của mọi nhóm mọi tuyến. Tên cọc trong bảng tọa độ
+  lấy từ XData nên không đổi.
 - Cọc bổ sung: chọn/xóa dòng (Xóa dòng chọn, Xóa hết, phím Delete), **Lấy điểm trên màn hình** (lý trình = chân vuông góc trên
   tuyến gần nhất), cột Ghi chú.
 - Cọc nút giao tự phát sinh (`JunctionFinder` ở Core, `JunctionReader` đọc bản vẽ). Tim tuyến = Alignment loại Centerline/Rail lấy
@@ -122,5 +126,5 @@ không dùng text/line thay cọc.
 3. Bảng yếu tố cong cần thêm cột nào (độ mở rộng, siêu cao isc, chiều dài đoạn chêm, phương vị)?
 4. Bề rộng Sample Line trái/phải mặc định (đang 20 m) và style/label style nào trong template của đơn vị dùng cho cọc?
 5. Đã chốt 17/12: tự phát sinh cọc nút giao tại giao tim tuyến và đầu/cuối bó vỉa.
-6. Tên cọc nút giao: `NG1/BV1` theo tuyến hay theo tên nút?
+6. Đã chốt 17/12: `NG1/BV1` theo từng tuyến; sửa tên cọc hàng loạt/từng tuyến là chức năng riêng ở giai đoạn sau.
 7. Cung bó vỉa trong bản vẽ đơn vị: Curb Return, ARC hay polyline? Layer nào?
