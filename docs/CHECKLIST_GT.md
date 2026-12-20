@@ -35,7 +35,7 @@ thêm cọc nút giao tự động (trả lời câu 5). **Ưu tiên chạy bư�
 | 24 | Bấm **Lấy điểm trên màn hình...**, bấm 2 điểm gần tuyến, Enter | Thêm 2 dòng `BS…` trên tuyến gần nhất, lý trình = chân vuông góc (ghi chú độ lệch). Sửa tên trong bảng | | |
 | 25 | Bấm **Rải cọc** | Sample Line NG/BV/BS có trên bản vẽ đúng lý trình; cọc trùng lý trình cọc chi tiết thì lấy tên NG/BV; ở đầu tuyến nhánh nút chữ T giữ tên "Đầu tuyến", NG vào ghi chú | | |
 | 26 | Đánh dấu **Giao tim tuyến** nhưng **không** bấm Tìm, bấm **Rải cọc** | Lệnh tự tìm cọc nút giao khi rải (giống bước 21, không xem trước) | | |
-| 27 | Mở **YT_GT_COC** và **YT_GT_BANGCOC** trên máy đặt Windows phóng to 125–150% (hoặc Settings > Accessibility > Text size lớn hơn) | Không chữ nào đè lên ô nhập; nút hiện đủ chữ; hộp thoại tự cao/rộng thêm theo cỡ chữ (lỗi 20/12) | | |
+| 27 | Mở **YT_GT_COC** và **YT_GT_BANGCOC** trên máy đặt Windows phóng to 125–150% (hoặc Settings > Accessibility > Text size lớn hơn) | Không chữ nào đè lên ô nhập; nút hiện đủ chữ; hộp thoại không cao quá màn hình: phần giữa cuộn, hàng nút Rải cọc/Đóng luôn hiện ở đáy (lỗi 20/12) | | |
 
 ## Câu hỏi cho bộ môn (trả lời vào thread)
 

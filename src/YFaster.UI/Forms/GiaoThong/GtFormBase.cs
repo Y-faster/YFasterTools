@@ -165,7 +165,7 @@ namespace YFaster.UI.Forms
             var bar = new TableLayoutPanel
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1 + buttons.Length, RowCount = 1,
-                Margin = new Padding(0, 2, 0, 0), Padding = Padding.Empty, Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = Padding.Empty, Padding = new Padding(12, 6, 12, 10), Dock = DockStyle.Bottom,
             };
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -179,15 +179,52 @@ namespace YFaster.UI.Forms
 
             var all = new List<Control> { titleLabel, desc };
             all.AddRange(groups);
-            all.Add(bar);
             var root = Stack(all.ToArray());
             root.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             root.MinimumSize = new Size(minWidth, 0);
             root.Location = new Point(12, 12);
-            Controls.Add(root);
-            Padding = new Padding(0, 0, 12, 12);
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            root.Margin = new Padding(0, 0, 12, 4);
+
+            // Nội dung cuộn trong khung; thanh trạng thái + nút ghim ở đáy (luôn thấy nút Rải cọc dù màn hình thấp hoặc chữ to)
+            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty, Padding = Padding.Empty };
+            scroll.Controls.Add(root);
+            Controls.Add(scroll); // thêm trước: Dock.Fill lấy phần còn lại sau thanh đáy
+            Controls.Add(bar);
+            _layoutRoot = root;
+            _layoutBar = bar;
+            AutoSize = false;
+            ClientSize = new Size(minWidth + 24, 600);
+        }
+
+        private Control? _layoutRoot, _layoutBar;
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e); // co giãn DPI + khôi phục vị trí
+            FitToScreen();
+        }
+
+        /// <summary>
+        /// Cao vừa nội dung nhưng không vượt vùng làm việc của màn hình (trừ taskbar); thiếu chỗ thì nội dung cuộn, nút đáy vẫn hiện.
+        /// </summary>
+        private void FitToScreen()
+        {
+            if (_layoutRoot == null || _layoutBar == null) return;
+            _layoutRoot.PerformLayout();
+            var wa = Screen.FromRectangle(Bounds).WorkingArea;
+            int frameW = Width - ClientSize.Width, frameH = Height - ClientSize.Height;
+            int w = _layoutRoot.Right + _layoutRoot.Margin.Right;
+            int h = _layoutRoot.Bottom + _layoutRoot.Margin.Bottom + _layoutBar.Height;
+            int maxH = wa.Height - frameH - 8;
+            if (h > maxH)
+            {
+                h = maxH;
+                w += SystemInformation.VerticalScrollBarWidth;
+            }
+            ClientSize = new Size(Math.Min(w, wa.Width - frameW), h);
+            int x = Math.Max(wa.Left, Math.Min(Left, wa.Right - Width));
+            int y = Math.Max(wa.Top, Math.Min(Top, wa.Bottom - Height));
+            Location = new Point(x, y);
         }
 
         protected static Label Lbl(string text, string? tag = null) => new Label { Text = text, AutoSize = true, Tag = tag };
