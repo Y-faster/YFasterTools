@@ -48,7 +48,7 @@ namespace YFaster.UI.Forms
         private readonly NumericUpDown _numLeft = Num(0, 10000, 2);
         private readonly NumericUpDown _numRight = Num(0, 10000, 2);
         private readonly CheckBox _chkSampleSurface = Check("Lấy mẫu mặt tự nhiên trong nhóm");
-        private readonly CheckBox _chkSlNameAl = Check("Tên Sample Line = \"<tuyến> - <cọc>\" (bỏ chọn: chỉ tên cọc, trùng mới thêm tuyến)");
+        private readonly CheckBox _chkSlNameAl = Check("Tên Sample Line = \"<tuyến> - <cọc>\" (bỏ chọn: chỉ tên cọc)");
         private readonly Button _btnRun = Btn("Rải cọc", 130, "primary");
         private DataGridViewComboBoxColumn _colExtraAlignment = new DataGridViewComboBoxColumn();
         private List<string> _extraAlignments = new List<string>();
@@ -68,70 +68,41 @@ namespace YFaster.UI.Forms
             initial ??= new StakeoutInput();
             _choices = choices ?? _host.LoadChoices();
             Text = "Rải cọc tuyến";
-            const int W = 680, M = 12, GW = W - (2 * M);
-            int y = M;
-
-            Controls.Add(new Label { Text = "Rải cọc thành Sample Line Civil 3D", AutoSize = true, Font = new Font(Font.FontFamily, 11F, FontStyle.Bold), Location = new Point(M, y) });
-            y += 26;
-            Controls.Add(new Label
-            {
-                Text = "Chọn một hoặc nhiều tuyến (đánh dấu trong bảng hoặc chọn trên màn hình). Hộp thoại không khóa bản vẽ: rải xong vẫn mở để rải tiếp. "
-                       + "Xuất bảng tọa độ: lệnh YT_GT_BANGCOC sau khi chốt cọc.",
-                Location = new Point(M, y), Size = new Size(GW, 34), Tag = "muted",
-            });
-            y += 40;
+            const int W = 656;
 
             // ---- Tuyến
-            var gTuyen = Group("Tuyến cần rải cọc", M, y, GW, 236);
-            var btnPick = Place(gTuyen, Btn("Chọn trên màn hình...", 150), 12, 22);
-            var btnAll = Place(gTuyen, Btn("Chọn tất cả", 96), 168, 22);
-            var btnNone = Place(gTuyen, Btn("Bỏ chọn", 80), 270, 22);
-            var btnReload = Place(gTuyen, Btn("Làm mới", 80), 356, 22);
-            Place(gTuyen, _chkOnlyNew, 448, 27);
+            var btnPick = Btn("Chọn trên màn hình...", 150);
+            var btnAll = Btn("Chọn tất cả", 96);
+            var btnNone = Btn("Bỏ chọn", 80);
+            var btnReload = Btn("Làm mới", 80);
             btnReload.Click += (s, e) => Reload();
-            _grid.Location = new Point(12, 56);
-            _grid.Size = new Size(GW - 24, 136);
-            gTuyen.Controls.Add(_grid);
-            Place(gTuyen, Lbl("Mặt tự nhiên"), 12, 205);
-            Place(gTuyen, _cboSurface, 100, 202);
-            Place(gTuyen, _lblCount, 380, 205);
+            _grid.Size = new Size(W - 16, 136);
+            _grid.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            _grid.Margin = new Padding(3, 3, 3, 6);
+            var gTuyen = Group("Tuyến cần rải cọc",
+                Inline(btnPick, btnAll, btnNone, btnReload),
+                _grid,
+                Inline(Lbl("Mặt tự nhiên"), _cboSurface, _chkOnlyNew),
+                _lblCount);
             btnPick.Click += (s, e) => Pick();
             btnAll.Click += (s, e) => _grid.CheckAll(true);
             btnNone.Click += (s, e) => _grid.CheckAll(false);
             _chkOnlyNew.CheckedChanged += (s, e) => _grid.OnlyNotStaked = _chkOnlyNew.Checked;
             _grid.CheckedChanged += (s, e) => UpdateCount();
-            y += gTuyen.Height + 8;
 
             // ---- Loại cọc
-            var gCoc = Group("Loại cọc (áp cho mọi tuyến đã chọn)", M, y, GW, 142);
-            Place(gCoc, _chkKm, 12, 22);
-            Place(gCoc, _chkH, 200, 22);
-            Place(gCoc, _chkStartEnd, 12, 46);
-            Place(gCoc, _chkCurve, 200, 46);
-            Place(gCoc, Lbl("Cọc chi tiết cách"), 12, 80);
-            Place(gCoc, _numDetail, 128, 77);
-            Place(gCoc, Lbl("m (0 = không rải).   Tên cọc: tiền tố"), 218, 80);
-            Place(gCoc, _txtPrefix, 446, 77);
-            Place(gCoc, Lbl("+ số"), 512, 80);
-            Place(gCoc, _chkCurveStep, 12, 108);
-            Place(gCoc, _numCurve, 262, 106);
-            Place(gCoc, Lbl("m (0 = không rải trong cong)"), 352, 109);
-            y += gCoc.Height + 8;
+            var gCoc = Group("Loại cọc (áp cho mọi tuyến đã chọn)",
+                Table(2, _chkKm, _chkH, _chkStartEnd, _chkCurve),
+                Inline(Lbl("Cọc chi tiết cách"), _numDetail, Lbl("m (0 = không rải)."), Lbl("Tên cọc: tiền tố"), _txtPrefix, Lbl("+ số")),
+                Inline(_chkCurveStep, _numCurve, Lbl("m (0 = không rải trong cong)")));
 
             // ---- Cọc bổ sung + cọc nút giao tự phát sinh
-            var gExtra = Group("Cọc bổ sung, cọc nút giao (xem trước, xóa dòng không cần rồi mới rải)", M, y, GW, 210);
-            Place(gExtra, _chkCross, 12, 24);
-            Place(gExtra, _chkCurb, 128, 24);
-            Place(gExtra, _cboCurbLayer, 292, 21);
-            Place(gExtra, Lbl("cách tim ≤"), 490, 24);
-            Place(gExtra, _numJunctionOffset, 560, 21).Width = 58;
-            Place(gExtra, Lbl("m"), 622, 24);
-            var btnFind = Place(gExtra, Btn("Tìm cọc nút giao", 130, "primary"), 12, 50);
-            var btnPickSta = Place(gExtra, Btn("Lấy điểm trên màn hình...", 170), 148, 50);
-            var btnDel = Place(gExtra, Btn("Xóa dòng chọn", 110), 324, 50);
-            var btnClear = Place(gExtra, Btn("Xóa hết", 70), 440, 50);
-            _gridExtra.Location = new Point(12, 84);
-            _gridExtra.Size = new Size(GW - 24, 114);
+            var btnFind = Btn("Tìm cọc nút giao", 130, "primary");
+            var btnPickSta = Btn("Lấy điểm trên màn hình...", 170);
+            var btnDel = Btn("Xóa dòng chọn", 110);
+            var btnClear = Btn("Xóa hết", 70);
+            _gridExtra.Size = new Size(W - 16, 114);
+            _gridExtra.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             _gridExtra.AllowUserToResizeRows = false;
             _gridExtra.RowHeadersVisible = true;
             _gridExtra.RowHeadersWidth = 24;
@@ -152,43 +123,36 @@ namespace YFaster.UI.Forms
             {
                 if (e.RowIndex >= 0 && e.ColumnIndex == 0 && _gridExtra.Columns[0] is DataGridViewComboBoxColumn) _gridExtra.BeginEdit(true);
             };
-            gExtra.Controls.Add(_gridExtra);
+            var gExtra = Group("Cọc bổ sung, cọc nút giao (xem trước, xóa dòng không cần rồi mới rải)",
+                Inline(_chkCross, _chkCurb, _cboCurbLayer),
+                Inline(Lbl("Chỉ lấy bó vỉa cách tim tuyến ≤"), _numJunctionOffset, Lbl("m")),
+                Inline(btnFind, btnPickSta, btnDel, btnClear),
+                _gridExtra);
             btnFind.Click += (s, e) => FindJunctions();
             btnPickSta.Click += (s, e) => PickStations();
             btnDel.Click += (s, e) => DeleteExtraRows(false);
             btnClear.Click += (s, e) => DeleteExtraRows(true);
             _chkCurb.CheckedChanged += (s, e) => _cboCurbLayer.Enabled = _chkCurb.Checked;
-            y += gExtra.Height + 8;
 
             // ---- Sample Line
-            var gSl = Group("Sample Line: style từ template (áp cả khi rải lại)", M, y, GW, 186);
-            Place(gSl, Lbl("Style Sample Line"), 12, 25);
-            Place(gSl, _cboSlStyle, 170, 22);
-            Place(gSl, Lbl("Nhãn (label style)"), 12, 53);
-            Place(gSl, _cboLabelStyle, 170, 50);
-            Place(gSl, Lbl("Bề rộng trái"), 12, 83);
-            Place(gSl, _numLeft, 170, 80);
-            Place(gSl, Lbl("m     phải"), 260, 83);
-            Place(gSl, _numRight, 330, 80);
-            Place(gSl, Lbl("m"), 420, 83);
-            Place(gSl, _chkReplace, 12, 110);
-            Place(gSl, _chkSampleSurface, 12, 134);
-            Place(gSl, _chkSlNameAl, 12, 158);
-            y += gSl.Height + 10;
+            var gSl = Group("Sample Line: style từ template (áp cả khi rải lại)",
+                Table(2,
+                    Lbl("Style Sample Line"), _cboSlStyle,
+                    Lbl("Nhãn (label style)"), _cboLabelStyle,
+                    Lbl("Bề rộng trái"), Inline(_numLeft, Lbl("m"), Lbl("phải"), _numRight, Lbl("m"))),
+                _chkReplace,
+                _chkSampleSurface,
+                _chkSlNameAl);
 
             // ---- Trạng thái + nút
             var btnClose = Btn("Đóng", 90);
-            _btnRun.Location = new Point(W - M - 130 - 8 - 90, y);
-            btnClose.Location = new Point(W - M - 90, y);
-            StatusLabel.Location = new Point(M, y);
-            StatusLabel.Size = new Size(W - (2 * M) - 240, 40);
             _btnRun.Click += (s, e) => RunStakeout();
             btnClose.Click += (s, e) => Close();
-            Controls.Add(StatusLabel);
-            Controls.Add(_btnRun);
-            Controls.Add(btnClose);
             AcceptButton = _btnRun;
-            ClientSize = new Size(W, y + 40 + M);
+            BuildLayout("Rải cọc thành Sample Line Civil 3D",
+                "Chọn một hoặc nhiều tuyến (đánh dấu trong bảng hoặc chọn trên màn hình). Hộp thoại không khóa bản vẽ: rải xong vẫn mở để rải tiếp. "
+                + "Xuất bảng tọa độ: lệnh YT_GT_BANGCOC sau khi chốt cọc.",
+                W, new Control[] { gTuyen, gCoc, gExtra, gSl }, _btnRun, btnClose);
 
             _chkCurveStep.CheckedChanged += (s, e) => _numCurve.Enabled = _chkCurveStep.Checked;
             LoadFrom(initial);

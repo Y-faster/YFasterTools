@@ -21,7 +21,7 @@ namespace YFaster.UI.Forms
         private readonly AlignmentGrid _grid = new AlignmentGrid { OfferNewGroup = false };
         private readonly Label _lblCount = Lbl(string.Empty, "muted");
         private readonly ComboBox _cboSurface = Combo(260);
-        private readonly TextBox _txtExcel = new TextBox { Width = 470 };
+        private readonly TextBox _txtExcel = new TextBox { Width = 520 };
         private readonly Button _btnExport = Btn("Xuất Excel", 120, "primary");
 
         /// <summary>Chỉ dùng cho Visual Studio Designer.</summary>
@@ -36,55 +36,37 @@ namespace YFaster.UI.Forms
             initial ??= new StakeExportInput();
             _choices = choices ?? _host.LoadChoices();
             Text = "Xuất bảng tọa độ cọc";
-            const int W = 680, M = 12, GW = W - (2 * M);
-            int y = M;
+            const int W = 656;
 
-            Controls.Add(new Label { Text = "Xuất bảng tọa độ cọc các tuyến", AutoSize = true, Font = new Font(Font.FontFamily, 11F, FontStyle.Bold), Location = new Point(M, y) });
-            y += 26;
-            Controls.Add(new Label
-            {
-                Text = "Dùng sau khi đã chốt cọc (tuyến chính, tuyến nút giao). Bảng đọc Sample Line đang có trong nhóm: cọc đã dời, đổi tên, "
-                       + "thêm tay đều được tính. Một tệp: sheet TỔNG HỢP và mỗi tuyến một sheet.",
-                Location = new Point(M, y), Size = new Size(GW, 34), Tag = "muted",
-            });
-            y += 40;
-
-            var gTuyen = Group("Tuyến cần xuất", M, y, GW, 296);
-            var btnPick = Place(gTuyen, Btn("Chọn trên màn hình...", 150), 12, 22);
-            var btnStaked = Place(gTuyen, Btn("Chọn tuyến đã rải", 130), 168, 22);
-            var btnNone = Place(gTuyen, Btn("Bỏ chọn", 80), 304, 22);
-            var btnReload = Place(gTuyen, Btn("Làm mới", 80), 390, 22);
+            var btnPick = Btn("Chọn trên màn hình...", 150);
+            var btnStaked = Btn("Chọn tuyến đã rải", 130);
+            var btnNone = Btn("Bỏ chọn", 80);
+            var btnReload = Btn("Làm mới", 80);
             btnReload.Click += (s, e) => Reload();
-            _grid.Location = new Point(12, 56);
-            _grid.Size = new Size(GW - 24, 196);
-            gTuyen.Controls.Add(_grid);
-            Place(gTuyen, Lbl("Mặt tự nhiên"), 12, 265);
-            Place(gTuyen, _cboSurface, 100, 262);
-            Place(gTuyen, _lblCount, 380, 265);
+            _grid.Size = new Size(W - 16, 196);
+            _grid.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            _grid.Margin = new Padding(3, 3, 3, 6);
+            var gTuyen = Group("Tuyến cần xuất",
+                Inline(btnPick, btnStaked, btnNone, btnReload),
+                _grid,
+                Inline(Lbl("Mặt tự nhiên"), _cboSurface, _lblCount));
             btnPick.Click += (s, e) => Pick();
             btnStaked.Click += (s, e) => CheckStaked();
             btnNone.Click += (s, e) => _grid.CheckAll(false);
             _grid.CheckedChanged += (s, e) => _lblCount.Text = "Đã chọn " + _grid.CheckedCount + "/" + _choices.Alignments.Count + " tuyến";
-            y += gTuyen.Height + 8;
 
-            var gOut = Group("Tệp Excel", M, y, GW, 60);
-            Place(gOut, _txtExcel, 12, 24);
-            var btnBrowse = Place(gOut, Btn("Chọn...", 90), 494, 22);
+            var btnBrowse = Btn("Chọn...", 90);
             btnBrowse.Click += (s, e) => Browse();
-            y += gOut.Height + 10;
+            var gOut = Group("Tệp Excel", Inline(_txtExcel, btnBrowse));
 
             var btnClose = Btn("Đóng", 90);
-            _btnExport.Location = new Point(W - M - 120 - 8 - 90, y);
-            btnClose.Location = new Point(W - M - 90, y);
-            StatusLabel.Location = new Point(M, y);
-            StatusLabel.Size = new Size(W - (2 * M) - 230, 40);
             _btnExport.Click += (s, e) => Export();
             btnClose.Click += (s, e) => Close();
-            Controls.Add(StatusLabel);
-            Controls.Add(_btnExport);
-            Controls.Add(btnClose);
             AcceptButton = _btnExport;
-            ClientSize = new Size(W, y + 40 + M);
+            BuildLayout("Xuất bảng tọa độ cọc các tuyến",
+                "Dùng sau khi đã chốt cọc (tuyến chính, tuyến nút giao). Bảng đọc Sample Line đang có trong nhóm: cọc đã dời, đổi tên, "
+                + "thêm tay đều được tính. Một tệp: sheet TỔNG HỢP và mỗi tuyến một sheet.",
+                W, new Control[] { gTuyen, gOut }, _btnExport, btnClose);
 
             if (!string.IsNullOrEmpty(_choices.DocumentName)) Text += " – " + _choices.DocumentName;
             var keep = initial.Alignments.Select(t => new AlignmentRowState

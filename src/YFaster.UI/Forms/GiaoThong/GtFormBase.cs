@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -6,7 +7,8 @@ namespace YFaster.UI.Forms
 {
     /// <summary>
     /// Form gốc của hộp thoại Giao thông: không modal (mở bằng Application.ShowModelessDialog, vẫn thao tác được bản vẽ),
-    /// bố cục tọa độ cố định 96 dpi (AutoScaleMode.Dpi tự co giãn), các hàm dựng control dùng chung.
+    /// bố cục tự co giãn theo cỡ chữ (TableLayoutPanel AutoSize: không đặt tọa độ cứng, chữ to hơn 96 dpi hay Windows phóng chữ
+    /// cũng không chồng lên ô nhập), các hàm dựng control dùng chung.
     /// </summary>
     public class GtFormBase : YTFormBase
     {
@@ -39,13 +41,17 @@ namespace YFaster.UI.Forms
             if (IsDisposed) return;
             Busy = busy;
             UseWaitCursor = busy;
-            foreach (Control c in Controls) SetEnabled(c, !busy);
+            SetEnabled(this, !busy);
             if (status != null) SetStatus(status, false);
         }
 
-        private static void SetEnabled(Control c, bool on)
+        private static void SetEnabled(Control parent, bool on)
         {
-            if (c is Button || c is GroupBox || c is DataGridView) c.Enabled = on;
+            foreach (Control c in parent.Controls)
+            {
+                if (c is Button || c is GroupBox || c is DataGridView) c.Enabled = on;
+                else if (c is Panel) SetEnabled(c, on); // TableLayoutPanel/FlowLayoutPanel chứa nút
+            }
         }
 
         protected void SetStatus(string text, bool error)
@@ -64,11 +70,124 @@ namespace YFaster.UI.Forms
         protected static decimal Clamp(NumericUpDown n, double v)
             => double.IsNaN(v) || v <= (double)n.Minimum ? n.Minimum : v >= (double)n.Maximum ? n.Maximum : (decimal)v;
 
-        protected GroupBox Group(string text, int x, int y, int w, int h)
+        /// <summary>Nhóm tự cao/rộng theo nội dung; các dòng xếp dọc. Neo trái-phải để mọi nhóm rộng bằng nhau trong <see cref="Stack"/>.</summary>
+        protected static GroupBox Group(string text, params Control[] rows)
         {
-            var g = new GroupBox { Text = text, Location = new Point(x, y), Size = new Size(w, h) };
-            Controls.Add(g);
+            var body = Stack(rows);
+            body.AutoSize = false; // nhóm tự đặt kích thước thân
+            var g = new AutoGroupBox(body)
+            {
+                Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 6, 8, 8),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 0, 0, 8),
+            };
             return g;
+        }
+
+        /// <summary>
+        /// GroupBox co theo thân (một TableLayoutPanel): thân đặt đúng vùng trong khung (tính cả chiều cao chữ tiêu đề nhóm theo font thật),
+        /// rộng bằng nhóm. Không dùng Dock.Fill vì GroupBox AutoSize + con Dock.Fill tự phình (vòng lặp kích thước).
+        /// </summary>
+        private sealed class AutoGroupBox : GroupBox
+        {
+            private readonly Control _body;
+
+            public AutoGroupBox(Control body)
+            {
+                _body = body;
+                Controls.Add(body);
+            }
+
+            public override Size GetPreferredSize(Size proposedSize)
+            {
+                var d = DisplayRectangle;
+                var b = _body.GetPreferredSize(Size.Empty);
+                return new Size(b.Width + (Width - d.Width), b.Height + (Height - d.Height));
+            }
+
+            protected override void OnLayout(LayoutEventArgs levent)
+            {
+                var d = DisplayRectangle;
+                _body.SetBounds(d.X, d.Y, Math.Max(d.Width, 1), _body.GetPreferredSize(Size.Empty).Height);
+            }
+        }
+
+        /// <summary>Các control xếp dọc, mỗi control một dòng cao theo nội dung.</summary>
+        protected static TableLayoutPanel Stack(params Control[] rows)
+        {
+            var t = NewTable(1, rows.Length);
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); // co theo dòng rộng nhất, giãn khi nhóm rộng hơn
+            for (int i = 0; i < rows.Length; i++)
+            {
+                t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                t.Controls.Add(rows[i], 0, i);
+            }
+            return t;
+        }
+
+        /// <summary>Một dòng: các control đặt nối nhau, mỗi cột rộng theo chữ, căn giữa theo chiều cao dòng.</summary>
+        protected static TableLayoutPanel Inline(params Control[] items) => Table(items.Length, items);
+
+        /// <summary>Bảng <paramref name="columns"/> cột (ô null = để trống); cột rộng theo ô rộng nhất nên chữ và ô nhập thẳng hàng.</summary>
+        protected static TableLayoutPanel Table(int columns, params Control?[] cells)
+        {
+            int rowCount = (cells.Length + columns - 1) / columns;
+            var t = NewTable(columns, rowCount);
+            for (int c = 0; c < columns; c++) t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int r = 0; r < rowCount; r++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            for (int i = 0; i < cells.Length; i++)
+            {
+                var c = cells[i];
+                if (c == null) continue;
+                if (c.Anchor == (AnchorStyles.Top | AnchorStyles.Left)) c.Anchor = AnchorStyles.Left; // mặc định: căn giữa dọc
+                t.Controls.Add(c, i % columns, i / columns);
+            }
+            return t;
+        }
+
+        private static TableLayoutPanel NewTable(int columns, int rows) => new TableLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = columns, RowCount = rows,
+            Margin = Padding.Empty, Padding = Padding.Empty, Anchor = AnchorStyles.Left | AnchorStyles.Right,
+        };
+
+        /// <summary>
+        /// Dựng thân form: tiêu đề, dòng mô tả (tự xuống dòng), các nhóm, thanh trạng thái + nút ở đáy.
+        /// Form tự co theo nội dung (rộng tối thiểu <paramref name="minWidth"/> ở 96 dpi).
+        /// </summary>
+        protected void BuildLayout(string title, string description, int minWidth, IEnumerable<Control> groups, params Button[] buttons)
+        {
+            var titleLabel = new Label { Text = title, AutoSize = true, Font = new Font(Font.FontFamily, 11F, FontStyle.Bold), Margin = new Padding(0, 0, 0, 4) };
+            var desc = new Label { Text = description, AutoSize = true, MaximumSize = new Size(minWidth, 0), Tag = "muted", Margin = new Padding(0, 0, 0, 8) };
+
+            StatusLabel.AutoSize = true;
+            StatusLabel.MaximumSize = new Size(Math.Max(200, minWidth - 260), 0);
+            StatusLabel.Anchor = AnchorStyles.Left;
+            var bar = new TableLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1 + buttons.Length, RowCount = 1,
+                Margin = new Padding(0, 2, 0, 0), Padding = Padding.Empty, Anchor = AnchorStyles.Left | AnchorStyles.Right,
+            };
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            bar.Controls.Add(StatusLabel, 0, 0);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                buttons[i].Anchor = AnchorStyles.Right;
+                bar.Controls.Add(buttons[i], i + 1, 0);
+            }
+
+            var all = new List<Control> { titleLabel, desc };
+            all.AddRange(groups);
+            all.Add(bar);
+            var root = Stack(all.ToArray());
+            root.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            root.MinimumSize = new Size(minWidth, 0);
+            root.Location = new Point(12, 12);
+            Controls.Add(root);
+            Padding = new Padding(0, 0, 12, 12);
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
         }
 
         protected static Label Lbl(string text, string? tag = null) => new Label { Text = text, AutoSize = true, Tag = tag };
@@ -80,7 +199,12 @@ namespace YFaster.UI.Forms
             return c;
         }
 
-        protected static Button Btn(string text, int width, string? tag = null) => new Button { Text = text, Size = new Size(width, 28), Tag = tag };
+        /// <summary>Nút rộng tối thiểu <paramref name="width"/>, tự nới theo chữ (không cắt chữ khi font to).</summary>
+        protected static Button Btn(string text, int width, string? tag = null) => new Button
+        {
+            Text = text, Size = new Size(width, 28), MinimumSize = new Size(width, 28), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowOnly,
+            Padding = new Padding(4, 0, 4, 0), Tag = tag,
+        };
 
         protected static void SelectItem(ComboBox c, string? value)
         {
