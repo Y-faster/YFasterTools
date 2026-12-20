@@ -3,18 +3,20 @@
   Cài, gỡ hoặc kiểm tra YFaster Tools cho AutoCAD/Civil 3D (cơ chế Autoloader .bundle).
 
 .DESCRIPTION
-  Mặc định cài vào %ProgramData%\Autodesk\ApplicationPlugins\YFaster.bundle (mọi người dùng trên máy).
-    Lý do (lỗi 16/12/2026): bản cũ chép vào %APPDATA%\Autodesk\ApplicationPlugins. Thư mục %APPDATA% KHÔNG được
-    AutoCAD tin cậy sẵn (SECURELOAD): máy nào đã từng bấm "Always load" thì nạp, máy mới thì bị bỏ qua.
-    Yan đã kiểm chứng trên nhiều máy: chép vào ProgramData thì nhận.
-  Nếu không có quyền ghi vào ProgramData, script tự hỏi quyền Admin (UAC) rồi chạy lại.
+  Mặc định cài vào %ProgramFiles%\Autodesk\ApplicationPlugins\YFaster.bundle (mọi người dùng trên máy, cần quyền Admin).
+    Lỗi 20/12/2026: AutoCAD/Civil 3D 2026 (R25.1) KHÔNG còn nạp bundle trong %ProgramData%\Autodesk\ApplicationPlugins
+    (Autodesk bỏ vị trí này vì mọi người dùng ghi được, xem blog.autodesk.io "Enhancing Security by Removing ProgramData
+    Support for AutoCAD Plugins"): APPAUTOLOADER List không thấy YFaster, không báo lỗi. Vị trí được hỗ trợ: %ProgramFiles%
+    (mọi người dùng) và %APPDATA% (một người dùng). Program Files được tin cậy sẵn và dùng được cho 2024–2027.
+    Lỗi 16/12/2026: %APPDATA% không được tin cậy sẵn (SECURELOAD) nên -CurrentUser phải ghi thêm TRUSTEDPATHS.
+  Nếu không có quyền ghi vào Program Files, script tự hỏi quyền Admin (UAC) rồi chạy lại.
   Script cũng: thêm thư mục bundle vào TRUSTEDPATHS của mọi hồ sơ AutoCAD của người dùng (bảo hiểm khi SECURELOAD = 2),
   gỡ dấu "tải từ Internet" (Unblock-File, cần cho AutoCAD 2024 .NET Framework 4.8), xóa bản cài cũ ở vị trí khác để
   không nạp trùng, liệt kê các bản AutoCAD/Civil 3D trên máy và cảnh báo bản nào bundle này không hỗ trợ đủ.
   Mọi thông báo được ghi vào %LOCALAPPDATA%\YFaster\install.log để gửi lại khi cần hỗ trợ.
 
 .EXAMPLE
-  install.cmd                     # bấm đúp: cài vào ProgramData (tự hỏi quyền Admin nếu cần)
+  install.cmd                     # bấm đúp: cài vào Program Files (tự hỏi quyền Admin)
   install.cmd -CurrentUser        # chỉ người dùng hiện tại (%APPDATA%) + TRUSTEDPATHS, không cần Admin
   install.cmd -Check              # chỉ kiểm tra, không thay đổi gì (= kiem-tra.cmd)
   install.cmd -Uninstall          # gỡ ở mọi vị trí và xóa khỏi TRUSTEDPATHS
@@ -25,7 +27,7 @@ param(
     # Thư mục bundle nguồn (chứa PackageContents.xml). Bỏ trống: tự tìm cạnh script.
     [string] $Source,
     [switch] $CurrentUser,
-    # Giữ cho tương thích lệnh cũ: nay là mặc định (ProgramData).
+    # Giữ cho tương thích lệnh cũ: nay là mặc định (Program Files).
     [switch] $AllUsers,
     [switch] $Uninstall,
     [switch] $Check,
@@ -38,8 +40,8 @@ $bundleName = 'YFaster.bundle'
 $userTarget = Join-Path $env:APPDATA "Autodesk\ApplicationPlugins\$bundleName"
 $machineTarget = Join-Path $env:ProgramData "Autodesk\ApplicationPlugins\$bundleName"
 $programFilesTarget = Join-Path $env:ProgramFiles "Autodesk\ApplicationPlugins\$bundleName"
-$allTargets = @($machineTarget, $userTarget, $programFilesTarget)
-$target = if ($CurrentUser) { $userTarget } else { $machineTarget }
+$allTargets = @($programFilesTarget, $machineTarget, $userTarget)
+$target = if ($CurrentUser) { $userTarget } else { $programFilesTarget }
 
 # ---------- Nhật ký ----------
 $logDir = Join-Path $env:LOCALAPPDATA 'YFaster'
@@ -183,11 +185,15 @@ function Write-Report {
                 $notes += 'nhóm lệnh Civil 3D được build bằng DLL Civil 3D 2026, có thể không nạp trên 2025 (gõ YT_ABOUT để xem)'
             }
         }
+        # AutoCAD 2026 trở đi không nạp từ ProgramData (trừ khi admin bật LoadFromProgramData trong HKLM)
+        if (($bundles -contains $machineTarget) -and ($bundles.Count -eq 1) -and ([version]($i.Series.TrimStart('R')) -ge [version]'25.1')) {
+            $notes += 'bundle nằm trong ProgramData: bản 2026 trở đi KHÔNG nạp từ đây -> chạy lại install.cmd (bản mới cài vào Program Files)'
+        }
         # Tin cậy: bản trong %APPDATA% bắt buộc phải có trong TRUSTEDPATHS
         if ($bundles -contains $userTarget) {
             $mine = @($varKeys | Where-Object { $_.Series -eq $i.Series -and $_.Key -eq $i.Key })
             if ($mine.Count -eq 0) {
-                $notes += 'chưa có hồ sơ (chưa mở lần nào) -> TRUSTEDPATHS chưa ghi được: cài mặc định (ProgramData) thay vì -CurrentUser'
+                $notes += 'chưa có hồ sơ (chưa mở lần nào) -> TRUSTEDPATHS chưa ghi được: cài mặc định (Program Files) thay vì -CurrentUser'
             } else {
                 foreach ($k in $mine) {
                     $tp = (Get-ItemProperty -Path $k.Path -Name 'TRUSTEDPATHS' -ErrorAction SilentlyContinue).TRUSTEDPATHS
@@ -227,7 +233,7 @@ try {
     $version = $manifest.ApplicationPackage.AppVersion
     Assert-AutoCADClosed
 
-    # Thử ghi vào ProgramData; không có quyền thì tự chạy lại với quyền Admin (một lần).
+    # Thử ghi vào Program Files; không có quyền thì tự chạy lại với quyền Admin (một lần).
     $root = Split-Path -Parent $target
     try {
         New-Item -ItemType Directory -Path $root -Force | Out-Null
@@ -235,7 +241,7 @@ try {
         Copy-Item $Source $target -Recurse
     }
     catch {
-        # Thường là "Access denied" khi ProgramData\...\YFaster.bundle do tài khoản khác tạo trước đó.
+        # "Access denied": Program Files cần quyền Admin.
         if ($CurrentUser -or $Elevated -or (Test-IsAdmin)) { throw }
         Say ("Không ghi được vào $root (" + $_.Exception.Message + ")") 'Yellow'
         Say "Không đủ quyền ghi $root -> xin quyền Admin (bấm Yes ở hộp thoại UAC)..." 'Yellow'

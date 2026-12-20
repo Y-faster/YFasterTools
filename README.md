@@ -77,8 +77,9 @@ Yêu cầu: .NET SDK 10 (build được cả 3 target), PowerShell 7 hoặc Wind
 `YFaster.bundle\` cùng `install.cmd`, `kiem-tra.cmd`; đóng AutoCAD/Civil 3D rồi bấm đúp `install.cmd` (gỡ: `install.cmd -Uninstall`).
 Không đổi tên thư mục `YFaster.bundle`: Autoloader chỉ nạp thư mục có đuôi `.bundle`.
 
-`install.cmd` mặc định chép vào `%ProgramData%\Autodesk\ApplicationPlugins\YFaster.bundle` (mọi người dùng; tự hỏi quyền Admin khi cần),
-vì `%APPDATA%\Autodesk\ApplicationPlugins` không được AutoCAD tin cậy sẵn (SECURELOAD): máy mới sẽ bỏ qua bundle ở đó mà không báo.
+`install.cmd` mặc định chép vào `%ProgramFiles%\Autodesk\ApplicationPlugins\YFaster.bundle` (mọi người dùng; tự hỏi quyền Admin).
+AutoCAD/Civil 3D 2026 trở đi **không nạp** bundle trong `%ProgramData%\Autodesk\ApplicationPlugins` (Autodesk bỏ vị trí này vì lý do bảo mật),
+còn `%APPDATA%\Autodesk\ApplicationPlugins` không được tin cậy sẵn (SECURELOAD): máy mới sẽ bỏ qua bundle ở đó mà không báo.
 Script còn thêm thư mục bundle vào TRUSTEDPATHS, gỡ chặn file tải từ Internet, xóa bản cài cũ ở vị trí khác và in bảng kiểm tra
 các bản AutoCAD/Civil 3D trên máy. Cài riêng cho người dùng hiện tại: `install.cmd -CurrentUser`.
 Máy vẫn không nhận: bấm đúp `kiem-tra.cmd` và gửi file `%LOCALAPPDATA%\YFaster\install.log`.
