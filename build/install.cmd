@@ -1,6 +1,6 @@
 @echo off
 rem Cai YFaster Tools (bam dup). Giai nen het file zip truoc khi chay.
-rem Mac dinh cai vao %ProgramData%\Autodesk\ApplicationPlugins (tu hoi quyen Admin neu can).
+rem Mac dinh cai vao %ProgramFiles%\Autodesk\ApplicationPlugins (tu hoi quyen Admin). AutoCAD 2026 khong nap tu ProgramData.
 rem Tham so them: -CurrentUser (chi nguoi dung hien tai, %APPDATA%), -Uninstall, -Check (chi kiem tra)
 setlocal
 set "HERE=%~dp0"
@@ -27,7 +27,8 @@ if not errorlevel 1 (
   echo AutoCAD/Civil 3D dang chay. Dong het roi chay lai install.cmd.
   goto :done
 )
-set "TARGET=%ProgramData%\Autodesk\ApplicationPlugins\YFaster.bundle"
+set "TARGET=%ProgramFiles%\Autodesk\ApplicationPlugins\YFaster.bundle"
+set "OLD=%ProgramData%\Autodesk\ApplicationPlugins\YFaster.bundle"
 if exist "%TARGET%" rmdir /s /q "%TARGET%"
 xcopy "%HERE%YFaster.bundle" "%TARGET%\" /E /I /Y /Q >nul
 if errorlevel 1 (
@@ -37,6 +38,7 @@ if errorlevel 1 (
 )
 rem Go dau "tai tu Internet" (thay the Unblock-File)
 for /r "%TARGET%" %%F in (*) do type nul > "%%F:Zone.Identifier" 2>nul
+if exist "%OLD%" rmdir /s /q "%OLD%"
 echo Da chep vao "%TARGET%".
 echo Mo AutoCAD/Civil 3D: neu duoc hoi co nap YFaster khong thi chon "Always load".
 goto :done
