@@ -62,11 +62,15 @@ namespace YFaster.Civil3D.SanNen
             var site = LotCommands.LoadSite(doc!.Database);
             var lots = AskLots(ed, site, "Lô cần xóa kết quả");
             if (lots == null) return;
+            // Mỗi từ khóa một chữ cái đầu riêng, hiển thị đúng bằng từ khóa: tên hiển thị tiếng Việt trùng chữ đầu
+            // ("Block ô"/"Block nút", "Nút"/"Nhãn") làm AutoCAD trả nhầm loại (lỗi 21/12: chọn gì cũng xóa block nút).
+            ed.WriteMessage("\n  T = tất cả, L = lưới, O = block ô, N = block nút, G = viền ô ghép, P = đường phân cách, M = nhãn ranh lô (MLEADER).");
             string? k = Prompts.Keyword(ed, "Loại đối tượng cần xóa", "TatCa",
-                ("TatCa", "Tất cả"), ("Luoi", "Lưới"), ("O", "Block ô"), ("Nut", "Block nút"), ("Ghep", "Viền ô ghép"), ("PhanCach", "Đường phân cách"), ("Nhan", "Nhãn ranh lô"));
+                ("TatCa", "TatCa"), ("Luoi", "Luoi"), ("O", "O"), ("Nut", "Nut"), ("Ghep", "Ghep"), ("PhanCach", "PhanCach"), ("MLeader", "MLeader"));
             if (k == null) return;
             var input = new LotCleanInput { LotNames = lots };
-            if (k != "TatCa") input.Kinds.Add((SanNenObjectKind)Enum.Parse(typeof(SanNenObjectKind), k));
+            var kind = KeywordKind(k);
+            if (kind.HasValue) input.Kinds.Add(kind.Value);
             KhaoSatCommands.Run(ed, "YT_SN_XOALO", () => ServiceRunner.Run(new LotCleanService(), input));
         }
 
@@ -166,6 +170,19 @@ namespace YFaster.Civil3D.SanNen
             input.ColorFill = (int)Math.Round(cf.Value);
             KhaoSatCommands.Run(ed, "YT_SN_HIENTHI", () => ServiceRunner.Run(new DisplayService(), input));
         }
+
+        /// <summary>Từ khóa YT_SN_XOALO → loại đối tượng; TatCa (hoặc lạ) → null = mọi loại.</summary>
+        internal static SanNenObjectKind? KeywordKind(string k)
+            => k switch
+            {
+                "Luoi" => SanNenObjectKind.Luoi,
+                "O" => SanNenObjectKind.O,
+                "Nut" => SanNenObjectKind.Nut,
+                "Ghep" => SanNenObjectKind.Ghep,
+                "PhanCach" => SanNenObjectKind.PhanCach,
+                "MLeader" => SanNenObjectKind.Nhan,
+                _ => (SanNenObjectKind?)null,
+            };
 
         /// <summary>Hỏi danh sách lô: Tất cả (trả danh sách rỗng) hoặc gõ tên. null = hủy.</summary>
         internal static List<string>? AskLots(Editor ed, SanNenSite site, string message)

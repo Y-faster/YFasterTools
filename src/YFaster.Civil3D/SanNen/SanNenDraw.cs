@@ -18,7 +18,7 @@ namespace YFaster.Civil3D.SanNen
     {
         public const string App = "YT_SN";
         public const string KindGrid = "LUOI", KindCell = "O", KindNode = "NUT", KindMerged = "GHEP", KindTable = "BANG", KindZero = "PHANCACH", KindLabel = "NHAN";
-        public const string BlockCell = "YT_SN_O", BlockNode = "YT_SN_NUT", BlockLabel = "YT_SN_NHANRANH";
+        public const string BlockCell = "YT_SN_O", BlockNode = "YT_SN_NUT", BlockLabel = "YT_SN_NHANRANH2";
         public const string LayerGrid = "YT_SN_LUOI", LayerCell = "YT_SN_O", LayerNode = "YT_SN_NUT", LayerMerged = "YT_SN_GHEP",
                             LayerTable = "YT_SN_BANG", LayerTn = "YT_SN_TN", LayerTk = "YT_SN_TK", LayerCc = "YT_SN_CC", LayerZero = "YT_SN_PHANCACH",
                             LayerLabel = "YT_SN_NHAN";
@@ -192,8 +192,9 @@ namespace YFaster.Civil3D.SanNen
         }
 
         /// <summary>
-        /// Block nội dung của nhãn ranh lô (MLEADER): điểm chèn = đầu gạch chân bên trái, nơi đường dẫn nối vào.
-        /// CDTK trên gạch, CDTN dưới gạch, chênh cao dòng dưới cùng; mỗi thuộc tính một layer như block nút.
+        /// Block nội dung của nhãn ranh lô (MLEADER), bố cục như block nút (Yan 21/12): CĐTN trái | CĐTK phải trên gạch ngang,
+        /// chênh cao dưới phải, vạch đứng ngăn giữa. Tâm block ở gốc; đường dẫn nối vào cạnh khung gần điểm nhất (ConnectExtents),
+        /// nên nhãn nằm bên trái hay bên phải điểm đều không cắt chữ. Đổi bố cục thì đổi tên block (bản vẽ cũ giữ block cũ).
         /// </summary>
         public static ObjectId EnsureLabelBlock(Transaction tr, Database db, ObjectId textStyle)
         {
@@ -210,11 +211,28 @@ namespace YFaster.Civil3D.SanNen
                 btr.AppendEntity(e);
                 tr.AddNewlyCreatedDBObject(e, true);
             }
-            Add(new Line(new Point3d(0, 0, 0), new Point3d(4.0, 0, 0)), "0");
-            Add(Att("CDTK", "Cao độ thiết kế", "0.00", new Point3d(0.2, 0.2, 0), 0.8, 256, textStyle, AttachmentPoint.BottomLeft), LayerTk);
-            Add(Att("CDTN", "Cao độ tự nhiên", "0.00", new Point3d(0.2, -0.2, 0), 0.8, 256, textStyle, AttachmentPoint.TopLeft), LayerTn);
-            Add(Att("ChenhCao", "Chênh cao (TK − TN)", "0.00", new Point3d(0.2, -1.2, 0), 0.8, 256, textStyle, AttachmentPoint.TopLeft), LayerCc);
+            Add(new Line(new Point3d(-LabelHalfWidth, 0, 0), new Point3d(LabelHalfWidth, 0, 0)), "0");
+            Add(new Line(new Point3d(0, -LabelHalfHeight, 0), new Point3d(0, LabelHalfHeight, 0)), "0");
+            Add(Att("CDTN", "Cao độ tự nhiên", "0.00", new Point3d(-0.15, 0.15, 0), 0.8, 256, textStyle, AttachmentPoint.BottomRight), LayerTn);
+            Add(Att("CDTK", "Cao độ thiết kế", "0.00", new Point3d(0.15, 0.15, 0), 0.8, 256, textStyle, AttachmentPoint.BottomLeft), LayerTk);
+            Add(Att("ChenhCao", "Chênh cao (TK − TN)", "0.00", new Point3d(0.15, -0.15, 0), 0.8, 256, textStyle, AttachmentPoint.TopLeft), LayerCc);
             return id;
+        }
+
+        /// <summary>Nửa bề rộng, nửa chiều cao khung nhãn ranh lô ở tỉ lệ 1 (chữ cao 0,8, ~6 ký tự).</summary>
+        public const double LabelHalfWidth = 3.4, LabelHalfHeight = 1.1;
+
+        /// <summary>
+        /// Tâm nhãn ranh lô: đi ra ngoài lô theo pháp tuyến ranh một đoạn đủ để khung nhãn (xoay theo chữ) không che điểm.
+        /// </summary>
+        public static Point3d LabelCenter(Pt2 p, IReadOnlyList<Pt2> boundary, double scale, double rotation)
+        {
+            var dir = MultiLotCalculator.LabelOffset(p, boundary, 1.0);
+            double nx = dir.X - p.X, ny = dir.Y - p.Y;
+            double ux = Math.Cos(rotation), uy = Math.Sin(rotation);
+            double along = Math.Abs(nx * ux + ny * uy), across = Math.Abs(-nx * uy + ny * ux);
+            double d = scale * (1.5 + along * LabelHalfWidth + across * LabelHalfHeight);
+            return new Point3d(p.X + nx * d, p.Y + ny * d, 0);
         }
 
         /// <summary>MLEADER nội dung block: mũi tên tại điểm trên ranh, block nhãn tại labelAt (kéo được).</summary>
@@ -225,7 +243,7 @@ namespace YFaster.Civil3D.SanNen
             ml.SetDatabaseDefaults(db);
             ml.ContentType = ContentType.BlockContent;
             ml.BlockContentId = blockId;
-            ml.BlockConnectionType = BlockConnectionType.ConnectBase;
+            ml.BlockConnectionType = BlockConnectionType.ConnectExtents;
             ml.BlockScale = new Scale3d(scale);
             ml.BlockRotation = rotation;
             ml.BlockPosition = labelAt;
@@ -429,8 +447,7 @@ namespace YFaster.Civil3D.SanNen
                         Point3d at;
                         if (keepLabels == null || !keepLabels.TryGetValue(key, out at))
                         {
-                            var q = MultiLotCalculator.LabelOffset(new Pt2(v.X, v.Y), boundary, 3.0 * scale);
-                            at = new Point3d(q.X, q.Y, 0);
+                            at = LabelCenter(new Pt2(v.X, v.Y), boundary, scale, rot);
                         }
                         var ml = InsertLabel(tr, db, labelBlk, new Point3d(v.X, v.Y, 0), at, scale, rot, values);
                         Tag(ml, name, KindLabel, key);
