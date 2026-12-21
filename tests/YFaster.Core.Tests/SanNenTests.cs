@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -46,6 +47,61 @@ namespace YFaster.Core.Tests
             Assert.Equal(r1.TotalFill, r10.TotalFill, 6);
             Assert.Equal(r1.TotalCut, r10.TotalCut, 6);
             Assert.Equal(r1.TotalFillArea, r10.TotalFillArea, 6);
+        }
+
+        /// <summary>Mặt chỉ phủ trong ranh (như mặt TK dựng theo ranh lô): ngoài ranh trả null, trên biên cũng null.</summary>
+        private static ElevationSampler OnlyInside(IReadOnlyList<Pt2> poly, Func<double, double, double> f)
+            => (x, y) => Polygon2D.Contains(poly, x, y) ? f(x, y) : (double?)null;
+
+        [Theory]
+        [InlineData(GridVolumeMethod.TamGiac)]
+        [InlineData(GridVolumeMethod.OVuong)]
+        [InlineData(GridVolumeMethod.DaGiac)]
+        public void DesignSurfaceOnlyInsideBoundary_BoundaryCellsStillComputed(GridVolumeMethod method)
+        {
+            // Mặt TK chỉ phủ tới ranh lô: góc lưới ngoài ranh không có cao độ, đỉnh trên ranh nằm đúng biên mặt.
+            double area = Polygon2D.Area(Saw);
+            var r = GridVolumeCalculator.Compute(Saw, 10, true, method, (x, y) => 5.0, OnlyInside(Saw, (x, y) => 5.4), 100.0 / 3);
+            Assert.DoesNotContain(r.Cells, c => c.Status == CellStatus.ThieuCaoDo);
+            Assert.Equal(area, r.TotalFillArea + r.TotalCutArea, 3);
+            Assert.Equal(0.4 * area, r.TotalFill, 2);
+            Assert.Equal(0, r.TotalCut, 6);
+        }
+
+        [Fact]
+        public void TamGiac_DesignOnlyInside_PlaneSurfaces_MatchFullCoverage()
+        {
+            // h tuyến tính: tính theo đỉnh trong ranh phải cho cùng kết quả với khi mặt phủ rộng (nội suy từ góc)
+            double E(double x, double y) => 10 + (0.02 * x) - (0.01 * y);
+            double D(double x, double y) => 10.1 + (0.005 * y) - (0.004 * x);
+            var full = GridVolumeCalculator.Compute(Saw, 10, true, GridVolumeMethod.TamGiac, (x, y) => E(x, y), (x, y) => D(x, y));
+            var inside = GridVolumeCalculator.Compute(Saw, 10, true, GridVolumeMethod.TamGiac, (x, y) => E(x, y), OnlyInside(Saw, D));
+            Assert.DoesNotContain(inside.Cells, c => c.Status == CellStatus.ThieuCaoDo);
+            Assert.Equal(full.TotalFill, inside.TotalFill, 2);
+            Assert.Equal(full.TotalCut, inside.TotalCut, 2);
+            Assert.Equal(full.TotalFillArea, inside.TotalFillArea, 2);
+        }
+
+        [Fact]
+        public void BoundaryPoints_AreCellVerticesNotOnGridNodes()
+        {
+            var site = new SanNenSite { CellSize = 10, MergeBelowPercent = 0 };
+            var lot = new SanNenLot { Name = "L1" };
+            var b = new[] { new Pt2(0, 0), new Pt2(25, 0), new Pt2(25, 15), new Pt2(0, 15) };
+            var r = MultiLotCalculator.Compute(site, new[] { new LotGeometry(lot, b, (x, y) => 1.0) }, (x, y) => 0.0);
+            var pts = MultiLotCalculator.BoundaryPoints(r.Lots[0]);
+            // Lưới gốc (0,0): giao ranh x = 25 với y = 0, 10, 15 và ranh y = 15 với x = 0, 10, 20 (đỉnh (25,15) một lần)
+            Assert.Equal(6, pts.Count);
+            Assert.All(pts, p => Assert.Equal(1.0, p.DesignZ!.Value - p.ExistingZ!.Value, 9));
+        }
+
+        [Fact]
+        public void EarClip_ConcaveRing_AreaPreserved()
+        {
+            var l = new[] { new Pt2(0, 0), new Pt2(10, 0), new Pt2(10, 4), new Pt2(4, 4), new Pt2(4, 10), new Pt2(0, 10) };
+            var tris = GridVolumeCalculator.EarClip(l);
+            Assert.Equal(4, tris.Count);
+            Assert.Equal(Polygon2D.Area(l), tris.Sum(t => Polygon2D.Area(new[] { t.Item1, t.Item2, t.Item3 })), 9);
         }
 
         private static Pt2[] Rect(double x0, double y0, double x1, double y1)
