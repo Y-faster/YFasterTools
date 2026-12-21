@@ -225,7 +225,11 @@ namespace YFaster.Civil3D.SanNen
             };
 
         public static string Fmt(double v, int d)
-            => Math.Round(v, d, MidpointRounding.AwayFromZero).ToString("F" + d.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        {
+            double r = Math.Round(v, d, MidpointRounding.AwayFromZero);
+            if (r == 0) r = 0; // bỏ "-0.00" (.NET Core in dấu âm cho −0)
+            return r.ToString("F" + d.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        }
 
         /// <summary>Vẽ kết quả một lô: lưới cắt theo ranh, viền ô ghép, block ô, block nút.</summary>
         public static int DrawLot(Transaction tr, Database db, MultiLotResult all, GridVolumeResult lot, IReadOnlyList<Pt2> boundary,
@@ -279,8 +283,8 @@ namespace YFaster.Civil3D.SanNen
                     };
                     var colors = new Dictionary<string, short>
                     {
-                        ["KhoiLuong"] = c.Net < 0 ? CutColor(site) : FillColor(site),
-                        ["Caodotrungbinh"] = c.Net < 0 ? CutColor(site) : FillColor(site),
+                        ["KhoiLuong"] = Fmt(c.Net, d).StartsWith("-", StringComparison.Ordinal) ? CutColor(site) : FillColor(site),
+                        ["Caodotrungbinh"] = Fmt(c.Net, d).StartsWith("-", StringComparison.Ordinal) ? CutColor(site) : FillColor(site),
                     };
                     var br = InsertBlock(tr, db, blk, new Point3d(c.LabelX, c.LabelY, 0), scale, rot, LayerCell, values, colors);
                     Tag(br, name, KindCell);

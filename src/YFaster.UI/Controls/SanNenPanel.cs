@@ -291,6 +291,7 @@ namespace YFaster.UI.Controls
         private readonly NumericUpDown _colCut = ColorBox(1), _colFill = ColorBox(2), _colTn = ColorBox(3), _colTk = ColorBox(1), _colCc = ColorBox(4);
 
         private bool _layerColorsTouched;
+        private decimal _loadedScale = -1; // tỉ lệ đã nạp từ bản vẽ; không đổi thì không ghim (giữ quy tắc tự động 0,085 × cạnh ô)
 
         private static NumericUpDown ColorBox(int v) => new NumericUpDown { Minimum = 1, Maximum = 255, Value = v, Width = 60 };
 
@@ -340,7 +341,7 @@ namespace YFaster.UI.Controls
             if (_site == null) { SetStatus("Chưa có bản vẽ."); return; }
             var r = _host.ApplyDisplay(new DisplayInput
             {
-                BlockScale = (double)_scale.Value,
+                BlockScale = _scale.Value != _loadedScale ? (double)_scale.Value : (double?)null,
                 ColorCut = (int)_colCut.Value, ColorFill = (int)_colFill.Value,
                 ColorTn = _layerColorsTouched ? (int)_colTn.Value : (int?)null,
                 ColorTk = _layerColorsTouched ? (int)_colTk.Value : (int?)null,
@@ -495,6 +496,7 @@ namespace YFaster.UI.Controls
             _angle.Value = (decimal)Math.Round(_storedAngle, 2);
             _merge.Value = (decimal)Math.Max(0, Math.Min(99, _site.MergeBelowPercent ?? 0));
             _scale.Value = (decimal)Math.Max(0, Math.Min(1000, Math.Round(_site.EffectiveBlockScale(), 3)));
+            _loadedScale = _scale.Value;
             _colCut.Value = Math.Max(1, Math.Min(255, _site.ColorCut));
             _colFill.Value = Math.Max(1, Math.Min(255, _site.ColorFill));
         }

@@ -110,7 +110,8 @@ namespace YFaster.Civil3D.SanNen
             Tooltip = "Đổi tỉ lệ block ô/nút, màu chữ ô đào, ô đắp và màu chữ cao độ nút cho block đã vẽ. Không cần tính lại.",
             Description = "Đổi hiển thị block tool đã vẽ cho các lô (LotNames rỗng = mọi lô): BlockScale (0 = mặc định 0,085 × cạnh ô), ColorCut, "
                 + "ColorFill (màu chữ KhoiLuong và Caodotrungbinh theo dấu khối lượng ròng), ColorTn, ColorTk, ColorCc (màu layer YT_SN_TN, TK, CC). "
-                + "Giá trị bỏ trống = giữ. Thiết lập lưu trong bản vẽ cho lần vẽ sau. Ghi vào bản vẽ.",
+                + "Giá trị bỏ trống = giữ. Lưu ý: tỉ lệ và màu là thiết lập CHUNG của bản vẽ (lưu cho lần vẽ sau, áp cho mọi lô khi vẽ lại); "
+                + "LotNames chỉ giới hạn các block được cập nhật ngay. Ghi vào bản vẽ.",
             Access = CommandAccess.Write,
             Service = typeof(DisplayService))]
         public void HienThi()
@@ -122,7 +123,9 @@ namespace YFaster.Civil3D.SanNen
             var input = new DisplayInput();
             double? sc = Prompts.Double(ed, "Tỉ lệ block (0 = mặc định 0,085 × cạnh ô)", site.EffectiveBlockScale(), false, out bool c1);
             if (c1 || !sc.HasValue) return;
-            input.BlockScale = sc.Value;
+            double eff = site.EffectiveBlockScale();
+            // Giữ Enter (bằng giá trị hiện tại) thì không ghim tỉ lệ, để quy tắc tự động theo cạnh ô vẫn áp dụng
+            input.BlockScale = Math.Abs(sc.Value - eff) <= Math.Max(1e-9, eff * 1e-6) ? (double?)null : sc.Value;
             double? cc = Prompts.Double(ed, "Màu chữ ô đào (1..255)", site.ColorCut, false, out bool c2);
             if (c2 || !cc.HasValue) return;
             input.ColorCut = (int)Math.Round(cc.Value);

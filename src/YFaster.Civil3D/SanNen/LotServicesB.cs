@@ -58,7 +58,7 @@ namespace YFaster.Civil3D.SanNen
                 res.TotalLength += zc.TotalLength;
                 if (zc.Lines.Count == 0) res.Notes.Add("Lô " + l.Name + ": không có đường h = 0 (toàn lô đào hoặc toàn lô đắp).");
                 if (zc.MissingNodes > 0) res.Notes.Add("Lô " + l.Name + ": " + zc.MissingNodes + " nút lưới mịn ngoài mặt TN/TK, bỏ qua phần đó.");
-                foreach (var ln in zc.Lines) lines.Add((l.Name, ln.Select(p => frame.ToWorld(p)).ToList()));
+                foreach (var ln in zc.Lines) lines.Add((l.Name.Trim(), ln.Select(p => frame.ToWorld(p)).ToList()));
             }
             res.LineCount = lines.Count;
 
@@ -122,12 +122,7 @@ namespace YFaster.Civil3D.SanNen
                 return new LotCleanResult();
             }
             int n = SanNenDraw.DeleteTagged(ctx.Transaction, ctx.Database, lots, codes);
-            // Kết quả đã lưu không còn hình trên bản vẽ khi xóa block ô
-            if (kinds.Contains(SanNenObjectKind.O))
-            {
-                foreach (var l in site.Lots.Where(l => lots == null || lots.Contains(l.Name, StringComparer.OrdinalIgnoreCase))) l.LastResult = null;
-                SiteStore.Save(ctx.Transaction, ctx.Database, site);
-            }
+            // Kết quả đã lưu giữ nguyên: YT_SN_TINHLAI vẫn tính và vẽ lại được các lô này
             context.Info("Đã xóa " + n + " đối tượng (" + what + ").");
             return new LotCleanResult { Deleted = n };
         }
@@ -137,6 +132,21 @@ namespace YFaster.Civil3D.SanNen
     public sealed class MergeCellService : CommandService<MergeCellInput, MultiLotResult>
     {
         private static readonly Regex CellName = new Regex(@"^H\d+:C\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>Chuẩn hóa tên ô "h03:c5" → "H3:C5"; sai dạng → lỗi.</summary>
+        internal static string Normalize(string name, string what)
+        {
+            string s = name.Trim();
+            if (!CellName.IsMatch(s)) throw new ServiceException("Tên ô " + what + " \"" + name + "\" phải dạng H<hàng>:C<cột>, ví dụ H3:C12.");
+            var (r, c) = Parse(s);
+            return "H" + r.ToString(CultureInfo.InvariantCulture) + ":C" + c.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static (int Row, int Col) Parse(string s)
+        {
+            var p = s.Trim().ToUpperInvariant().Split(':');
+            return (int.Parse(p[0].Substring(1), CultureInfo.InvariantCulture), int.Parse(p[1].Substring(1), CultureInfo.InvariantCulture));
+        }
 
         public override string CommandName => "YT_SN_GOPO";
         public override CommandAccess Access => CommandAccess.Write;
@@ -148,8 +158,7 @@ namespace YFaster.Civil3D.SanNen
             var db = ctx.Database;
             var site = SiteStore.Load(tr, db);
             var lot = SiteStore.RequireLot(site, input.LotName);
-            string from = (input.From ?? string.Empty).Trim().ToUpperInvariant();
-            if (!CellName.IsMatch(from)) throw new ServiceException("Tên ô lẻ \"" + input.From + "\" phải dạng H<hàng>:C<cột>, ví dụ H3:C12.");
+            string from = Normalize(input.From ?? string.Empty, "lẻ");
             // Bỏ ghép: chọn được cả ô nhận (block ô ghép mang tên ô nhận) lẫn ô lẻ
             int removed = lot.ManualMerges.RemoveAll(m =>
             {
@@ -164,11 +173,19 @@ namespace YFaster.Civil3D.SanNen
             }
             else
             {
-                string to = (input.To ?? string.Empty).Trim().ToUpperInvariant();
-                if (!CellName.IsMatch(to)) throw new ServiceException("Tên ô nhận \"" + input.To + "\" phải dạng H<hàng>:C<cột>.");
-                if (to == from) throw new ServiceException("Ô lẻ và ô nhận phải khác nhau.");
-                // Ô nhận đã là ô lẻ được ghép đi nơi khác thì không nhận thêm
-                lot.ManualMerges.RemoveAll(m => m.Split('>')[0].Trim().Equals(to, StringComparison.OrdinalIgnoreCase));
+                string to = Normalize(input.To ?? string.Empty, "nhận");
+                var (r1, c1) = Parse(from);
+                var (r2, c2) = Parse(to);
+                if (Math.Abs(r1 - r2) + Math.Abs(c1 - c2) != 1)
+                    throw new ServiceException("Ô " + from + " và " + to + " không kề cạnh (chỉ ghép được 2 ô chung một cạnh).");
+                bool Side(string m, int k, string name)
+                {
+                    var p = m.Split('>');
+                    return p.Length == 2 && p[k].Trim().Equals(name, StringComparison.OrdinalIgnoreCase);
+                }
+                var conflict = lot.ManualMerges.FirstOrDefault(m => Side(m, 1, from) || Side(m, 0, to) || Side(m, 1, to));
+                if (conflict != null)
+                    throw new ServiceException("Xung đột với ghép tay đã có \"" + conflict + "\" (mỗi ô ghép tối đa 2 ô lưới). Bỏ ghép đó trước (YT_SN_GOPO → Bỏ ghép).");
                 lot.ManualMerges.Add(from + ">" + to);
             }
             if (context.DryRun)
@@ -177,7 +194,7 @@ namespace YFaster.Civil3D.SanNen
                 return new MultiLotResult();
             }
             SiteStore.Save(tr, db, site);
-            context.Info("Lô " + lot.Name + ": " + (input.BoGhep ? "bỏ ghép " + from : "ghép " + from + " vào " + input.To!.Trim().ToUpperInvariant()) + ".");
+            context.Info("Lô " + lot.Name + ": " + (input.BoGhep ? "bỏ ghép " + from : "ghép " + from + " vào " + Normalize(input.To ?? string.Empty, "nhận")) + ".");
             if (!input.Recompute) return new MultiLotResult();
 
             var res = new MultiLotVolumeService().Run(new MultiLotInput { LotNames = new List<string> { lot.Name }, DeleteOld = true }, context);
@@ -230,23 +247,30 @@ namespace YFaster.Civil3D.SanNen
                 if (tag == null || (lots != null && !lots.Contains(tag.Value.Lot))) continue;
                 bool isCell = tag.Value.Kind == SanNenDraw.KindCell, isNode = tag.Value.Kind == SanNenDraw.KindNode;
                 if (!isCell && !isNode) continue;
-                br.UpgradeOpen();
                 bool changed = false;
-                if (input.BlockScale.HasValue && br.ScaleFactors.X > 0 && Math.Abs(br.ScaleFactors.X - scale) > 1e-12)
+                bool rescale = input.BlockScale.HasValue && br.ScaleFactors.X > 0 && Math.Abs(br.ScaleFactors.X - scale) > scale * 1e-9;
+                if (rescale)
                 {
-                    br.TransformBy(Matrix3d.Scaling(scale / br.ScaleFactors.X, br.Position)); // thuộc tính đi theo block
+                    // Mở ghi cả khi layer bị khóa (forceOpenOnLockedLayer); thuộc tính đi theo block khi TransformBy
+                    var w = (BlockReference)tr.GetObject(id, OpenMode.ForWrite, false, true);
+                    w.TransformBy(Matrix3d.Scaling(scale / w.ScaleFactors.X, w.Position));
                     changed = true;
                 }
                 if (isCell && (input.ColorCut.HasValue || input.ColorFill.HasValue))
                 {
-                    var atts = br.AttributeCollection.Cast<ObjectId>().Select(a => (AttributeReference)tr.GetObject(a, OpenMode.ForWrite)).ToList();
+                    var atts = br.AttributeCollection.Cast<ObjectId>().Select(a => (AttributeReference)tr.GetObject(a, OpenMode.ForRead)).ToList();
                     var kl = atts.FirstOrDefault(a => a.Tag.Equals("KhoiLuong", StringComparison.OrdinalIgnoreCase));
-                    if (kl != null && double.TryParse(kl.TextString, NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+                    string txt = kl?.TextString.Trim() ?? string.Empty;
+                    if (txt.Length > 0 && txt != "?")
                     {
-                        short col = v < 0 ? cut : fill;
+                        short col = txt.StartsWith("-", StringComparison.Ordinal) ? cut : fill; // "-0.00" vẫn là ô đào như lúc vẽ
                         foreach (var a in atts.Where(a => a.Tag.Equals("KhoiLuong", StringComparison.OrdinalIgnoreCase) || a.Tag.Equals("Caodotrungbinh", StringComparison.OrdinalIgnoreCase)))
-                            a.ColorIndex = col;
-                        changed = true;
+                        {
+                            if (a.ColorIndex == col) continue;
+                            var aw = (AttributeReference)tr.GetObject(a.ObjectId, OpenMode.ForWrite, false, true);
+                            aw.ColorIndex = col;
+                            changed = true;
+                        }
                     }
                 }
                 if (changed) res.Updated++;

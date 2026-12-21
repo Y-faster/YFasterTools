@@ -52,5 +52,25 @@ namespace YFaster.Core.Tests
             Assert.True(r.MissingNodes > 0);
             Assert.All(r.Lines.SelectMany(l => l), p => Assert.True(p.Y <= 10 + 1e-9));
         }
+    
+        [Fact]
+        public void ZeroRidgeOnGridLine_NotLost()
+        {
+            // h = −|x − 10|: chỉ đường x = 10 có h = 0 (trùng đường lưới), hai bên đều đào
+            var r = ZeroContour.Trace(Rect(0, 0, 30, 20), 5, 0, 0, (x, y) => 0.0, (x, y) => -Math.Abs(x - 10));
+            var line = Assert.Single(r.Lines);
+            Assert.Equal(20, r.TotalLength, 6);
+            Assert.All(line, p => Assert.Equal(10, p.X, 9));
+        }
+
+        [Fact]
+        public void FineCellSelection_MatchesForLargeCoordinates()
+        {
+            // Tọa độ lớn (VN2000) và ranh nhiều đỉnh: kết quả bằng khi dịch về gốc
+            var circle = Enumerable.Range(0, 200).Select(k => new Pt2(500000 + (30 * Math.Cos(k * Math.PI / 100)), 1200000 + (30 * Math.Sin(k * Math.PI / 100)))).ToArray();
+            var r = ZeroContour.Trace(circle, 2.5, 500000, 1200000, (x, y) => 0.0, (x, y) => (x - 500000) - 3.3);
+            Assert.Single(r.Lines);
+            Assert.Equal(2 * Math.Sqrt((30 * 30) - (3.3 * 3.3)), r.TotalLength, 1);
+        }
     }
 }

@@ -54,15 +54,48 @@ namespace YFaster.Core.SanNen
             var res = new ZeroContourResult { Step = step };
             int nx = i1 - i0 + 1, ny = j1 - j0 + 1;
             var h = new double?[nx, ny];
-            // Chỉ lấy cao độ ở nút thuộc ô mịn chạm ranh (bỏ phần hình bao ngoài ranh: đỡ gọi Civil 3D)
+            // Chỉ lấy cao độ ở nút thuộc ô mịn chạm ranh (bỏ phần hình bao ngoài ranh: đỡ gọi Civil 3D).
+            // Ô có cạnh ranh đi qua (theo hình bao từng cạnh) thì cắt chính xác; ô khác xét tâm ô theo quét hàng.
             var need = new bool[nx, ny];
-            for (int i = 0; i < nx - 1; i++)
-                for (int j = 0; j < ny - 1; j++)
+            var edgeCell = new bool[nx, ny];
+            for (int k = 0, m = poly.Count - 1; k < poly.Count; m = k++)
+            {
+                Pt2 p = poly[m], q = poly[k];
+                int ea = Math.Max(0, (int)Math.Floor(((Math.Min(p.X, q.X) - originX) / step) - i0) - 1);
+                int eb = Math.Min(nx - 2, (int)Math.Floor(((Math.Max(p.X, q.X) - originX) / step) - i0) + 1);
+                int fa = Math.Max(0, (int)Math.Floor(((Math.Min(p.Y, q.Y) - originY) / step) - j0) - 1);
+                int fb = Math.Min(ny - 2, (int)Math.Floor(((Math.Max(p.Y, q.Y) - originY) / step) - j0) + 1);
+                for (int i = ea; i <= eb; i++)
+                    for (int j = fa; j <= fb; j++) edgeCell[i, j] = true;
+            }
+            for (int j = 0; j < ny - 1; j++)
+            {
+                double yc = originY + ((j0 + j + 0.5) * step);
+                var xs = new List<double>();
+                for (int k = 0, m = poly.Count - 1; k < poly.Count; m = k++)
                 {
-                    var sq = Square(originX, originY, step, i0 + i, j0 + j);
-                    if (Polygon2D.ClipByConvex(poly, sq).Count >= 3)
-                        need[i, j] = need[i + 1, j] = need[i, j + 1] = need[i + 1, j + 1] = true;
+                    Pt2 p = poly[m], q = poly[k];
+                    if ((p.Y > yc) == (q.Y > yc)) continue;
+                    xs.Add(p.X + ((yc - p.Y) / (q.Y - p.Y) * (q.X - p.X)));
                 }
+                xs.Sort();
+                for (int i = 0; i < nx - 1; i++)
+                {
+                    bool inside;
+                    if (edgeCell[i, j])
+                    {
+                        inside = Polygon2D.ClipByConvex(poly, Square(originX, originY, step, i0 + i, j0 + j)).Count >= 3;
+                    }
+                    else
+                    {
+                        double xc = originX + ((i0 + i + 0.5) * step);
+                        int c = 0;
+                        while (c < xs.Count && xs[c] < xc) c++;
+                        inside = (c % 2) == 1;
+                    }
+                    if (inside) need[i, j] = need[i + 1, j] = need[i, j + 1] = need[i + 1, j + 1] = true;
+                }
+            }
             for (int i = 0; i < nx; i++)
                 for (int j = 0; j < ny; j++)
                 {
@@ -87,11 +120,22 @@ namespace YFaster.Core.SanNen
                     AddTriangle(segs, p00, p11, p01);
                 }
 
+            // Vùng h = 0 dọc cạnh chung: hai tam giác cùng phát một đoạn, bỏ đoạn trùng
+            var seen = new HashSet<(long, long, long, long)>();
+            var unique = new List<(Pt2 A, Pt2 B)>();
+            foreach (var sg in segs)
+            {
+                var ka = Key(sg.A); var kb = Key(sg.B);
+                var key = ka.CompareTo(kb) <= 0 ? (ka.Item1, ka.Item2, kb.Item1, kb.Item2) : (kb.Item1, kb.Item2, ka.Item1, ka.Item2);
+                if (seen.Add(key)) unique.Add(sg);
+            }
             var clipped = new List<(Pt2 A, Pt2 B)>();
-            foreach (var s in segs) clipped.AddRange(ClipSegment(poly, s.A, s.B));
+            foreach (var sg in unique) clipped.AddRange(ClipSegment(poly, sg.A, sg.B));
             res.Lines.AddRange(Chain(clipped));
             return res;
         }
+
+        private static (long, long) Key(Pt2 p) => ((long)Math.Round(p.X * 1e6), (long)Math.Round(p.Y * 1e6));
 
         private static Pt2[] Square(double ox, double oy, double a, int i, int j)
         {
@@ -192,7 +236,7 @@ namespace YFaster.Core.SanNen
                 lines.Add(Walk(k, aFree));
             }
             for (int k = 0; k < segs.Count; k++) if (!used[k]) lines.Add(Walk(k, true)); // còn lại là vòng kín
-            return lines.Select(Simplify).Where(l => l.Count >= 2).ToList();
+            return lines.Select(Simplify).Where(l => l.Count >= 2 && ResultLength(l) > 1e-6).ToList();
         }
 
         /// <summary>Bỏ điểm thẳng hàng (các đoạn cùng phương nối nhau).</summary>
@@ -204,11 +248,14 @@ namespace YFaster.Core.SanNen
             {
                 Pt2 a = r[r.Count - 1], b = l[k], c = l[k + 1];
                 double cross = ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));
-                if (Math.Abs(cross) > 1e-9 * Math.Max(1, Dist(a, c))) r.Add(b);
+                double dot = ((b.X - a.X) * (c.X - b.X)) + ((b.Y - a.Y) * (c.Y - b.Y));
+                if (Math.Abs(cross) > 1e-9 * Math.Max(1, Dist(a, c)) || dot <= 0) r.Add(b); // giữ điểm quay đầu
             }
             r.Add(l[l.Count - 1]);
             return r;
         }
+
+        private static double ResultLength(List<Pt2> l) => ZeroContourResult.Length(l);
 
         private static double Dist(Pt2 a, Pt2 b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
     }
