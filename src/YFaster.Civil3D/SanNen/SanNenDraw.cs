@@ -17,10 +17,10 @@ namespace YFaster.Civil3D.SanNen
     internal static class SanNenDraw
     {
         public const string App = "YT_SN";
-        public const string KindGrid = "LUOI", KindCell = "O", KindNode = "NUT", KindMerged = "GHEP", KindTable = "BANG";
+        public const string KindGrid = "LUOI", KindCell = "O", KindNode = "NUT", KindMerged = "GHEP", KindTable = "BANG", KindZero = "PHANCACH";
         public const string BlockCell = "YT_SN_O", BlockNode = "YT_SN_NUT";
         public const string LayerGrid = "YT_SN_LUOI", LayerCell = "YT_SN_O", LayerNode = "YT_SN_NUT", LayerMerged = "YT_SN_GHEP",
-                            LayerTable = "YT_SN_BANG", LayerTn = "YT_SN_TN", LayerTk = "YT_SN_TK", LayerCc = "YT_SN_CC";
+                            LayerTable = "YT_SN_BANG", LayerTn = "YT_SN_TN", LayerTk = "YT_SN_TK", LayerCc = "YT_SN_CC", LayerZero = "YT_SN_PHANCACH";
         public const short ColorCut = 1, ColorFill = 2;
 
         public static void EnsureRegApp(Transaction tr, Database db)
@@ -86,6 +86,7 @@ namespace YFaster.Civil3D.SanNen
             DrawingHelpers.EnsureLayer(tr, db, LayerTn, 3);
             DrawingHelpers.EnsureLayer(tr, db, LayerTk, 1);
             DrawingHelpers.EnsureLayer(tr, db, LayerCc, 4);
+            DrawingHelpers.EnsureLayer(tr, db, LayerZero, 6);
         }
 
         /// <summary>
@@ -208,6 +209,21 @@ namespace YFaster.Civil3D.SanNen
             return a * Math.PI / 180.0;
         }
 
+        public static short CutColor(SanNenSite s) => (short)(s.ColorCut >= 1 && s.ColorCut <= 255 ? s.ColorCut : ColorCut);
+
+        public static short FillColor(SanNenSite s) => (short)(s.ColorFill >= 1 && s.ColorFill <= 255 ? s.ColorFill : ColorFill);
+
+        /// <summary>Mã loại XData của từng loại đối tượng.</summary>
+        public static string KindCode(SanNenObjectKind k)
+            => k switch
+            {
+                SanNenObjectKind.Luoi => KindGrid,
+                SanNenObjectKind.O => KindCell,
+                SanNenObjectKind.Nut => KindNode,
+                SanNenObjectKind.Ghep => KindMerged,
+                _ => KindZero,
+            };
+
         public static string Fmt(double v, int d)
             => Math.Round(v, d, MidpointRounding.AwayFromZero).ToString("F" + d.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 
@@ -263,8 +279,8 @@ namespace YFaster.Civil3D.SanNen
                     };
                     var colors = new Dictionary<string, short>
                     {
-                        ["KhoiLuong"] = c.Net < 0 ? ColorCut : ColorFill,
-                        ["Caodotrungbinh"] = c.Net < 0 ? ColorCut : ColorFill,
+                        ["KhoiLuong"] = c.Net < 0 ? CutColor(site) : FillColor(site),
+                        ["Caodotrungbinh"] = c.Net < 0 ? CutColor(site) : FillColor(site),
                     };
                     var br = InsertBlock(tr, db, blk, new Point3d(c.LabelX, c.LabelY, 0), scale, rot, LayerCell, values, colors);
                     Tag(br, name, KindCell);

@@ -201,6 +201,27 @@ namespace YFaster.Civil3D.SanNen
                 }
             }
 
+            public DisplayResult? ApplyDisplay(DisplayInput input)
+            {
+                try
+                {
+                    var res = ServiceRunner.Run(new DisplayService(), input);
+                    AcApp.DocumentManager.MdiActiveDocument?.Editor.Regen();
+                    return res;
+                }
+                catch (ServiceException ex)
+                {
+                    MessageBox.Show(ex.Message, "San nền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return null;
+                }
+                catch (System.Exception ex)
+                {
+                    Log.Error("YT_SN_QUANLY: đổi hiển thị thất bại", ex);
+                    MessageBox.Show("Lỗi: " + ex.Message, "San nền", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return null;
+                }
+            }
+
             public MultiLotResult? Compute(MultiLotInput input)
             {
                 try

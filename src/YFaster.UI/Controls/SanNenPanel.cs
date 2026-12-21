@@ -34,6 +34,9 @@ namespace YFaster.UI.Controls
         /// <summary>Lưu thiết lập lưới và vẽ lưới; null nếu lỗi (host đã báo lỗi).</summary>
         GridSetupResult? SetupGrid(GridSetupInput input);
 
+        /// <summary>Đổi tỉ lệ, màu block đã vẽ (YT_SN_HIENTHI); null nếu lỗi (host đã báo lỗi).</summary>
+        DisplayResult? ApplyDisplay(DisplayInput input);
+
         /// <summary>Tính khối lượng; null nếu lỗi (host đã báo lỗi).</summary>
         MultiLotResult? Compute(MultiLotInput input);
 
@@ -106,6 +109,7 @@ namespace YFaster.UI.Controls
             tabs.TabPages.Add(LotsTab());
             tabs.TabPages.Add(_gridPage = GridTab());
             tabs.TabPages.Add(CalcTab());
+            tabs.TabPages.Add(DisplayTab());
             tabs.TabPages.Add(TableTab());
             foreach (TabPage tp in tabs.TabPages) tp.AutoScroll = true;
             tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == _gridPage) SchedulePreview(); };
@@ -269,12 +273,91 @@ namespace YFaster.UI.Controls
                 ("Bỏ chọn", "Bỏ tích mọi lô.", () => CheckAll(false)));
             _calcLots.Dock = DockStyle.Top;
             _calcLots.Height = 90;
+            var bar2 = Buttons(
+                ("Đường phân cách", "YT_SN_PHANCACH: vẽ đường h = 0 (ranh giới đào và đắp) trong các lô, layer YT_SN_PHANCACH (màu tím).", () => _host.SendCommand("YT_SN_PHANCACH\n")),
+                ("Gộp ô…", "YT_SN_GOPO: chọn block ô lẻ rồi block ô kề cạnh trên bản vẽ; tool lưu ghép tay và tính lại lô.", () => _host.SendCommand("YT_SN_GOPO\n")),
+                ("Xóa kết quả…", "YT_SN_XOALO: xóa lưới, block ô, block nút, viền ô ghép hoặc đường phân cách của lô (lô vẫn giữ).", () => _host.SendCommand("YT_SN_XOALO\n")));
             page.Controls.Add(_legend);
             page.Controls.Add(_calcLots);
             page.Controls.Add(opts);
+            page.Controls.Add(bar2);
             page.Controls.Add(bar);
             return page;
         }
+
+        // ---------------- Tab Hiển thị ----------------
+
+        private readonly NumericUpDown _scale = new NumericUpDown { Minimum = 0, Maximum = 1000, DecimalPlaces = 3, Increment = 0.1m, Width = 80 };
+        private readonly NumericUpDown _colCut = ColorBox(1), _colFill = ColorBox(2), _colTn = ColorBox(3), _colTk = ColorBox(1), _colCc = ColorBox(4);
+
+        private bool _layerColorsTouched;
+
+        private static NumericUpDown ColorBox(int v) => new NumericUpDown { Minimum = 1, Maximum = 255, Value = v, Width = 60 };
+
+        private TabPage DisplayTab()
+        {
+            var page = new TabPage("Hiển thị");
+            var form = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(4) };
+            form.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            form.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            void Row(string label, NumericUpDown c, string tip, bool swatch)
+            {
+                var l = new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left, Padding = new Padding(0, 4, 0, 0) };
+                form.Controls.Add(l);
+                form.Controls.Add(c);
+                if (swatch)
+                {
+                    var sw = new Panel { Width = 40, Height = 18, BackColor = AciColor((int)c.Value), BorderStyle = BorderStyle.FixedSingle, Anchor = AnchorStyles.Left };
+                    c.ValueChanged += (s, e) => sw.BackColor = AciColor((int)c.Value);
+                    form.Controls.Add(sw);
+                    _tip.SetToolTip(sw, "Màu mẫu (chỉ số màu AutoCAD " + "1 đỏ, 2 vàng, 3 xanh lá, 4 xanh lơ, 5 xanh dương, 6 tím, 7 trắng/đen).");
+                }
+                else form.Controls.Add(new Label { AutoSize = true });
+                _tip.SetToolTip(l, tip);
+                _tip.SetToolTip(c, tip);
+            }
+            Row("Tỉ lệ block ô, nút", _scale, "Tỉ lệ block YT_SN_O và YT_SN_NUT. 0 = mặc định 0,085 × cạnh ô (ô 10 m → 0,85 như mẫu của đơn vị).", false);
+            Row("Màu chữ ô đào", _colCut, "Màu chữ khối lượng và chiều cao TB của ô có khối lượng ròng âm (đào). Mặc định 1 (đỏ).", true);
+            Row("Màu chữ ô đắp", _colFill, "Màu chữ của ô có khối lượng ròng dương (đắp). Mặc định 2 (vàng).", true);
+            Row("Màu CĐ tự nhiên", _colTn, "Màu layer YT_SN_TN: chữ cao độ tự nhiên bên trái nút.", true);
+            Row("Màu CĐ thiết kế", _colTk, "Màu layer YT_SN_TK: chữ cao độ thiết kế bên phải nút.", true);
+            Row("Màu chênh cao", _colCc, "Màu layer YT_SN_CC: chữ chênh cao dưới phải nút.", true);
+            // Màu layer chỉ gửi khi người dùng đã đổi (không ghi đè màu layer chỉnh bằng lệnh LAYER)
+            foreach (var c in new[] { _colTn, _colTk, _colCc }) c.ValueChanged += (s, e) => _layerColorsTouched = true;
+            var bar = Buttons(
+                ("Áp dụng cho mọi lô", "Đổi tỉ lệ và màu các block đã vẽ (không tính lại), lưu làm thiết lập cho lần vẽ sau.", ApplyDisplay),
+                ("Làm mới", "Đọc lại thiết lập từ bản vẽ.", RefreshSite));
+            var help = Help("Đổi hiển thị block đã vẽ mà không phải tính lại. Màu chữ ô theo dấu khối lượng ròng của ô. Màu cao độ nút là màu layer, bật/tắt từng loại chữ bằng layer.");
+            page.Controls.Add(form);
+            page.Controls.Add(help);
+            page.Controls.Add(bar);
+            return page;
+        }
+
+        private void ApplyDisplay()
+        {
+            if (_site == null) { SetStatus("Chưa có bản vẽ."); return; }
+            var r = _host.ApplyDisplay(new DisplayInput
+            {
+                BlockScale = (double)_scale.Value,
+                ColorCut = (int)_colCut.Value, ColorFill = (int)_colFill.Value,
+                ColorTn = _layerColorsTouched ? (int)_colTn.Value : (int?)null,
+                ColorTk = _layerColorsTouched ? (int)_colTk.Value : (int?)null,
+                ColorCc = _layerColorsTouched ? (int)_colCc.Value : (int?)null,
+            });
+            if (r == null) return;
+            SetStatus("Đã cập nhật " + r.Updated + " block.");
+            RefreshSite();
+        }
+
+        /// <summary>Màu gần đúng của chỉ số màu AutoCAD (1–9; còn lại xám).</summary>
+        internal static Color AciColor(int i)
+            => i switch
+            {
+                1 => Color.Red, 2 => Color.Yellow, 3 => Color.Lime, 4 => Color.Cyan, 5 => Color.Blue, 6 => Color.Magenta,
+                7 => Color.White, 8 => Color.FromArgb(128, 128, 128), 9 => Color.FromArgb(192, 192, 192), _ => Color.Gainsboro,
+            };
 
         // ---------------- Tab Bảng & xuất ----------------
 
@@ -411,6 +494,9 @@ namespace YFaster.UI.Controls
             _storedAngle = _site.GridAngleDeg > 180 ? _site.GridAngleDeg - 360 : _site.GridAngleDeg;
             _angle.Value = (decimal)Math.Round(_storedAngle, 2);
             _merge.Value = (decimal)Math.Max(0, Math.Min(99, _site.MergeBelowPercent ?? 0));
+            _scale.Value = (decimal)Math.Max(0, Math.Min(1000, Math.Round(_site.EffectiveBlockScale(), 3)));
+            _colCut.Value = Math.Max(1, Math.Min(255, _site.ColorCut));
+            _colFill.Value = Math.Max(1, Math.Min(255, _site.ColorFill));
         }
 
         /// <summary>Bản xem trước lưới theo các ô nhập hiện tại (chưa ghi bản vẽ).</summary>

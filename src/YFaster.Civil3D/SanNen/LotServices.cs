@@ -177,22 +177,7 @@ namespace YFaster.Civil3D.SanNen
             {
                 var b = DrawingHelpers.ReadClosedBoundary(tr, DrawingHelpers.FromHandle(db, l.BoundaryHandle, "ranh lô " + l.Name));
                 bounds[l.Name] = b;
-                ElevationSampler design;
-                string designName;
-                if (l.DesignElevation.HasValue)
-                {
-                    double z = l.DesignElevation.Value;
-                    design = (x, y) => z;
-                    designName = "Cốt san " + z.ToString("0.00", CultureInfo.InvariantCulture);
-                }
-                else
-                {
-                    string? fg = string.IsNullOrWhiteSpace(l.DesignSurfaceName) ? site.DesignSurfaceName : l.DesignSurfaceName;
-                    if (string.IsNullOrWhiteSpace(fg)) throw new ServiceException("Lô " + l.Name + " chưa có mặt thiết kế (mặt chung hoặc mặt riêng).");
-                    var s = CivilHelpers.RequireSurface(ctx, fg, "thiết kế của lô " + l.Name);
-                    design = CivilHelpers.Sampler(s);
-                    designName = s.Name;
-                }
+                var (design, designName) = LotDesign(ctx, site, l);
                 geo.Add(new LotGeometry(l, b, design, designName));
             }
 
@@ -282,6 +267,20 @@ namespace YFaster.Civil3D.SanNen
         }
 
         private static string F(double v) => v.ToString("N2", CultureInfo.CurrentCulture);
+
+        /// <summary>Hàm cao độ thiết kế của lô: cốt san phẳng, mặt riêng hoặc mặt chung.</summary>
+        internal static (ElevationSampler Sampler, string Name) LotDesign(AcadServiceContext ctx, SanNenSite site, SanNenLot l)
+        {
+            if (l.DesignElevation.HasValue)
+            {
+                double z = l.DesignElevation.Value;
+                return ((x, y) => z, "Cốt san " + z.ToString("0.00", CultureInfo.InvariantCulture));
+            }
+            string? fg = string.IsNullOrWhiteSpace(l.DesignSurfaceName) ? site.DesignSurfaceName : l.DesignSurfaceName;
+            if (string.IsNullOrWhiteSpace(fg)) throw new ServiceException("Lô " + l.Name + " chưa có mặt thiết kế (mặt chung hoặc mặt riêng).");
+            var s = CivilHelpers.RequireSurface(ctx, fg, "thiết kế của lô " + l.Name);
+            return (CivilHelpers.Sampler(s), s.Name);
+        }
     }
 
     /// <summary>YT_SN_TINHLAI: tính lại, xóa kết quả cũ và vẽ lại các lô đã tính.</summary>
