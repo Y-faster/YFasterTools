@@ -104,6 +104,7 @@ namespace YFaster.Core.Tests
         [InlineData("YT_SN_XOALO")]
         [InlineData("YT_SN_GOPO")]
         [InlineData("YT_SN_HIENTHI")]
+        [InlineData("YT_SN_NHANLO")]
         [InlineData("YT_GT_COC")]
         [InlineData("YT_GT_CONG")]
         [InlineData("YT_GT_BANGCOC")]

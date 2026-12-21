@@ -63,7 +63,7 @@ namespace YFaster.Civil3D.SanNen
             var lots = AskLots(ed, site, "Lô cần xóa kết quả");
             if (lots == null) return;
             string? k = Prompts.Keyword(ed, "Loại đối tượng cần xóa", "TatCa",
-                ("TatCa", "Tất cả"), ("Luoi", "Lưới"), ("O", "Block ô"), ("Nut", "Block nút"), ("Ghep", "Viền ô ghép"), ("PhanCach", "Đường phân cách"));
+                ("TatCa", "Tất cả"), ("Luoi", "Lưới"), ("O", "Block ô"), ("Nut", "Block nút"), ("Ghep", "Viền ô ghép"), ("PhanCach", "Đường phân cách"), ("Nhan", "Nhãn ranh lô"));
             if (k == null) return;
             var input = new LotCleanInput { LotNames = lots };
             if (k != "TatCa") input.Kinds.Add((SanNenObjectKind)Enum.Parse(typeof(SanNenObjectKind), k));
@@ -101,6 +101,38 @@ namespace YFaster.Civil3D.SanNen
                 input.To = b.Value.Cell;
             }
             var res = KhaoSatCommands.Run(ed, "YT_SN_GOPO", () => ServiceRunner.Run(new MergeCellService(), input));
+            if (res != null && res.Lots.Count > 0) LotCommands.ShowSummary(res);
+        }
+
+        [CommandMethod("YT_SN_NHANLO")]
+        [RibbonCommand(Discipline.SanNen, "Nhãn\nranh lô", Glyph = "↗", Order = 16, Large = false,
+            TooltipTitle = "Nhãn cao độ điểm trên ranh lô",
+            Tooltip = "Ghi CĐTN, CĐTK, chênh cao tại giao lưới – ranh và đỉnh ranh bằng MLEADER kéo được ra ngoài ranh để trình bày "
+                + "(hoặc block nút, hoặc không ghi). Vẽ lại các lô đã tính, giữ vị trí nhãn đã kéo.",
+            Description = "Chọn cách ghi cao độ điểm trên ranh lô (Mode: NhanLo = MLEADER block YT_SN_NHANRANH, layer YT_SN_NHAN; "
+                + "Block = block nút YT_SN_NUT; KhongVe) rồi tính và vẽ lại các lô (LotNames rỗng = mọi lô đã tính). "
+                + "ResetPositions = false giữ vị trí nhãn người dùng đã kéo. Mode là thiết lập chung của bản vẽ. Ghi vào bản vẽ.",
+            Access = CommandAccess.Write,
+            Service = typeof(BoundaryLabelService))]
+        public void NhanLo()
+        {
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            var ed = doc?.Editor;
+            if (ed == null) return;
+            var site = LotCommands.LoadSite(doc!.Database);
+            var lots = AskLots(ed, site, "Lô cần vẽ lại nhãn ranh");
+            if (lots == null) return;
+            string? m = Prompts.Keyword(ed, "Cách ghi điểm trên ranh lô", site.BoundaryLabels.ToString(),
+                ("NhanLo", "Nhãn kéo được"), ("Block", "Block nút"), ("KhongVe", "Không ghi"));
+            if (m == null) return;
+            var input = new BoundaryLabelInput { LotNames = lots, Mode = (BoundaryLabelMode)Enum.Parse(typeof(BoundaryLabelMode), m) };
+            if (input.Mode == BoundaryLabelMode.NhanLo)
+            {
+                string? k = Prompts.Keyword(ed, "Vị trí nhãn đã kéo", "Giu", ("Giu", "Giữ"), ("DatLai", "Đặt lại"));
+                if (k == null) return;
+                input.ResetPositions = k == "DatLai";
+            }
+            var res = KhaoSatCommands.Run(ed, "YT_SN_NHANLO", () => ServiceRunner.Run(new BoundaryLabelService(), input));
             if (res != null && res.Lots.Count > 0) LotCommands.ShowSummary(res);
         }
 

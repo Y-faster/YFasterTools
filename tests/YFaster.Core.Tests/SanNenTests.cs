@@ -82,6 +82,25 @@ namespace YFaster.Core.Tests
             Assert.Equal(full.TotalFillArea, inside.TotalFillArea, 2);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void LabelOffset_PointsOutside_ConvexAndConcave(bool ccw)
+        {
+            // Chữ L: góc lõm tại (10,10)
+            var l = new List<Pt2> { new Pt2(0, 0), new Pt2(20, 0), new Pt2(20, 10), new Pt2(10, 10), new Pt2(10, 20), new Pt2(0, 20) };
+            if (!ccw) l.Reverse();
+            foreach (var p in new[] { new Pt2(5, 0), new Pt2(20, 5), new Pt2(15, 10), new Pt2(10, 15), new Pt2(0, 0), new Pt2(10, 10), new Pt2(20, 10) })
+            {
+                var q = MultiLotCalculator.LabelOffset(p, l, 2);
+                Assert.False(YFaster.Core.Geometry.Polygon2D.Contains(l, q.X, q.Y), "nhãn của (" + p.X + "," + p.Y + ") nằm trong lô");
+                Assert.Equal(2, Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y)), 6);
+            }
+            var e = MultiLotCalculator.LabelOffset(new Pt2(5, 0), l, 2);
+            Assert.Equal(5, e.X, 6);
+            Assert.Equal(-2, e.Y, 6);
+        }
+
         [Fact]
         public void BoundaryPoints_AreCellVerticesNotOnGridNodes()
         {

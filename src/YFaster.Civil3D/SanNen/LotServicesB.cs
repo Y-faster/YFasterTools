@@ -128,6 +128,33 @@ namespace YFaster.Civil3D.SanNen
         }
     }
 
+    /// <summary>YT_SN_NHANLO: chọn cách ghi cao độ điểm trên ranh lô (MLEADER kéo được / block nút / không) rồi vẽ lại các lô đã tính.</summary>
+    public sealed class BoundaryLabelService : CommandService<BoundaryLabelInput, MultiLotResult>
+    {
+        public override string CommandName => "YT_SN_NHANLO";
+        public override CommandAccess Access => CommandAccess.Write;
+
+        protected override MultiLotResult Execute(BoundaryLabelInput input, ServiceContext context)
+        {
+            var ctx = CivilHelpers.RequireContext(context, CommandName);
+            var site = SiteStore.Load(ctx.Transaction, ctx.Database);
+            var names = input.LotNames != null && input.LotNames.Count > 0
+                ? input.LotNames.Select(n => SiteStore.RequireLot(site, n).Name).ToList()
+                : site.Lots.Where(l => l.LastResult != null).Select(l => l.Name).ToList();
+            if (names.Count == 0) throw new ServiceException("Chưa có lô nào đã tính. Chạy YT_SN_KHOILUONG trước.");
+            if (input.Mode.HasValue && input.Mode.Value != site.BoundaryLabels)
+            {
+                site.BoundaryLabels = input.Mode.Value;
+                if (!context.DryRun) SiteStore.Save(ctx.Transaction, ctx.Database, site);
+            }
+            context.Info("Ghi cao độ điểm trên ranh lô: " + site.BoundaryLabels + (input.ResetPositions ? ", đặt lại vị trí nhãn." : ", giữ vị trí nhãn đã kéo."));
+            return new MultiLotVolumeService().Run(new MultiLotInput
+            {
+                LotNames = names, DeleteOld = true, KeepLabelPositions = !input.ResetPositions,
+            }, context);
+        }
+    }
+
     /// <summary>YT_SN_GOPO: thêm hoặc bỏ ghép tay một ô lẻ vào ô kề, lưu vào lô rồi tính lại lô đó.</summary>
     public sealed class MergeCellService : CommandService<MergeCellInput, MultiLotResult>
     {
@@ -242,7 +269,21 @@ namespace YFaster.Civil3D.SanNen
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
             foreach (ObjectId id in ms)
             {
-                if (id.IsErased || !(tr.GetObject(id, OpenMode.ForRead) is BlockReference br)) continue;
+                if (id.IsErased) continue;
+                var obj = tr.GetObject(id, OpenMode.ForRead);
+                if (obj is MLeader ml && input.BlockScale.HasValue)
+                {
+                    // Nhãn ranh lô: đổi tỉ lệ block nội dung và mũi tên, giữ vị trí nhãn
+                    var lt0 = SanNenDraw.ReadTag(ml);
+                    if (lt0 == null || lt0.Value.Kind != SanNenDraw.KindLabel || (lots != null && !lots.Contains(lt0.Value.Lot))) continue;
+                    if (Math.Abs(ml.BlockScale.X - scale) <= scale * 1e-9) continue;
+                    var mw = (MLeader)tr.GetObject(id, OpenMode.ForWrite, false, true);
+                    mw.BlockScale = new Scale3d(scale);
+                    mw.ArrowSize = 0.4 * scale;
+                    res.Updated++;
+                    continue;
+                }
+                if (!(obj is BlockReference br)) continue;
                 var tag = SanNenDraw.ReadTag(br);
                 if (tag == null || (lots != null && !lots.Contains(tag.Value.Lot))) continue;
                 bool isCell = tag.Value.Kind == SanNenDraw.KindCell, isNode = tag.Value.Kind == SanNenDraw.KindNode;

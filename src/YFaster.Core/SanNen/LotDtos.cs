@@ -45,6 +45,7 @@ namespace YFaster.Core.SanNen
         [Description("Màu chữ khối lượng ô đào (chỉ số màu AutoCAD 1..255). Mặc định 1 (đỏ).")] public int ColorCut { get; set; } = 1;
         [Description("Màu chữ khối lượng ô đắp. Mặc định 2 (vàng).")] public int ColorFill { get; set; } = 2;
         [Description("Bước lưới mịn dò đường phân cách đào đắp (m). Bỏ trống = cạnh ô / 4.")] public double? ZeroLineStep { get; set; }
+        [Description("Cách ghi cao độ điểm trên ranh lô: NhanLo (MLEADER, mặc định), Block, KhongVe.")] public BoundaryLabelMode BoundaryLabels { get; set; }
         [Description("Danh sách lô.")] public List<SanNenLot> Lots { get; set; } = new List<SanNenLot>();
 
         /// <summary>Tỉ lệ block thực dùng.</summary>
@@ -138,6 +139,7 @@ namespace YFaster.Core.SanNen
         [Description("Vẽ block ô YT_SN_O (tên ô, diện tích, khối lượng ròng, chiều cao TB).")] public bool DrawCellBlocks { get; set; } = true;
         [Description("Vẽ block nút YT_SN_NUT (CĐTN, CĐTK, chênh cao) tại nút lưới trong lô.")] public bool DrawNodeBlocks { get; set; } = true;
         [Description("Vẽ viền ô ghép (màu vàng).")] public bool DrawMerged { get; set; } = true;
+        [Description("Khi vẽ lại, giữ vị trí nhãn ranh lô (MLEADER) người dùng đã kéo. Mặc định true.")] public bool KeepLabelPositions { get; set; } = true;
         [Description("Tệp .xlsx cần ghi (mỗi lô 1 sheet + 2 sheet tổng hợp). Bỏ trống = không ghi.")] public string? ExcelPath { get; set; }
         [Description("Chèn 2 bảng CAD (tổng hợp theo lô, theo cột lưới) tại TableX, TableY.")] public bool InsertTables { get; set; }
         [Description("Điểm chèn bảng X (góc trên trái).")] public double TableX { get; set; }
@@ -185,13 +187,35 @@ namespace YFaster.Core.SanNen
         Ghep,
         /// <summary>Đường phân cách đào đắp.</summary>
         PhanCach,
+        /// <summary>Nhãn cao độ điểm trên ranh lô (MLEADER).</summary>
+        Nhan,
+    }
+
+    /// <summary>Cách ghi cao độ các điểm trên ranh lô (giao lưới – ranh, đỉnh ranh).</summary>
+    public enum BoundaryLabelMode
+    {
+        /// <summary>MLEADER chứa block 3 thuộc tính, kéo được nhãn ra ngoài ranh để trình bày (mặc định).</summary>
+        NhanLo = 0,
+        /// <summary>Block nút YT_SN_NUT đặt ngay tại điểm (như nút lưới).</summary>
+        Block = 1,
+        /// <summary>Không ghi.</summary>
+        KhongVe = 2,
+    }
+
+    [Description("Tham số YT_SN_NHANLO: chọn cách ghi cao độ điểm trên ranh lô và vẽ lại các lô đã tính.")]
+    public sealed class BoundaryLabelInput
+    {
+        [Description("Tên lô. Rỗng = mọi lô đã tính.")] public List<string> LotNames { get; set; } = new List<string>();
+        [Description("NhanLo (MLEADER kéo được), Block (block nút) hoặc KhongVe. Bỏ trống = giữ thiết lập. Thiết lập chung của bản vẽ.")]
+        public BoundaryLabelMode? Mode { get; set; }
+        [Description("true = đặt lại mọi nhãn về vị trí mặc định; false = giữ vị trí nhãn người dùng đã kéo.")] public bool ResetPositions { get; set; }
     }
 
     [Description("Tham số YT_SN_XOALO: xóa đối tượng tool đã vẽ cho lô (không xóa lô, không đụng đối tượng người dùng tự vẽ).")]
     public sealed class LotCleanInput
     {
         [Description("Tên lô. Rỗng = mọi lô.")] public List<string> LotNames { get; set; } = new List<string>();
-        [Description("Loại cần xóa: Luoi, O, Nut, Ghep, PhanCach. Rỗng = mọi loại.")] public List<SanNenObjectKind> Kinds { get; set; } = new List<SanNenObjectKind>();
+        [Description("Loại cần xóa: Luoi, O, Nut, Ghep, PhanCach, Nhan. Rỗng = mọi loại.")] public List<SanNenObjectKind> Kinds { get; set; } = new List<SanNenObjectKind>();
     }
 
     [Description("Kết quả YT_SN_XOALO.")]

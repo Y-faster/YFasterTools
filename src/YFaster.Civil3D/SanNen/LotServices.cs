@@ -212,9 +212,10 @@ namespace YFaster.Civil3D.SanNen
             SanNenDraw.EnsureRegApp(tr, db);
             SanNenDraw.EnsureLayers(tr, db);
             var names = res.Lots.Select(l => l.AreaName).ToList();
+            var keepLabels = input.KeepLabelPositions ? SanNenDraw.CaptureLabels(tr, db, names) : null;
             if (input.DeleteOld)
             {
-                var kinds = new List<string> { SanNenDraw.KindCell, SanNenDraw.KindNode, SanNenDraw.KindMerged };
+                var kinds = new List<string> { SanNenDraw.KindCell, SanNenDraw.KindNode, SanNenDraw.KindMerged, SanNenDraw.KindLabel };
                 if (input.DrawGrid) kinds.Add(SanNenDraw.KindGrid);
                 int del = SanNenDraw.DeleteTagged(tr, db, names, kinds);
                 if (del > 0) context.Info("Đã xóa " + del + " đối tượng kết quả cũ của " + names.Count + " lô.");
@@ -225,7 +226,9 @@ namespace YFaster.Civil3D.SanNen
                 Decimals = calcSite.Decimals, DrawGrid = input.DrawGrid, DrawCellBlocks = input.DrawCellBlocks,
                 DrawNodeBlocks = input.DrawNodeBlocks, DrawMerged = input.DrawMerged,
             };
-            foreach (var l in res.Lots) drawn += SanNenDraw.DrawLot(tr, db, res, l, bounds[l.AreaName], site, opt);
+            foreach (var l in res.Lots)
+                drawn += SanNenDraw.DrawLot(tr, db, res, l, bounds[l.AreaName], site, opt,
+                    keepLabels != null && keepLabels.TryGetValue(l.AreaName.Trim(), out var kl) ? kl : null);
 
             // Lưu trạng thái từng lô
             string now = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);

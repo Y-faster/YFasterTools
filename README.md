@@ -54,6 +54,7 @@ YFaster.sln
 | `YT_SN_XOALO` | YT Civil 3D / San nền | Xóa kết quả tool đã vẽ theo lô và theo loại (lưới, block ô, block nút, viền ô ghép, đường phân cách) |
 | `YT_SN_GOPO` | YT Civil 3D / San nền | Gộp ô lẻ vào ô kề cạnh bằng cách chọn block trên bản vẽ (hoặc bỏ ghép), tính lại lô |
 | `YT_SN_HIENTHI` | YT Civil 3D / San nền | Đổi tỉ lệ block ô/nút, màu chữ ô đào/đắp, màu layer cao độ nút cho block đã vẽ, không cần tính lại |
+| `YT_SN_NHANLO` | YT Civil 3D / San nền | Nhãn cao độ điểm trên ranh lô bằng MLEADER kéo được (mặc định), block nút hoặc không ghi; vẽ lại giữ vị trí nhãn đã kéo |
 | `YT_SN_KLNHANH` | YT Civil 3D / San nền | Cách làm v1: một ranh, lưới thẳng, mặt thiết kế hoặc mặt phẳng nghiêng, không lưu lô |
 | `YT_SN_DOCDOC` | YT Civil 3D / San nền | Độ dốc mặt thiết kế theo ô, báo ô nhỏ hơn tối thiểu / lớn hơn tối đa |
 | `YT_DIENTICH` | YT CAD / Thống kê | Tổng diện tích đường khép kín, hatch, region theo layer |

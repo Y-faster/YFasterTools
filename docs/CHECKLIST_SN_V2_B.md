@@ -6,7 +6,7 @@ cả vùng đào và vùng đắp để có đường phân cách.
 
 | # | Bước | Kết quả mong đợi | Đạt/Không | Ghi chú |
 |---|---|---|---|---|
-| 1 | Tab **YT Civil 3D**, panel **San nền** | Có thêm các nút: Đường phân cách, Xóa kết quả, Gộp ô, Hiển thị block | | |
+| 1 | Tab **YT Civil 3D**, panel **San nền** | Có thêm các nút: Đường phân cách, Xóa kết quả, Gộp ô, Hiển thị block, Nhãn ranh lô | | |
 | 2 | `YT_SN_PHANCACH` → Tất cả → Enter bước lưới mịn mặc định | Polyline layer YT_SN_PHANCACH (màu 6) chạy theo ranh giới đào/đắp (h = 0) trong từng lô, không ra ngoài ranh; vùng trũng khép kín thì đường khép kín. Dòng lệnh báo số đường, tổng chiều dài | | |
 | 3 | Đối chiếu bước 2 với block ô | Đường phân cách nằm giữa ô chữ đỏ (đào) và ô chữ vàng (đắp); bật block nút: hai bên đường chênh cao trái dấu | | |
 | 4 | Chạy lại bước 2 với bước lưới mịn nhỏ hơn (vd 1 m) | Đường cũ bị xóa, đường mới mịn hơn, không chồng | | |
@@ -20,10 +20,15 @@ cả vùng đào và vùng đắp để có đường phân cách.
 | 12 | Khóa layer YT_SN_O rồi làm lại bước 10 | Vẫn cập nhật được, không lỗi "eOnLockedLayer" | | |
 | 13 | `YT_SN_QUANLY` → tab **Hiển thị** | Có ô tỉ lệ, màu đào/đắp, màu layer CĐTN/CĐTK/chênh cao kèm ô màu xem trước; bấm "Áp dụng cho mọi lô" → như bước 10 | | |
 | 14 | `YT_SN_QUANLY` → tab **Tính toán** | Có hàng nút Đường phân cách, Gộp ô…, Xóa kết quả… chạy đúng lệnh tương ứng | | |
-| 15 | `U` sau bước 2, 7, 10 | Mỗi lần U hoàn tác trọn một lệnh | | |
-| 16 | Lưu, đóng, mở lại → `YT_SN_KHOILUONG` cho A1 | Ô ghép tay bước 7 (nếu chưa bỏ) và màu, tỉ lệ bước 10 được giữ | | |
+| 15 | `YT_SN_KHOILUONG` → Tất cả (sau khi cài bản này) | Tại giao lưới – ranh và đỉnh ranh không còn block nút đè nhau mà là nhãn MLEADER (layer YT_SN_NHAN): mũi tên chỉ đúng điểm trên ranh, nhãn nằm ngoài lô, CĐTK trên gạch, CĐTN dưới gạch, chênh cao dòng dưới; nút lưới bên trong lô vẫn là block nút | | |
+| 16 | Kéo vài nhãn (grip) ra chỗ thoáng → `YT_SN_TINHLAI` | Giá trị cập nhật, nhãn đã kéo giữ nguyên chỗ | | |
+| 17 | `YT_SN_NHANLO` → Tất cả → Nhãn kéo được → Đặt lại | Mọi nhãn về vị trí mặc định ngoài ranh | | |
+| 18 | `YT_SN_NHANLO` → Block nút, rồi chạy lại → Không ghi | Lần 1: điểm trên ranh là block nút như đợt A; lần 2: không còn gì tại điểm trên ranh | | |
+| 19 | `YT_SN_HIENTHI` đổi tỉ lệ; `YT_SN_XOALO` → Nhãn ranh lô | Nhãn đổi cỡ theo tỉ lệ; xóa theo loại chỉ xóa nhãn | | |
+| 20 | `U` sau bước 2, 7, 10 | Mỗi lần U hoàn tác trọn một lệnh | | |
+| 21 | Lưu, đóng, mở lại → `YT_SN_KHOILUONG` cho A1 | Ô ghép tay bước 7 (nếu chưa bỏ) và màu, tỉ lệ bước 10 được giữ | | |
 
 Lưu ý: tỉ lệ và màu ở `YT_SN_HIENTHI` là thiết lập chung của bản vẽ; chọn lô chỉ giới hạn block được cập nhật ngay.
-Lệnh nhãn cao độ ranh lô (MLEADER) chưa làm, chờ anh xác nhận còn cần sau khi đã có block YT_SN_NUT tại giao lưới – ranh.
+Cách ghi điểm trên ranh lô (`YT_SN_NHANLO`) cũng là thiết lập chung; mặc định là nhãn MLEADER. Cắt lưới theo biên mặt TK chuyển sang đợt C.
 
 Ghi lỗi: chụp dòng lệnh + nội dung `%LOCALAPPDATA%\YFaster\journal.log` (mục cuối), gửi vào thread.

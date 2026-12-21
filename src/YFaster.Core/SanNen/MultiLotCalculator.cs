@@ -244,6 +244,42 @@ namespace YFaster.Core.SanNen
             return res;
         }
 
+        /// <summary>
+        /// Vị trí mặc định của nhãn ranh lô: từ điểm p trên ranh đi ra NGOÀI lô một đoạn distance, theo pháp tuyến
+        /// cạnh ranh gần p nhất (ranh lõm vẫn đúng phía). Không xác định được phía ngoài thì lệch chéo lên phải.
+        /// </summary>
+        public static Pt2 LabelOffset(Pt2 p, IReadOnlyList<Pt2> boundary, double distance)
+        {
+            if (boundary == null) throw new ArgumentNullException(nameof(boundary));
+            int n = boundary.Count;
+            double D2(int i)
+            {
+                var a = boundary[i];
+                var b = boundary[(i + 1) % n];
+                double dx = b.X - a.X, dy = b.Y - a.Y, len2 = dx * dx + dy * dy;
+                if (len2 <= 1e-18) return double.MaxValue;
+                double t = Math.Max(0, Math.Min(1, ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / len2));
+                double qx = a.X + t * dx - p.X, qy = a.Y + t * dy - p.Y;
+                return qx * qx + qy * qy;
+            }
+            double best = double.MaxValue;
+            for (int i = 0; i < n; i++) best = Math.Min(best, D2(i));
+            // Pháp tuyến ngoài của các cạnh gần nhất (tại đỉnh ranh: cộng 2 cạnh → phân giác góc ngoài, cả đỉnh lõm)
+            double sign = Polygon2D.SignedArea(boundary) >= 0 ? 1 : -1, nx = 0, ny = 0;
+            for (int i = 0; i < n && best < double.MaxValue; i++)
+            {
+                if (D2(i) > best + 1e-6) continue;
+                var a = boundary[i];
+                var b = boundary[(i + 1) % n];
+                double dx = b.X - a.X, dy = b.Y - a.Y, len = Math.Sqrt(dx * dx + dy * dy);
+                nx += sign * dy / len;
+                ny += -sign * dx / len;
+            }
+            double nl = Math.Sqrt(nx * nx + ny * ny);
+            if (nl < 1e-9) return new Pt2(p.X + distance * 0.7071, p.Y + distance * 0.7071);
+            return new Pt2(p.X + nx / nl * distance, p.Y + ny / nl * distance);
+        }
+
         // ---------------- Bảng ----------------
 
         private static string F(double v, int d)

@@ -17,10 +17,11 @@ namespace YFaster.Civil3D.SanNen
     internal static class SanNenDraw
     {
         public const string App = "YT_SN";
-        public const string KindGrid = "LUOI", KindCell = "O", KindNode = "NUT", KindMerged = "GHEP", KindTable = "BANG", KindZero = "PHANCACH";
-        public const string BlockCell = "YT_SN_O", BlockNode = "YT_SN_NUT";
+        public const string KindGrid = "LUOI", KindCell = "O", KindNode = "NUT", KindMerged = "GHEP", KindTable = "BANG", KindZero = "PHANCACH", KindLabel = "NHAN";
+        public const string BlockCell = "YT_SN_O", BlockNode = "YT_SN_NUT", BlockLabel = "YT_SN_NHANRANH";
         public const string LayerGrid = "YT_SN_LUOI", LayerCell = "YT_SN_O", LayerNode = "YT_SN_NUT", LayerMerged = "YT_SN_GHEP",
-                            LayerTable = "YT_SN_BANG", LayerTn = "YT_SN_TN", LayerTk = "YT_SN_TK", LayerCc = "YT_SN_CC", LayerZero = "YT_SN_PHANCACH";
+                            LayerTable = "YT_SN_BANG", LayerTn = "YT_SN_TN", LayerTk = "YT_SN_TK", LayerCc = "YT_SN_CC", LayerZero = "YT_SN_PHANCACH",
+                            LayerLabel = "YT_SN_NHAN";
         public const short ColorCut = 1, ColorFill = 2;
 
         public static void EnsureRegApp(Transaction tr, Database db)
@@ -39,6 +40,46 @@ namespace YFaster.Civil3D.SanNen
                 new TypedValue((int)DxfCode.ExtendedDataRegAppName, App),
                 new TypedValue((int)DxfCode.ExtendedDataAsciiString, lot),
                 new TypedValue((int)DxfCode.ExtendedDataAsciiString, kind));
+        }
+
+        /// <summary>Gắn XData kèm khóa vị trí (mm) của điểm, dùng cho nhãn ranh lô để giữ vị trí nhãn đã kéo khi vẽ lại.</summary>
+        public static void Tag(Entity e, string lot, string kind, string key)
+        {
+            e.XData = new ResultBuffer(
+                new TypedValue((int)DxfCode.ExtendedDataRegAppName, App),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, lot),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, kind),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, key));
+        }
+
+        /// <summary>Khóa vị trí điểm theo mm: "x_y".</summary>
+        public static string PointKey(double x, double y)
+            => Math.Round(x * 1000).ToString("0", CultureInfo.InvariantCulture) + "_" + Math.Round(y * 1000).ToString("0", CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// Vị trí khối nhãn ranh lô hiện có (người dùng có thể đã kéo), theo lô rồi theo khóa điểm.
+        /// Gọi trước khi xóa kết quả cũ để vẽ lại nhãn đúng chỗ cũ.
+        /// </summary>
+        public static Dictionary<string, Dictionary<string, Point3d>> CaptureLabels(Transaction tr, Database db, ICollection<string> lots)
+        {
+            var lotSet = new HashSet<string>(lots.Select(l => l.Trim()), StringComparer.OrdinalIgnoreCase);
+            var res = new Dictionary<string, Dictionary<string, Point3d>>(StringComparer.OrdinalIgnoreCase);
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+            foreach (ObjectId id in ms)
+            {
+                if (id.IsErased || !(tr.GetObject(id, OpenMode.ForRead) is MLeader ml)) continue;
+                using (var rb = ml.GetXDataForApplication(App))
+                {
+                    var v = rb?.AsArray();
+                    if (v == null || v.Length < 4 || !KindLabel.Equals(v[2].Value as string, StringComparison.OrdinalIgnoreCase)) continue;
+                    string lot = (v[1].Value as string ?? string.Empty).Trim();
+                    if (!lotSet.Contains(lot)) continue;
+                    if (!res.TryGetValue(lot, out var d)) res[lot] = d = new Dictionary<string, Point3d>();
+                    d[v[3].Value as string ?? string.Empty] = ml.BlockPosition;
+                }
+            }
+            return res;
         }
 
         /// <summary>Đọc (lô, loại) từ XData; không phải đối tượng tool → null.</summary>
@@ -87,6 +128,7 @@ namespace YFaster.Civil3D.SanNen
             DrawingHelpers.EnsureLayer(tr, db, LayerTk, 1);
             DrawingHelpers.EnsureLayer(tr, db, LayerCc, 4);
             DrawingHelpers.EnsureLayer(tr, db, LayerZero, 6);
+            DrawingHelpers.EnsureLayer(tr, db, LayerLabel, 7);
         }
 
         /// <summary>
@@ -147,6 +189,67 @@ namespace YFaster.Civil3D.SanNen
             Add(tk, LayerTk);
             Add(cc, LayerCc);
             return id;
+        }
+
+        /// <summary>
+        /// Block nội dung của nhãn ranh lô (MLEADER): điểm chèn = đầu gạch chân bên trái, nơi đường dẫn nối vào.
+        /// CDTK trên gạch, CDTN dưới gạch, chênh cao dòng dưới cùng; mỗi thuộc tính một layer như block nút.
+        /// </summary>
+        public static ObjectId EnsureLabelBlock(Transaction tr, Database db, ObjectId textStyle)
+        {
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            if (bt.Has(BlockLabel)) return bt[BlockLabel];
+            var btr = new BlockTableRecord { Name = BlockLabel, Origin = Point3d.Origin };
+            bt.UpgradeOpen();
+            var id = bt.Add(btr);
+            tr.AddNewlyCreatedDBObject(btr, true);
+
+            void Add(Entity e, string layer)
+            {
+                e.Layer = layer;
+                btr.AppendEntity(e);
+                tr.AddNewlyCreatedDBObject(e, true);
+            }
+            Add(new Line(new Point3d(0, 0, 0), new Point3d(4.0, 0, 0)), "0");
+            Add(Att("CDTK", "Cao độ thiết kế", "0.00", new Point3d(0.2, 0.2, 0), 0.8, 256, textStyle, AttachmentPoint.BottomLeft), LayerTk);
+            Add(Att("CDTN", "Cao độ tự nhiên", "0.00", new Point3d(0.2, -0.2, 0), 0.8, 256, textStyle, AttachmentPoint.TopLeft), LayerTn);
+            Add(Att("ChenhCao", "Chênh cao (TK − TN)", "0.00", new Point3d(0.2, -1.2, 0), 0.8, 256, textStyle, AttachmentPoint.TopLeft), LayerCc);
+            return id;
+        }
+
+        /// <summary>MLEADER nội dung block: mũi tên tại điểm trên ranh, block nhãn tại labelAt (kéo được).</summary>
+        public static MLeader InsertLabel(Transaction tr, Database db, ObjectId blockId, Point3d arrowAt, Point3d labelAt, double scale,
+                                          double rotation, IDictionary<string, string> values)
+        {
+            var ml = new MLeader();
+            ml.SetDatabaseDefaults(db);
+            ml.ContentType = ContentType.BlockContent;
+            ml.BlockContentId = blockId;
+            ml.BlockConnectionType = BlockConnectionType.ConnectBase;
+            ml.BlockScale = new Scale3d(scale);
+            ml.BlockRotation = rotation;
+            ml.BlockPosition = labelAt;
+            ml.EnableDogleg = false;
+            ml.ArrowSize = 0.4 * scale;
+            ml.Layer = LayerLabel;
+            ml.AddLeaderLine(arrowAt);
+            var btr = (BlockTableRecord)tr.GetObject(blockId, OpenMode.ForRead);
+            var xf = Matrix3d.Displacement(labelAt.GetAsVector())
+                     * Matrix3d.Rotation(rotation, Vector3d.ZAxis, Point3d.Origin)
+                     * Matrix3d.Scaling(scale, Point3d.Origin);
+            foreach (ObjectId eid in btr)
+            {
+                if (!(tr.GetObject(eid, OpenMode.ForRead) is AttributeDefinition ad) || ad.Constant) continue;
+                using (var ar = new AttributeReference())
+                {
+                    ar.SetAttributeFromBlock(ad, xf);
+                    string? v = values.FirstOrDefault(kv => string.Equals(kv.Key, ad.Tag, StringComparison.OrdinalIgnoreCase)).Value;
+                    ar.TextString = v ?? string.Empty;
+                    ml.SetBlockAttribute(eid, ar);
+                }
+            }
+            DrawingHelpers.AddToModelSpace(tr, db, ml);
+            return ml;
         }
 
         private static AttributeDefinition Att(string tag, string prompt, string def, Point3d at, double h, short color, ObjectId style,
@@ -221,6 +324,7 @@ namespace YFaster.Civil3D.SanNen
                 SanNenObjectKind.O => KindCell,
                 SanNenObjectKind.Nut => KindNode,
                 SanNenObjectKind.Ghep => KindMerged,
+                SanNenObjectKind.Nhan => KindLabel,
                 _ => KindZero,
             };
 
@@ -233,7 +337,7 @@ namespace YFaster.Civil3D.SanNen
 
         /// <summary>Vẽ kết quả một lô: lưới cắt theo ranh, viền ô ghép, block ô, block nút.</summary>
         public static int DrawLot(Transaction tr, Database db, MultiLotResult all, GridVolumeResult lot, IReadOnlyList<Pt2> boundary,
-                                  SanNenSite site, MultiLotInput opt)
+                                  SanNenSite site, MultiLotInput opt, IDictionary<string, Point3d>? keepLabels = null)
         {
             int n = 0;
             string name = lot.AreaName;
@@ -307,8 +411,10 @@ namespace YFaster.Civil3D.SanNen
                     Tag(br, name, KindNode);
                     n++;
                 }
-                // Điểm trên ranh lô (giao lưới – ranh, đỉnh ranh): cao độ thật dùng để tính ô lẻ
-                foreach (var v in MultiLotCalculator.BoundaryPoints(lot))
+                // Điểm trên ranh lô (giao lưới – ranh, đỉnh ranh): cao độ thật dùng để tính ô lẻ.
+                // Mặc định ghi bằng MLEADER kéo được (block nút ở ranh dễ đè nhau); thiết lập Block = như nút lưới.
+                var labelBlk = site.BoundaryLabels == BoundaryLabelMode.NhanLo ? EnsureLabelBlock(tr, db, style) : ObjectId.Null;
+                foreach (var v in site.BoundaryLabels == BoundaryLabelMode.KhongVe ? new List<CellVertex>() : MultiLotCalculator.BoundaryPoints(lot))
                 {
                     double? hz = v.ExistingZ.HasValue && v.DesignZ.HasValue ? v.DesignZ - v.ExistingZ : null;
                     var values = new Dictionary<string, string>
@@ -317,6 +423,20 @@ namespace YFaster.Civil3D.SanNen
                         ["CDTK"] = v.DesignZ.HasValue ? Fmt(v.DesignZ.Value, de) : "?",
                         ["ChenhCao"] = hz.HasValue ? (hz.Value >= 0 ? "+" : string.Empty) + Fmt(hz.Value, de) : "?",
                     };
+                    if (!labelBlk.IsNull)
+                    {
+                        string key = PointKey(v.X, v.Y);
+                        Point3d at;
+                        if (keepLabels == null || !keepLabels.TryGetValue(key, out at))
+                        {
+                            var q = MultiLotCalculator.LabelOffset(new Pt2(v.X, v.Y), boundary, 3.0 * scale);
+                            at = new Point3d(q.X, q.Y, 0);
+                        }
+                        var ml = InsertLabel(tr, db, labelBlk, new Point3d(v.X, v.Y, 0), at, scale, rot, values);
+                        Tag(ml, name, KindLabel, key);
+                        n++;
+                        continue;
+                    }
                     var br = InsertBlock(tr, db, blk, new Point3d(v.X, v.Y, 0), scale, rot, LayerNode, values);
                     Tag(br, name, KindNode);
                     n++;

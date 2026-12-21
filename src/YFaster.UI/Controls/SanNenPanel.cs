@@ -276,7 +276,8 @@ namespace YFaster.UI.Controls
             var bar2 = Buttons(
                 ("Đường phân cách", "YT_SN_PHANCACH: vẽ đường h = 0 (ranh giới đào và đắp) trong các lô, layer YT_SN_PHANCACH (màu tím).", () => _host.SendCommand("YT_SN_PHANCACH\n")),
                 ("Gộp ô…", "YT_SN_GOPO: chọn block ô lẻ rồi block ô kề cạnh trên bản vẽ; tool lưu ghép tay và tính lại lô.", () => _host.SendCommand("YT_SN_GOPO\n")),
-                ("Xóa kết quả…", "YT_SN_XOALO: xóa lưới, block ô, block nút, viền ô ghép hoặc đường phân cách của lô (lô vẫn giữ).", () => _host.SendCommand("YT_SN_XOALO\n")));
+                ("Xóa kết quả…", "YT_SN_XOALO: xóa lưới, block ô, block nút, viền ô ghép, đường phân cách hoặc nhãn ranh của lô (lô vẫn giữ).", () => _host.SendCommand("YT_SN_XOALO\n")),
+                ("Nhãn ranh lô…", "YT_SN_NHANLO: ghi cao độ điểm trên ranh lô bằng nhãn MLEADER kéo được (hoặc block nút), vẽ lại lô đã tính, giữ vị trí nhãn đã kéo.", () => _host.SendCommand("YT_SN_NHANLO\n")));
             page.Controls.Add(_legend);
             page.Controls.Add(_calcLots);
             page.Controls.Add(opts);
