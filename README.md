@@ -54,6 +54,9 @@ YFaster.sln
 | `YT_SN_DOCDOC` | YT Civil 3D / San nền | Độ dốc mặt thiết kế theo ô, báo ô nhỏ hơn tối thiểu / lớn hơn tối đa |
 | `YT_DIENTICH` | YT CAD / Thống kê | Tổng diện tích đường khép kín, hatch, region theo layer |
 | `YT_C3D_TUYEN` | YT Civil 3D / Giao thông | Danh sách Alignment: lý trình đầu/cuối dạng `Km1+234.56`, chiều dài |
+| `YT_GT_COC` | YT Civil 3D / Giao thông | Rải cọc Km/H/TĐ-NĐ-P-NC-TC/chi tiết/bổ sung thành Sample Line Civil 3D (style, label style từ template) cho nhiều tuyến một lần; chọn tuyến trên màn hình, hiện tuyến chưa rải |
+| `YT_GT_BANGCOC` | YT Civil 3D / Giao thông | Xuất bảng tọa độ cọc + cao độ TN/TK từ Sample Line đã chốt của nhiều tuyến: Excel sheet TỔNG HỢP + mỗi tuyến một sheet |
+| `YT_GT_CONG` | YT Civil 3D / Giao thông | Bảng yếu tố cong: α, R, chuyển tiếp, T, P, K, lý trình TĐ/P/TC/đỉnh, tọa độ đỉnh, Excel |
 | `YT_TONGDAI` | YT CAD / Thống kê | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Xuất Excel |
 | `YT_ABOUT` | YT CAD / Hệ thống | Thông tin phiên bản và môi trường |
 | `YT_RIBBON` | YT CAD / Hệ thống | Dựng lại các tab (khi bị mất sau khi đổi workspace) |
@@ -79,8 +82,9 @@ Yêu cầu: .NET SDK 10 (build được cả 3 target), PowerShell 7 hoặc Wind
 `YFaster.bundle\` cùng `install.cmd`, `kiem-tra.cmd`; đóng AutoCAD/Civil 3D rồi bấm đúp `install.cmd` (gỡ: `install.cmd -Uninstall`).
 Không đổi tên thư mục `YFaster.bundle`: Autoloader chỉ nạp thư mục có đuôi `.bundle`.
 
-`install.cmd` mặc định chép vào `%ProgramData%\Autodesk\ApplicationPlugins\YFaster.bundle` (mọi người dùng; tự hỏi quyền Admin khi cần),
-vì `%APPDATA%\Autodesk\ApplicationPlugins` không được AutoCAD tin cậy sẵn (SECURELOAD): máy mới sẽ bỏ qua bundle ở đó mà không báo.
+`install.cmd` mặc định chép vào `%ProgramFiles%\Autodesk\ApplicationPlugins\YFaster.bundle` (mọi người dùng; tự hỏi quyền Admin).
+AutoCAD/Civil 3D 2026 trở đi **không nạp** bundle trong `%ProgramData%\Autodesk\ApplicationPlugins` (Autodesk bỏ vị trí này vì lý do bảo mật),
+còn `%APPDATA%\Autodesk\ApplicationPlugins` không được tin cậy sẵn (SECURELOAD): máy mới sẽ bỏ qua bundle ở đó mà không báo.
 Script còn thêm thư mục bundle vào TRUSTEDPATHS, gỡ chặn file tải từ Internet, xóa bản cài cũ ở vị trí khác và in bảng kiểm tra
 các bản AutoCAD/Civil 3D trên máy. Cài riêng cho người dùng hiện tại: `install.cmd -CurrentUser`.
 Máy vẫn không nhận: bấm đúp `kiem-tra.cmd` và gửi file `%LOCALAPPDATA%\YFaster\install.log`.
