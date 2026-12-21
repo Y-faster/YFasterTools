@@ -225,6 +225,25 @@ namespace YFaster.Core.SanNen
         public static List<GridNode> NodesInside(GridVolumeResult lot, IReadOnlyList<Pt2> boundaryWorld)
             => lot.Nodes.Where(n => InsideOrOnBoundary(boundaryWorld, new Pt2(n.X, n.Y), 1e-6)).ToList();
 
+        /// <summary>
+        /// Điểm trên ranh lô cần ghi cao độ (block nút): giao đường lưới với ranh và đỉnh ranh, tức các đỉnh ô lẻ
+        /// không trùng nút lưới. Mỗi điểm một lần, theo thứ tự ô.
+        /// </summary>
+        public static List<CellVertex> BoundaryPoints(GridVolumeResult lot)
+        {
+            static (long, long) K(double x, double y) => ((long)Math.Round(x * 1e4), (long)Math.Round(y * 1e4));
+            var nodes = new HashSet<(long, long)>(lot.Nodes.Select(n => K(n.X, n.Y)));
+            var seen = new HashSet<(long, long)>();
+            var res = new List<CellVertex>();
+            foreach (var v in lot.Cells.SelectMany(c => c.Vertices))
+            {
+                var k = K(v.X, v.Y);
+                if (nodes.Contains(k) || !seen.Add(k)) continue;
+                res.Add(v);
+            }
+            return res;
+        }
+
         // ---------------- Bảng ----------------
 
         private static string F(double v, int d)

@@ -287,6 +287,20 @@ namespace YFaster.Civil3D.SanNen
                     Tag(br, name, KindNode);
                     n++;
                 }
+                // Điểm trên ranh lô (giao lưới – ranh, đỉnh ranh): cao độ thật dùng để tính ô lẻ
+                foreach (var v in MultiLotCalculator.BoundaryPoints(lot))
+                {
+                    double? hz = v.ExistingZ.HasValue && v.DesignZ.HasValue ? v.DesignZ - v.ExistingZ : null;
+                    var values = new Dictionary<string, string>
+                    {
+                        ["CDTN"] = v.ExistingZ.HasValue ? Fmt(v.ExistingZ.Value, de) : "?",
+                        ["CDTK"] = v.DesignZ.HasValue ? Fmt(v.DesignZ.Value, de) : "?",
+                        ["ChenhCao"] = hz.HasValue ? (hz.Value >= 0 ? "+" : string.Empty) + Fmt(hz.Value, de) : "?",
+                    };
+                    var br = InsertBlock(tr, db, blk, new Point3d(v.X, v.Y, 0), scale, rot, LayerNode, values);
+                    Tag(br, name, KindNode);
+                    n++;
+                }
             }
             return n;
         }

@@ -87,6 +87,12 @@ namespace YFaster.Core.SanNen
                 AreaName = string.IsNullOrWhiteSpace(areaName) ? "SAN_NEN" : areaName!.Trim(),
             };
 
+            // Nút lưới nằm đúng trên biên mặt TIN hay bị Civil 3D báo "ngoài mặt": thử lại quanh nút (bán kính ≤ 5 mm).
+            // Đỉnh ô lẻ trên ranh dùng cách dò riêng (chỉ dò phía trong ranh), xem Vertex().
+            ElevationSampler existingRaw = existing, designRaw = design;
+            existing = Tolerant(existing);
+            design = Tolerant(design);
+
             var nodes = new Dictionary<long, GridNode>();
             GridNode Node(int i, int j)
             {
@@ -105,7 +111,22 @@ namespace YFaster.Core.SanNen
             {
                 var key = ((long)Math.Round(p.X * 1e6), (long)Math.Round(p.Y * 1e6));
                 if (vcache.TryGetValue(key, out var v)) return v;
-                v = new CellVertex { X = p.X, Y = p.Y, ExistingZ = existing(p.X, p.Y), DesignZ = design(p.X, p.Y) };
+                v = new CellVertex { X = p.X, Y = p.Y, ExistingZ = existingRaw(p.X, p.Y), DesignZ = designRaw(p.X, p.Y) };
+                if (!v.ExistingZ.HasValue || !v.DesignZ.HasValue)
+                {
+                    // Đỉnh trên ranh (góc nhọn của lô): dò trong phần trong ranh, bước 5°, bán kính tới 2 cm
+                    foreach (double r in new[] { 0.001, 0.005, 0.02 })
+                    {
+                        for (int k = 0; k < 72 && (!v.ExistingZ.HasValue || !v.DesignZ.HasValue); k++)
+                        {
+                            double t = k * Math.PI / 36, qx = p.X + (r * Math.Cos(t)), qy = p.Y + (r * Math.Sin(t));
+                            if (!Polygon2D.Contains(poly, qx, qy)) continue;
+                            v.ExistingZ ??= existingRaw(qx, qy);
+                            v.DesignZ ??= designRaw(qx, qy);
+                        }
+                        if (v.ExistingZ.HasValue && v.DesignZ.HasValue) break;
+                    }
+                }
                 vcache[key] = v;
                 return v;
             }
@@ -182,7 +203,7 @@ namespace YFaster.Core.SanNen
             }
 
             // 3) Tính từng ô
-            int missing = 0;
+            int missing = 0, byVertexCount = 0;
             foreach (var p in pieces.Values.OrderByDescending(p => p.J).ThenBy(p => p.I))
             {
                 if (p.MergedInto != null) continue;
@@ -227,6 +248,40 @@ namespace YFaster.Core.SanNen
                 var absorbedCorners = p.Absorbed == null ? null
                     : new[] { Node(p.Absorbed.I, p.Absorbed.J), Node(p.Absorbed.I + 1, p.Absorbed.J), Node(p.Absorbed.I + 1, p.Absorbed.J + 1), Node(p.Absorbed.I, p.Absorbed.J + 1) };
                 bool absorbedOk = absorbedCorners == null || absorbedCorners.All(c => c.Height.HasValue);
+
+                // Ô lẻ có góc lưới nằm ngoài mặt (mặt TK/TN chỉ phủ tới ranh lô): không nội suy từ 4 góc được,
+                // tính theo cao độ thật tại các đỉnh của phần ô trong ranh (tam giác hóa, h tuyến tính trên từng tam giác).
+                bool byVertices = method != GridVolumeMethod.DaGiac && (!cornersOk || !absorbedOk) && vertsOk;
+                if (byVertices)
+                {
+                    var parts = new List<(Piece P, GridNode[]? C)> { (p, null) };
+                    if (p.Absorbed != null) parts.Add((p.Absorbed, null));
+                    double vc = 0, vf = 0, ac = 0, af = 0;
+                    bool ok = true;
+                    foreach (var (pc, _) in parts)
+                        ok &= VertexTriangles(poly, grid, pc.I, pc.J, Vertex, ref vc, ref vf, ref ac, ref af);
+                    if (ok)
+                    {
+                        double sumA = ac + af;
+                        if (sumA > 0 && Math.Abs(sumA - cell.Area) > cell.Area * 1e-6) { ac *= cell.Area / sumA; af *= cell.Area / sumA; }
+                        cell.FillArea = af <= cell.Area * 1e-9 ? 0 : af;
+                        cell.CutArea = ac <= cell.Area * 1e-9 ? 0 : ac;
+                        var hv2 = cell.Vertices.Select(v => (new Pt2(v.X, v.Y), v.DesignZ!.Value - v.ExistingZ!.Value)).ToList();
+                        cell.FillVertexCount = cell.FillArea > 0 ? Math.Max(3, SplitByHeight(hv2, true).Count) : 0;
+                        cell.CutVertexCount = cell.CutArea > 0 ? Math.Max(3, SplitByHeight(hv2, false).Count) : 0;
+                        cell.Fill = vf;
+                        cell.Cut = vc;
+                        cell.Net = vf - vc;
+                        cell.MeanHeight = cell.Area > 0 ? cell.Net / cell.Area : (double?)null;
+                        cell.FillMeanHeight = cell.FillArea > 0 ? vf / cell.FillArea : (double?)null;
+                        cell.CutMeanHeight = cell.CutArea > 0 ? vc / cell.CutArea : (double?)null;
+                        res.ComputedArea += cell.Area;
+                        res.Cells.Add(cell);
+                        byVertexCount++;
+                        continue;
+                    }
+                }
+
                 if (!vertsOk || (method != GridVolumeMethod.DaGiac && (!cornersOk || !absorbedOk)))
                 {
                     cell.Status = CellStatus.ThieuCaoDo;
@@ -302,6 +357,8 @@ namespace YFaster.Core.SanNen
             res.TotalCutArea = res.Cells.Sum(c => c.CutArea);
             res.TotalFillArea = res.Cells.Sum(c => c.FillArea);
             res.Balance = res.TotalFill - res.TotalCut;
+            if (byVertexCount > 0)
+                res.Notes.Add(byVertexCount + " ô lẻ có góc lưới nằm ngoài mặt (mặt chỉ phủ tới ranh): tính theo cao độ thật tại các đỉnh trong ranh.");
             if (missing > 0)
                 res.Notes.Add(missing + " ô thiếu cao độ ở đỉnh (nằm ngoài phạm vi mặt tự nhiên/thiết kế), không tính khối lượng. "
                               + "Mở rộng mặt hoặc thu hẹp ranh giới.");
@@ -512,6 +569,111 @@ namespace YFaster.Core.SanNen
                     else { cut += ar * Math.Max(0, -hm); aCut += ar; }
                 }
             }
+        }
+
+        /// <summary>
+        /// Bọc hàm lấy cao độ: điểm bị báo ngoài mặt thì thử 8 hướng quanh điểm ở bán kính 1 mm và 5 mm
+        /// (điểm nằm đúng trên biên mặt TIN, sai số số học). Xa hơn vẫn trả null.
+        /// </summary>
+        internal static ElevationSampler Tolerant(ElevationSampler s)
+        {
+            double[] radii = { 0.001, 0.005 };
+            return (x, y) =>
+            {
+                var z = s(x, y);
+                if (z.HasValue) return z;
+                foreach (double r in radii)
+                {
+                    for (int k = 0; k < 8; k++)
+                    {
+                        double t = k * Math.PI / 4;
+                        z = s(x + (r * Math.Cos(t)), y + (r * Math.Sin(t)));
+                        if (z.HasValue) return z;
+                    }
+                }
+                return null;
+            };
+        }
+
+        /// <summary>
+        /// Phần ô (i, j) trong ranh, chia theo đường chéo dưới trái – trên phải như cách Tam giác, mỗi phần tam giác hóa
+        /// (cắt tai, chịu được đa giác lõm) và lấy cao độ thật tại từng đỉnh; h tuyến tính trên mỗi tam giác.
+        /// Trả false nếu có đỉnh thiếu cao độ hoặc tam giác hóa không khớp diện tích.
+        /// </summary>
+        private static bool VertexTriangles(IReadOnlyList<Pt2> poly, GridDefinition g, int i, int j, Func<Pt2, CellVertex> vertex,
+                                            ref double cut, ref double fill, ref double aCut, ref double aFill)
+        {
+            double x0 = g.NodeX(i), y0 = g.NodeY(j), a = g.CellSize;
+            var sq = new[] { new Pt2(x0, y0), new Pt2(x0 + a, y0), new Pt2(x0 + a, y0 + a), new Pt2(x0, y0 + a) };
+            foreach (var tri in new[] { new[] { sq[0], sq[1], sq[2] }, new[] { sq[0], sq[2], sq[3] } })
+            {
+                var part = Polygon2D.ClipByConvex(poly, tri);
+                if (part.Count < 3) continue;
+                double partArea = Polygon2D.Area(part);
+                if (partArea <= a * a * 1e-9) continue;
+                var ring = CleanRing(part);
+                double sumT = 0;
+                foreach (var (A, B, C) in EarClip(ring))
+                {
+                    var va = vertex(A); var vb = vertex(B); var vc = vertex(C);
+                    if (!va.ExistingZ.HasValue || !va.DesignZ.HasValue || !vb.ExistingZ.HasValue || !vb.DesignZ.HasValue
+                        || !vc.ExistingZ.HasValue || !vc.DesignZ.HasValue) return false;
+                    double at = Polygon2D.Area(new[] { A, B, C });
+                    if (at <= 1e-12) continue;
+                    double hA = va.DesignZ!.Value - va.ExistingZ!.Value, hB = vb.DesignZ!.Value - vb.ExistingZ!.Value, hC = vc.DesignZ!.Value - vc.ExistingZ!.Value;
+                    TriangleVolume(at, hA, hB, hC, out double c, out double f);
+                    TriangleAreas(at, hA, hB, hC, out double ac, out double af);
+                    cut += c; fill += f; aCut += ac; aFill += af;
+                    sumT += at;
+                }
+                if (Math.Abs(sumT - partArea) > Math.Max(1e-6, partArea * 1e-4)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Tam giác hóa đa giác đơn (lồi hoặc lõm) bằng cắt tai. Đỉnh suy biến (thẳng hàng) bị bỏ qua.</summary>
+        public static List<(Pt2, Pt2, Pt2)> EarClip(IReadOnlyList<Pt2> ring)
+        {
+            var res = new List<(Pt2, Pt2, Pt2)>();
+            var pts = new List<Pt2>(ring);
+            if (pts.Count < 3) return res;
+            if (Polygon2D.SignedArea(pts) < 0) pts.Reverse(); // ngược chiều kim đồng hồ
+            int guard = pts.Count * pts.Count + 10;
+            while (pts.Count > 3 && guard-- > 0)
+            {
+                bool cutOne = false;
+                for (int k = 0; k < pts.Count; k++)
+                {
+                    Pt2 a = pts[(k + pts.Count - 1) % pts.Count], b = pts[k], c = pts[(k + 1) % pts.Count];
+                    double cross = ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));
+                    if (Math.Abs(cross) <= 1e-12) { pts.RemoveAt(k); cutOne = true; break; } // thẳng hàng / suy biến
+                    if (cross < 0) continue; // đỉnh lõm
+                    bool inside = false;
+                    for (int m = 0; m < pts.Count && !inside; m++)
+                    {
+                        var q = pts[m];
+                        if (Dist(q, a) < 1e-9 || Dist(q, b) < 1e-9 || Dist(q, c) < 1e-9) continue;
+                        inside = InTriangle(q, a, b, c);
+                    }
+                    if (inside) continue;
+                    res.Add((a, b, c));
+                    pts.RemoveAt(k);
+                    cutOne = true;
+                    break;
+                }
+                if (!cutOne) break; // đa giác tự cắt: phần còn lại không tam giác hóa được (bên gọi kiểm diện tích)
+            }
+            if (pts.Count == 3) res.Add((pts[0], pts[1], pts[2]));
+            return res;
+        }
+
+        private static bool InTriangle(Pt2 p, Pt2 a, Pt2 b, Pt2 c)
+        {
+            double d1 = ((p.X - b.X) * (a.Y - b.Y)) - ((a.X - b.X) * (p.Y - b.Y));
+            double d2 = ((p.X - c.X) * (b.Y - c.Y)) - ((b.X - c.X) * (p.Y - c.Y));
+            double d3 = ((p.X - a.X) * (c.Y - a.Y)) - ((c.X - a.X) * (p.Y - a.Y));
+            bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+            return !(neg && pos);
         }
 
         private static Func<Pt2, double> Plane(Pt2 A, Pt2 B, Pt2 C, double hA, double hB, double hC)
