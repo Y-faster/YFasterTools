@@ -43,6 +43,24 @@ namespace YFaster.Core.ThoatNuoc
         public double Y { get; set; }
     }
 
+    /// <summary>So hai phương án đánh số (đối tượng, tên cũ, tên mới): dùng trước khi áp dụng để chắc bản vẽ chưa đổi kể từ lúc xem trước.</summary>
+    public static class RenamePlanCompare
+    {
+        public static bool Same(IReadOnlyList<RenameItem>? a, IReadOnlyList<RenameItem>? b)
+        {
+            if (a == null || b == null) return a == b;
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (!string.Equals(a[i].Handle, b[i].Handle, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(a[i].OldName, b[i].OldName, StringComparison.Ordinal)
+                    || !string.Equals(a[i].NewName, b[i].NewName, StringComparison.Ordinal))
+                    return false;
+            }
+            return true;
+        }
+    }
+
     [Description("Kết quả lệnh YT_TN_GIENG.")]
     public sealed class StructureNumberingResult
     {

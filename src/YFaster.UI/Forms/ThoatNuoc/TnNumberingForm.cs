@@ -163,6 +163,9 @@ namespace YFaster.UI.Forms.ThoatNuoc
         /// <summary>Kết quả xem trước gần nhất (để lệnh dùng hoặc kiểm thử).</summary>
         public StructureNumberingResult? LastPreview { get; private set; }
 
+        /// <summary>Dòng trạng thái dưới form.</summary>
+        public void SetStatus(string text) { if (!IsDisposed) _status.Text = text ?? string.Empty; }
+
         /// <summary>Hiển thị sẵn một kết quả xem trước (dùng khi chụp ảnh giao diện / kiểm thử).</summary>
         public void ShowPreview(StructureNumberingResult r)
         {

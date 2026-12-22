@@ -23,7 +23,8 @@ namespace YFaster.Civil3D.ThoatNuoc
             var ctx = CivilHelpers.RequireContext(context, CommandName);
             var ground = string.IsNullOrWhiteSpace(input.GroundSurfaceName) ? null : CivilHelpers.RequireSurface(ctx, input.GroundSurfaceName, "đất");
             var snap = TnReader.Read(ctx, input.NetworkNames, ground, input.SampleStep);
-            var th = TnThresholds.FromConfig(StandardsProvider.Load());
+            // Đọc mới mỗi lần (StandardsProvider giữ cache cả phiên): sửa tệp ghi đè xong chạy lại là có hiệu lực
+            var th = TnThresholds.FromConfig(TnStandards.Load());
             var res = PipeNetworkChecker.Check(snap.Pipes, snap.Structures, th, input);
             if (ground == null && input.CheckCover)
                 res.Notes.Insert(0, "Cao độ đất lấy theo cao độ nắp giếng hai đầu cống (không chọn mặt).");

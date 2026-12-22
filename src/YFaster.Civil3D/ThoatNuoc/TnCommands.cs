@@ -213,16 +213,47 @@ namespace YFaster.Civil3D.ThoatNuoc
             form.ApplyRequested += input =>
             {
                 _lastNumbering = input;
+                var approved = form.LastPreview?.Items;
                 h.InCommandContext(() =>
                 {
+                    // Hộp thoại không modal: bản vẽ có thể đã đổi (thêm/xóa/kéo/đổi tên giếng) sau lúc xem trước.
+                    // Lập lại phương án; khác phương án đã duyệt thì KHÔNG ghi, hiện phương án mới để duyệt lại.
+                    var now = RunSafe(ed, "YT_TN_GIENG", () => ServiceRunner.RunDetailed(new StructureNumberingService(), input, dryRun: true).Result);
+                    if (now == null) return new NumberingOutcome(null, null);
+                    if (!RenamePlanCompare.Same(approved, now.Items)) return new NumberingOutcome(null, now);
                     var res = RunSafe(ed, "YT_TN_GIENG", () => ServiceRunner.Run(new StructureNumberingService(), input));
                     if (res != null) ed.Regen();
-                    return res;
-                }, res => form.Applied(res == null
-                    ? "Không đổi tên được, xem thông báo trên dòng lệnh."
-                    : "Đã đổi tên " + res.ChangedCount + " đối tượng (Ctrl+Z trên bản vẽ để hoàn tác). Xem trước lại nếu muốn đánh số tiếp.", res != null));
+                    return new NumberingOutcome(res, null);
+                }, o =>
+                {
+                    if (o?.Changed != null)
+                    {
+                        form.ShowPreview(o.Changed);
+                        form.SetStatus("Bản vẽ đã thay đổi sau lần xem trước: chưa đổi tên gì. Đây là phương án mới, kiểm tra rồi bấm Áp dụng lại.");
+                        return;
+                    }
+                    var res = o?.Applied;
+                    form.Applied(res == null
+                        ? "Không đổi tên được, xem thông báo trên dòng lệnh."
+                        : "Đã đổi tên " + res.ChangedCount + " đối tượng (Ctrl+Z trên bản vẽ để hoàn tác). Xem trước lại nếu muốn đánh số tiếp.", res != null);
+                });
             };
             Track(ref _numberingForm, form);
+        }
+
+        private sealed class NumberingOutcome
+        {
+            public NumberingOutcome(StructureNumberingResult? applied, StructureNumberingResult? changed)
+            {
+                Applied = applied;
+                Changed = changed;
+            }
+
+            /// <summary>Kết quả đã ghi (null = lỗi hoặc không ghi).</summary>
+            public StructureNumberingResult? Applied { get; }
+
+            /// <summary>Phương án mới khi bản vẽ đã đổi sau lúc xem trước (không ghi gì).</summary>
+            public StructureNumberingResult? Changed { get; }
         }
 
         // ---------- dùng chung ----------

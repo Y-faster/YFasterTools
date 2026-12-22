@@ -120,7 +120,7 @@ namespace YFaster.Core.ThoatNuoc
 
         /// <summary>
         /// Cao độ đất dọc cống, đã sắp theo khoảng cách: dùng <see cref="TnPipe.Ground"/> nếu có; không thì cao độ nắp
-        /// giếng hai đầu (nếu có). Mẫu không có Z vẫn giữ (Z = null).
+        /// giếng hai đầu (nếu có; Null Structure không có nắp thật nên coi như thiếu). Mẫu không có Z vẫn giữ (Z = null).
         /// </summary>
         public static List<TnGroundSample> GroundProfile(TnPipe p, IDictionary<string, TnStructure>? structures)
         {
@@ -129,8 +129,8 @@ namespace YFaster.Core.ThoatNuoc
             double? zs = null, ze = null;
             if (structures != null)
             {
-                if (!string.IsNullOrEmpty(p.StartStructure) && structures.TryGetValue(p.StartStructure, out var s)) zs = s.RimElevation;
-                if (!string.IsNullOrEmpty(p.EndStructure) && structures.TryGetValue(p.EndStructure, out var e)) ze = e.RimElevation;
+                if (!string.IsNullOrEmpty(p.StartStructure) && structures.TryGetValue(p.StartStructure, out var s) && !s.IsNullStructure) zs = s.RimElevation;
+                if (!string.IsNullOrEmpty(p.EndStructure) && structures.TryGetValue(p.EndStructure, out var e) && !e.IsNullStructure) ze = e.RimElevation;
             }
             return new List<TnGroundSample>
             {

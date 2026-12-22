@@ -489,5 +489,30 @@ namespace YFaster.Core.Tests
         [InlineData("YT_TN_GIENG")]
         public void CommandNames_AreSafeForVietnameseKeyboard(string name) =>
             Assert.True(CommandNameRules.IsValid(name), string.Join("; ", CommandNameRules.Check(name)));
+
+        [Fact]
+        public void GroundProfile_NullStructureRim_IsMissing()
+        {
+            var p = new TnPipe { Name = "C1", StartStructure = "G1", EndStructure = "N1", StartX = 0, EndX = 40 };
+            var map = new Dictionary<string, TnStructure>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["G1"] = new TnStructure { Name = "G1", RimElevation = 10 },
+                ["N1"] = new TnStructure { Name = "N1", RimElevation = 7.9, IsNullStructure = true },
+            };
+            var g = TnPipeMath.GroundProfile(p, map);
+            Assert.Equal(10, g[0].Z);
+            Assert.Null(g[1].Z);
+        }
+
+        [Fact]
+        public void RenamePlanCompare_DetectsChangedPlan()
+        {
+            var a = new List<RenameItem> { new RenameItem { Handle = "1A", OldName = "S1", NewName = "G01" } };
+            var same = new List<RenameItem> { new RenameItem { Handle = "1a", OldName = "S1", NewName = "G01" } };
+            var moved = new List<RenameItem> { new RenameItem { Handle = "2B", OldName = "S2", NewName = "G01" } };
+            Assert.True(RenamePlanCompare.Same(a, same));
+            Assert.False(RenamePlanCompare.Same(a, moved));
+            Assert.False(RenamePlanCompare.Same(a, null));
+        }
     }
 }
