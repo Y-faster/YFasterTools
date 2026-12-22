@@ -4,7 +4,7 @@ Trạng thái (22/12/2026): **chờ Yan duyệt 4 lệnh**, `YT_SN_CAOTK` chuy�
 
 ## Tóm tắt
 
-Đợt này làm 4 lệnh trong 2 PR: Cấp điện và Cấp nước. `YT_SN_CAOTK` chuyển xuống P2 (Yan chốt 22/12/2026). Chưa viết code; còn chờ Yan duyệt 4 lệnh này và trả lời 2 câu hỏi còn lại ở cuối.
+Đợt này làm 4 lệnh trong 2 PR: Cấp điện và Cấp nước. `YT_SN_CAOTK` chuyển xuống P2 (Yan chốt 22/12/2026). Chưa viết code; còn chờ Yan duyệt 4 lệnh này và trả lời câu hỏi 3 (mẫu bảng thống kê) ở cuối.
 
 | Lệnh | Kết quả người dùng nhận được | Ghi bản vẽ | Phụ thuộc |
 | --- | --- | --- | --- |
@@ -121,7 +121,7 @@ L_{c} = m \left[ L \left(1 + \frac{k}{100}\right) + \sum_{i} n_i \, a_i \right]
 
 Trong đó m là số sợi song song, L là chiều dài polyline, k là phần trăm dự phòng. a là chiều dài lên hoặc xuống tại một cột hay tủ; n = 1 ở đầu cáp, n = 2 ở cột trung gian vì cáp vào rồi ra.
 
-- k và a **mặc định 0**, có cảnh báo khi chưa nhập. Lệnh không tự đặt tỉ lệ dự phòng.
+- k và a **mặc định 0** (Yan chốt 22/12/2026). Bấm tính khi k hoặc a còn 0 thì hiện hộp thoại cảnh báo, chọn Nhập dự phòng hoặc Tiếp tục với 0. Bảng kết quả ghi rõ chưa tính dự phòng. Khi AI agent gọi thì trả cảnh báo trong kết quả, không mở hộp thoại.
 - Đầu cáp cách cột, tủ quá dung sai thì báo hở và không cộng dự phòng tại đó.
 - Polyline chồng khít hoặc chưa gán loại được liệt kê riêng, không cộng lẫn vào tổng.
 - Đào hào cáp lấy từ polyline trên layer hào riêng. Không suy ra từ cáp, vì nhiều cáp đi chung một hào sẽ bị tính nhiều lần.
@@ -186,7 +186,7 @@ Câu nào chưa trả lời thì làm theo cột mặc định.
 | 3 | Có mẫu bảng thống kê cấp nước và cấp điện không? | Dùng các cột trong đặc tả | Vừa: sửa bảng sau khi viết tốn thêm một vòng thử |
 | 4 | Bước cột: chia đều hay cố định? | Đã chốt 22/12: bước cố định, báo đoạn lẻ | Nhỏ, đổi được trong hộp thoại |
 | 5 | Tên cột theo mẫu nào? | `{tuyen}-{ben}{so:00}`, đã chốt 22/12: tách trái, phải | Nhỏ, đổi được trong hộp thoại |
-| 6 | Tỉ lệ dự phòng cáp và chiều dài lên cột, vào tủ đơn vị đang dùng? | Để 0, có cảnh báo | Nhỏ, người dùng nhập và lệnh nhớ |
+| 6 | Tỉ lệ dự phòng cáp và chiều dài lên cột, vào tủ đơn vị đang dùng? | Đã chốt 22/12: để 0, có hộp thoại cảnh báo | Nhỏ, người dùng nhập và lệnh nhớ |
 
 ## Nguồn tra cứu
 
