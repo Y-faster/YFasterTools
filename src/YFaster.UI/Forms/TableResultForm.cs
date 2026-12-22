@@ -53,6 +53,7 @@ namespace YFaster.UI.Forms
         /// true = "Xuất Excel" (.xlsx) chạy kèm thanh tiến trình, báo xong và hỏi mở tệp (GtExcelExport.SaveWithProgress).
         /// Mặc định false để không đổi hành vi các lệnh đang dùng form này.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool ExportWithProgress { get; set; }
 
         /// <summary>
