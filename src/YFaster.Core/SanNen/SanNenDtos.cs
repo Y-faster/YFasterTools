@@ -151,6 +151,12 @@ namespace YFaster.Core.SanNen
         public double TotalCut { get; set; }
         public double TotalFill { get; set; }
         [Description("Đắp − đào (m³): dương = thiếu đất, âm = thừa đất.")] public double Balance { get; set; }
+        [Description("Độ dày bóc hữu cơ đã dùng (m).")] public double StripDepth { get; set; }
+        [Description("Độ dày vét bùn đã dùng (m).")] public double MuckDepth { get; set; }
+        [Description("Khối lượng bóc hữu cơ = diện tích đã tính × độ dày (m³).")] public double StripVolume { get; set; }
+        [Description("Khối lượng vét bùn = diện tích đã tính × độ dày (m³).")] public double MuckVolume { get; set; }
+        [Description("Đắp theo Volume Surface Civil 3D trong ranh (m³), khi có kiểm tra chéo.")] public double? CheckFill { get; set; }
+        [Description("Đào theo Volume Surface Civil 3D trong ranh (m³), khi có kiểm tra chéo.")] public double? CheckCut { get; set; }
         public string ExcelPath { get; set; } = string.Empty;
         public List<string> Notes { get; set; } = new List<string>();
     }

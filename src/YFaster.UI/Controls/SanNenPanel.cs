@@ -237,6 +237,10 @@ namespace YFaster.UI.Controls
 
         // ---------------- Tab Tính toán ----------------
 
+        private readonly NumericUpDown _strip = new NumericUpDown { Minimum = 0, Maximum = 10, DecimalPlaces = 2, Increment = 0.05m, Width = 60 };
+        private readonly NumericUpDown _muck = new NumericUpDown { Minimum = 0, Maximum = 10, DecimalPlaces = 2, Increment = 0.05m, Width = 60 };
+        private readonly CheckBox _crossCheck = new CheckBox { Text = "So với Volume Surface Civil 3D", AutoSize = true };
+
         private TabPage CalcTab()
         {
             var page = new TabPage("Tính toán");
@@ -255,6 +259,20 @@ namespace YFaster.UI.Controls
             opts.Controls.Add(r1);
             opts.Controls.Add(r2);
             opts.Controls.Add(_deleteOld);
+            var r3 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            var ls = new Label { Text = "Bóc hữu cơ (m)", AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
+            var lb = new Label { Text = "Vét bùn (m)", AutoSize = true, Padding = new Padding(8, 6, 0, 0) };
+            r3.Controls.Add(ls);
+            r3.Controls.Add(_strip);
+            r3.Controls.Add(lb);
+            r3.Controls.Add(_muck);
+            opts.Controls.Add(r3);
+            opts.Controls.Add(_crossCheck);
+            const string stripTip = "Độ dày chung (m) theo hồ sơ khảo sát, lô có thể đặt riêng (YT_SN_LO → Sửa). Mặt tự nhiên hạ một lớp trước khi tính "
+                                    + "đào đắp; khối lượng bóc/vét = diện tích × độ dày, thêm cột trong bảng tổng hợp. 0 = không.";
+            foreach (Control c in new Control[] { ls, _strip, lb, _muck }) _tip.SetToolTip(c, stripTip);
+            _tip.SetToolTip(_crossCheck, "Tạo TIN Volume Surface tạm (TN → TK của lô), đo đào/đắp trong ranh lô, báo % chênh rồi xóa mặt tạm. "
+                                         + "Bỏ qua lô dùng cốt san phẳng hoặc có bóc hữu cơ.");
             const string methodTip = "Tam giác (mặc định): chia ô thành 2 tam giác, tính chính xác diện tích và khối lượng đào/đắp.\n"
                                      + "Đa giác: như bảng thống kê mẫu, V = S × chiều cao TB các đỉnh.\nÔ vuông: công thức giáo trình từ 4 góc.";
             _tip.SetToolTip(lm, methodTip);
@@ -280,7 +298,10 @@ namespace YFaster.UI.Controls
                 ("Đường phân cách", "YT_SN_PHANCACH: vẽ đường h = 0 (ranh giới đào và đắp) trong các lô, layer YT_SN_PHANCACH (màu tím).", () => _host.SendCommand("YT_SN_PHANCACH\n")),
                 ("Gộp ô…", "YT_SN_GOPO: chọn block ô lẻ rồi block ô kề cạnh trên bản vẽ; tool lưu ghép tay và tính lại lô.", () => _host.SendCommand("YT_SN_GOPO\n")),
                 ("Xóa kết quả…", "YT_SN_XOALO: xóa lưới, block ô, block nút, viền ô ghép, đường phân cách hoặc nhãn ranh của lô (lô vẫn giữ).", () => _host.SendCommand("YT_SN_XOALO\n")),
-                ("Nhãn ranh lô…", "YT_SN_NHANLO: ghi cao độ điểm trên ranh lô bằng nhãn MLEADER kéo được (hoặc block nút), vẽ lại lô đã tính, giữ vị trí nhãn đã kéo.", () => _host.SendCommand("YT_SN_NHANLO\n")));
+                ("Nhãn ranh lô…", "YT_SN_NHANLO: ghi cao độ điểm trên ranh lô bằng nhãn MLEADER kéo được (hoặc block nút), vẽ lại lô đã tính, giữ vị trí nhãn đã kéo.", () => _host.SendCommand("YT_SN_NHANLO\n")),
+                ("Cân bằng…", "YT_SN_CANBANG: tìm cốt san phẳng hoặc độ nâng mặt TK để đất đào dùng lại vừa đủ đắp (hệ số do bạn nhập).", () => _host.SendCommand("YT_SN_CANBANG\n")),
+                ("Tô màu ô…", "YT_SN_TOMAU: hatch ô theo chiều cao đào đắp (đào đỏ, đắp xanh, đậm dần) kèm chú giải.", () => _host.SendCommand("YT_SN_TOMAU\n")),
+                ("Biên mặt TK…", "YT_SN_BIENMAT: vẽ biên ngoài mặt thiết kế thành polyline, có thể tạo lô theo biên này.", () => _host.SendCommand("YT_SN_BIENMAT\n")));
             page.Controls.Add(_legend);
             page.Controls.Add(_calcLots);
             page.Controls.Add(opts);
@@ -514,6 +535,8 @@ namespace YFaster.UI.Controls
             _scale.Value = (decimal)Math.Max(0, Math.Min(1000, Math.Round(_site.EffectiveBlockScale(), 3)));
             _loadedScale = _scale.Value;
             _colCut.Value = Math.Max(1, Math.Min(255, _site.ColorCut));
+            _strip.Value = (decimal)Math.Max(0, Math.Min(10, _site.StripDepth));
+            _muck.Value = (decimal)Math.Max(0, Math.Min(10, _site.MuckDepth));
             _colFill.Value = Math.Max(1, Math.Min(255, _site.ColorFill));
         }
 
@@ -616,6 +639,9 @@ namespace YFaster.UI.Controls
                 DrawGrid = _drawGrid.Checked,
                 DrawCellBlocks = _drawCells.Checked,
                 DrawNodeBlocks = _drawNodes.Checked,
+                StripDepth = (double)_strip.Value,
+                MuckDepth = (double)_muck.Value,
+                CrossCheck = _crossCheck.Checked,
             };
             Cursor = Cursors.WaitCursor;
             try

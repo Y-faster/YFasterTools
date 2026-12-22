@@ -64,9 +64,9 @@ namespace YFaster.Civil3D.SanNen
             if (lots == null) return;
             // Mỗi từ khóa một chữ cái đầu riêng, hiển thị đúng bằng từ khóa: tên hiển thị tiếng Việt trùng chữ đầu
             // ("Block ô"/"Block nút", "Nút"/"Nhãn") làm AutoCAD trả nhầm loại (lỗi 21/12: chọn gì cũng xóa block nút).
-            ed.WriteMessage("\n  T = tất cả, L = lưới, O = block ô, N = block nút, G = viền ô ghép, P = đường phân cách, M = nhãn ranh lô (MLEADER).");
+            ed.WriteMessage("\n  T = tất cả, L = lưới, O = block ô, N = block nút, G = viền ô ghép, P = đường phân cách, M = nhãn ranh lô (MLEADER), H = hatch tô màu ô.");
             string? k = Prompts.Keyword(ed, "Loại đối tượng cần xóa", "TatCa",
-                ("TatCa", "TatCa"), ("Luoi", "Luoi"), ("O", "O"), ("Nut", "Nut"), ("Ghep", "Ghep"), ("PhanCach", "PhanCach"), ("MLeader", "MLeader"));
+                ("TatCa", "TatCa"), ("Luoi", "Luoi"), ("O", "O"), ("Nut", "Nut"), ("Ghep", "Ghep"), ("PhanCach", "PhanCach"), ("MLeader", "MLeader"), ("Hatch", "Hatch"));
             if (k == null) return;
             var input = new LotCleanInput { LotNames = lots };
             var kind = KeywordKind(k);
@@ -181,6 +181,7 @@ namespace YFaster.Civil3D.SanNen
                 "Ghep" => SanNenObjectKind.Ghep,
                 "PhanCach" => SanNenObjectKind.PhanCach,
                 "MLeader" => SanNenObjectKind.Nhan,
+                "Hatch" => SanNenObjectKind.ToMau,
                 _ => (SanNenObjectKind?)null,
             };
 

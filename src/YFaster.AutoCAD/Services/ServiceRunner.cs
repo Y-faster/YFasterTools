@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using YFaster.Core.Json;
 using YFaster.Core.Services;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
@@ -95,6 +96,7 @@ namespace YFaster.AutoCAD.Services
 
                     entry.Success = true;
                     entry.MessageCount = ctx.Messages.Count;
+                    entry.Messages = JoinMessages(ctx.Messages);
                     return new ServiceRunResult<TResult>(result, ctx.Messages);
                 }
             }
@@ -103,6 +105,7 @@ namespace YFaster.AutoCAD.Services
                 entry.Success = false;
                 entry.Error = ex.GetType().Name + ": " + ex.Message;
                 entry.MessageCount = ctx?.Messages.Count ?? 0;
+                if (ctx != null) entry.Messages = JoinMessages(ctx.Messages);
                 throw;
             }
             finally
@@ -115,6 +118,12 @@ namespace YFaster.AutoCAD.Services
         {
             try { return JsonDto.Serialize(input, false); }
             catch (Exception ex) { return "(không ghi được JSON đầu vào: " + ex.GetType().Name + ")"; }
+        }
+
+        private static string JoinMessages(IEnumerable<ServiceMessage> messages)
+        {
+            var t = string.Join(" | ", messages.Select(m => m.Level + ": " + m.Text));
+            return t.Length > 4000 ? t.Substring(0, 4000) + "…" : t;
         }
     }
 }

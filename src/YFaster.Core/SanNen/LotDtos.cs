@@ -11,6 +11,8 @@ namespace YFaster.Core.SanNen
         [Description("Mặt thiết kế riêng của lô. Bỏ trống = dùng mặt thiết kế chung.")] public string? DesignSurfaceName { get; set; }
         [Description("Cốt san phẳng của lô (m). Có giá trị thì dùng thay cho mặt thiết kế.")] public double? DesignElevation { get; set; }
         [Description("Ghép ô thủ công trong lô, dạng \"H3:C12>H3:C11\" (ô lẻ>ô nhận).")] public List<string> ManualMerges { get; set; } = new List<string>();
+        [Description("Độ dày bóc hữu cơ riêng của lô (m). Bỏ trống = theo thiết lập chung.")] public double? StripDepth { get; set; }
+        [Description("Độ dày vét bùn riêng của lô (m). Bỏ trống = theo thiết lập chung.")] public double? MuckDepth { get; set; }
         [Description("Kết quả lần tính gần nhất (null = chưa tính).")] public LotSummary? LastResult { get; set; }
     }
 
@@ -46,6 +48,8 @@ namespace YFaster.Core.SanNen
         [Description("Màu chữ khối lượng ô đắp. Mặc định 2 (vàng).")] public int ColorFill { get; set; } = 2;
         [Description("Bước lưới mịn dò đường phân cách đào đắp (m). Bỏ trống = cạnh ô / 4.")] public double? ZeroLineStep { get; set; }
         [Description("Cách ghi cao độ điểm trên ranh lô: NhanLo (MLEADER, mặc định), Block, KhongVe.")] public BoundaryLabelMode BoundaryLabels { get; set; }
+        [Description("Độ dày bóc hữu cơ chung (m), người dùng nhập theo hồ sơ khảo sát. 0 = không bóc.")] public double StripDepth { get; set; }
+        [Description("Độ dày vét bùn chung (m), người dùng nhập. 0 = không vét.")] public double MuckDepth { get; set; }
         [Description("Danh sách lô.")] public List<SanNenLot> Lots { get; set; } = new List<SanNenLot>();
 
         /// <summary>Tỉ lệ block thực dùng.</summary>
@@ -74,6 +78,8 @@ namespace YFaster.Core.SanNen
         public double TotalCutArea { get; set; }
         public double TotalCut { get; set; }
         [Description("Đắp − đào (m³): dương = thiếu đất, âm = thừa đất.")] public double Balance { get; set; }
+        [Description("Tổng khối lượng bóc hữu cơ (m³).")] public double TotalStrip { get; set; }
+        [Description("Tổng khối lượng vét bùn (m³).")] public double TotalMuck { get; set; }
         public string ExcelPath { get; set; } = string.Empty;
         public List<string> Notes { get; set; } = new List<string>();
     }
@@ -140,6 +146,9 @@ namespace YFaster.Core.SanNen
         [Description("Vẽ block nút YT_SN_NUT (CĐTN, CĐTK, chênh cao) tại nút lưới trong lô.")] public bool DrawNodeBlocks { get; set; } = true;
         [Description("Vẽ viền ô ghép (màu vàng).")] public bool DrawMerged { get; set; } = true;
         [Description("Khi vẽ lại, giữ vị trí nhãn ranh lô (MLEADER) người dùng đã kéo. Mặc định true.")] public bool KeepLabelPositions { get; set; } = true;
+        [Description("Độ dày bóc hữu cơ chung (m). Bỏ trống = theo thiết lập đã lưu; có giá trị thì lưu làm thiết lập.")] public double? StripDepth { get; set; }
+        [Description("Độ dày vét bùn chung (m). Bỏ trống = theo thiết lập đã lưu.")] public double? MuckDepth { get; set; }
+        [Description("So tổng đào/đắp từng lô với Volume Surface của Civil 3D (mặt tạm, xóa sau khi đo), báo % chênh.")] public bool CrossCheck { get; set; }
         [Description("Tệp .xlsx cần ghi (mỗi lô 1 sheet + 2 sheet tổng hợp). Bỏ trống = không ghi.")] public string? ExcelPath { get; set; }
         [Description("Chèn 2 bảng CAD (tổng hợp theo lô, theo cột lưới) tại TableX, TableY.")] public bool InsertTables { get; set; }
         [Description("Điểm chèn bảng X (góc trên trái).")] public double TableX { get; set; }
@@ -189,6 +198,8 @@ namespace YFaster.Core.SanNen
         PhanCach,
         /// <summary>Nhãn cao độ điểm trên ranh lô (MLEADER).</summary>
         Nhan,
+        /// <summary>Hatch tô màu ô theo chiều cao đào đắp.</summary>
+        ToMau,
     }
 
     /// <summary>Cách ghi cao độ các điểm trên ranh lô (giao lưới – ranh, đỉnh ranh).</summary>

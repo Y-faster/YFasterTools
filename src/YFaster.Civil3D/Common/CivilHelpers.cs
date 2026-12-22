@@ -92,11 +92,26 @@ namespace YFaster.Civil3D.Common
 
         /// <summary>Hàm lấy cao độ trên mặt; điểm ngoài mặt → null.</summary>
         public static ElevationSampler Sampler(CivilDb.Surface surface)
-            => (x, y) =>
+        {
+            // Civil 3D có lúc trả 0 (không báo lỗi) cho điểm nằm trong vùng ẩn/ngoài biên của mặt.
+            // Cao độ ngoài khoảng [min, max] của mặt là không có thật: coi như ngoài mặt.
+            double lo = double.NegativeInfinity, hi = double.PositiveInfinity;
+            try
             {
-                try { return surface.FindElevationAtXY(x, y); }
+                var g = surface.GetGeneralProperties();
+                lo = g.MinimumElevation - 0.001;
+                hi = g.MaximumElevation + 0.001;
+            }
+            catch (Exception) { /* mặt chưa dựng: không lọc */ }
+            return (x, y) =>
+            {
+                double z;
+                try { z = surface.FindElevationAtXY(x, y); }
                 catch (Exception) { return null; } // PointNotOnEntityException: ngoài phạm vi mặt
+                if (double.IsNaN(z) || z < lo || z > hi) return null;
+                return z;
             };
+        }
 
         /// <summary>Hàm cao độ thiết kế theo nguồn: mặt thiết kế hoặc mặt phẳng.</summary>
         public static ElevationSampler DesignSampler(AcadServiceContext ctx, DesignSource source, string? surfaceName, DesignPlane? plane)
