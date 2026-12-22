@@ -39,11 +39,17 @@ namespace YFaster.Civil3D.Common
             => FindSurface(ctx, name) ?? throw new ServiceException("Không tìm thấy mặt " + what + " \"" + name + "\". Có: "
                                                                    + string.Join(", ", SurfaceNames(ctx)) + ".");
 
-        public static List<string> SurfaceNames(AcadServiceContext ctx)
+        public static List<string> SurfaceNames(AcadServiceContext ctx) => SurfaceNames(ctx.Database, ctx.Transaction);
+
+        /// <summary>Tên các mặt trong bản vẽ (rỗng nếu không phải bản vẽ Civil 3D).</summary>
+        public static List<string> SurfaceNames(AcDb.Database db, AcDb.Transaction tr)
         {
             var names = new List<string>();
-            foreach (AcDb.ObjectId id in CivilDoc(ctx).GetSurfaceIds())
-                if (ctx.Transaction.GetObject(id, AcDb.OpenMode.ForRead) is CivilDb.Surface s) names.Add(s.Name);
+            var cdoc = CivilDocument.GetCivilDocument(db);
+            if (cdoc == null) return names;
+            foreach (AcDb.ObjectId id in cdoc.GetSurfaceIds())
+                if (tr.GetObject(id, AcDb.OpenMode.ForRead) is CivilDb.Surface s) names.Add(s.Name);
+            names.Sort(StringComparer.CurrentCultureIgnoreCase);
             return names;
         }
 
@@ -86,11 +92,26 @@ namespace YFaster.Civil3D.Common
 
         /// <summary>Hàm lấy cao độ trên mặt; điểm ngoài mặt → null.</summary>
         public static ElevationSampler Sampler(CivilDb.Surface surface)
-            => (x, y) =>
+        {
+            // Civil 3D có lúc trả 0 (không báo lỗi) cho điểm nằm trong vùng ẩn/ngoài biên của mặt.
+            // Cao độ ngoài khoảng [min, max] của mặt là không có thật: coi như ngoài mặt.
+            double lo = double.NegativeInfinity, hi = double.PositiveInfinity;
+            try
             {
-                try { return surface.FindElevationAtXY(x, y); }
+                var g = surface.GetGeneralProperties();
+                lo = g.MinimumElevation - 0.001;
+                hi = g.MaximumElevation + 0.001;
+            }
+            catch (Exception) { /* mặt chưa dựng: không lọc */ }
+            return (x, y) =>
+            {
+                double z;
+                try { z = surface.FindElevationAtXY(x, y); }
                 catch (Exception) { return null; } // PointNotOnEntityException: ngoài phạm vi mặt
+                if (double.IsNaN(z) || z < lo || z > hi) return null;
+                return z;
             };
+        }
 
         /// <summary>Hàm cao độ thiết kế theo nguồn: mặt thiết kế hoặc mặt phẳng.</summary>
         public static ElevationSampler DesignSampler(AcadServiceContext ctx, DesignSource source, string? surfaceName, DesignPlane? plane)
