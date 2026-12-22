@@ -1,0 +1,331 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Geometry;
+using YFaster.AutoCAD.Infrastructure;
+using YFaster.AutoCAD.Services;
+using YFaster.Civil3D.Common;
+using YFaster.Core.Geometry;
+using YFaster.Core.SanNen;
+using YFaster.Core.Services;
+using CivilDb = Autodesk.Civil.DatabaseServices;
+
+namespace YFaster.Civil3D.SanNen
+{
+    /// <summary>
+    /// Kiểm tra chéo khối lượng từng lô với Volume Surface của Civil 3D: tạo TIN Volume Surface tạm (mặt TN → mặt TK của lô),
+    /// đo đào/đắp trong đa giác ranh lô (GetBoundedVolumes), rồi xóa mặt tạm.
+    /// </summary>
+    internal static class VolumeCrossCheck
+    {
+        public static void Run(AcadServiceContext ctx, SanNenSite site, IReadOnlyList<SanNenLot> lots,
+                               IDictionary<string, List<Pt2>> bounds, MultiLotResult res, ServiceContext context)
+        {
+            var eg = CivilHelpers.RequireSurface(ctx, site.ExistingSurfaceName, "tự nhiên");
+            var temp = new Dictionary<string, CivilDb.TinVolumeSurface>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var r in res.Lots)
+                {
+                    var lot = lots.FirstOrDefault(l => l.Name.Trim().Equals(r.AreaName.Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (lot == null || !bounds.TryGetValue(lot.Name, out var b)) continue;
+                    if (lot.DesignElevation.HasValue)
+                    {
+                        context.Warn("Lô " + lot.Name + ": dùng cốt san phẳng, không có mặt TK để so với Volume Surface.");
+                        continue;
+                    }
+                    if (r.StripDepth + r.MuckDepth > 0)
+                    {
+                        context.Warn("Lô " + lot.Name + ": có bóc hữu cơ/vét bùn, Volume Surface (TN → TK) không tính phần này nên không so.");
+                        continue;
+                    }
+                    string? fg = string.IsNullOrWhiteSpace(lot.DesignSurfaceName) ? site.DesignSurfaceName : lot.DesignSurfaceName;
+                    var design = CivilHelpers.RequireSurface(ctx, fg, "thiết kế của lô " + lot.Name);
+                    if (!temp.TryGetValue(design.Name, out var vs))
+                    {
+                        string name = "YT_SN_KIEMTRA_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                        var id = CivilDb.TinVolumeSurface.Create(name, eg.ObjectId, design.ObjectId);
+                        vs = (CivilDb.TinVolumeSurface)ctx.Transaction.GetObject(id, OpenMode.ForWrite);
+                        temp[design.Name] = vs;
+                    }
+                    var poly = new Point3dCollection();
+                    foreach (var p in b) poly.Add(new Point3d(p.X, p.Y, 0));
+                    poly.Add(new Point3d(b[0].X, b[0].Y, 0));
+                    var info = vs.GetBoundedVolumes(poly);
+                    r.CheckCut = info.Cut;
+                    r.CheckFill = info.Fill;
+                    context.Info("Lô " + lot.Name + " so với Volume Surface: đắp " + MultiLotCalculator.Pct(r.TotalFill, info.Fill)
+                                 + " %, đào " + MultiLotCalculator.Pct(r.TotalCut, info.Cut) + " % (tool − Civil 3D).");
+                }
+            }
+            catch (Exception ex) when (!(ex is ServiceException))
+            {
+                context.Warn("Không kiểm tra chéo được với Volume Surface: " + ex.Message);
+            }
+            finally
+            {
+                foreach (var vs in temp.Values)
+                {
+                    try { vs.Erase(); } catch (Exception) { /* mặt tạm bị khóa: để lại, người dùng xóa tay */ }
+                }
+            }
+        }
+    }
+
+    /// <summary>YT_SN_CANBANG: tìm cốt san phẳng hoặc độ nâng mặt TK để đất đào dùng lại vừa đủ đắp.</summary>
+    public sealed class BalanceService : CommandService<BalanceInput, BalanceResult>
+    {
+        public override string CommandName => "YT_SN_CANBANG";
+        public override CommandAccess Access => CommandAccess.Write;
+
+        protected override BalanceResult Execute(BalanceInput input, ServiceContext context)
+        {
+            var ctx = CivilHelpers.RequireContext(context, CommandName);
+            var tr = ctx.Transaction;
+            var db = ctx.Database;
+            var site = SiteStore.Load(tr, db);
+            if (site.Lots.Count == 0) throw new ServiceException("Chưa có lô nào. Chạy YT_SN_LO rồi YT_SN_LUOI trước.");
+            if (string.IsNullOrWhiteSpace(site.ExistingSurfaceName)) throw new ServiceException("Chưa chọn mặt tự nhiên. Chạy YT_SN_LUOI trước.");
+            if (!(input.ReuseFactor > 0) || !(input.CompactionFactor > 0)) throw new ServiceException("Hệ số dùng lại và hệ số đầm nén phải > 0.");
+            var lots = input.LotNames == null || input.LotNames.Count == 0
+                ? site.Lots.ToList()
+                : input.LotNames.Select(n => SiteStore.RequireLot(site, n)).Distinct().ToList();
+
+            var existing = CivilHelpers.Sampler(CivilHelpers.RequireSurface(ctx, site.ExistingSurfaceName, "tự nhiên"));
+            var geo = new List<(SanNenLot Lot, List<Pt2> Boundary, ElevationSampler Design)>();
+            foreach (var l in lots)
+            {
+                var b = DrawingHelpers.ReadClosedBoundary(tr, DrawingHelpers.FromHandle(db, l.BoundaryHandle, "ranh lô " + l.Name));
+                ElevationSampler d = input.Mode == BalanceMode.CotSanPhang ? (x, y) => 0.0 : MultiLotVolumeService.LotDesign(ctx, site, l).Sampler;
+                geo.Add((l, b, d));
+            }
+            var calc = new SanNenSite
+            {
+                CellSize = site.CellSize, GridAngleDeg = site.GridAngleDeg, BaseX = site.BaseX, BaseY = site.BaseY,
+                Method = site.Method, MergeBelowPercent = site.MergeBelowPercent, Decimals = site.Decimals,
+            };
+
+            MultiLotResult Compute(IEnumerable<(SanNenLot Lot, List<Pt2> Boundary, ElevationSampler Design)> group, double x)
+            {
+                var g = group.Select(t =>
+                {
+                    var d = t.Design;
+                    return new LotGeometry(t.Lot, t.Boundary, (u, v) => { var z = d(u, v); return z.HasValue ? z.Value + x : (double?)null; })
+                    {
+                        StripDepth = t.Lot.StripDepth ?? site.StripDepth,
+                        MuckDepth = t.Lot.MuckDepth ?? site.MuckDepth,
+                    };
+                }).ToList();
+                try { return MultiLotCalculator.Compute(calc, g, existing); }
+                catch (ArgumentException ex) { throw new ServiceException(ex.Message, ex); }
+            }
+
+            var groups = input.Joint ? new List<List<(SanNenLot, List<Pt2>, ElevationSampler)>> { geo.ToList() }
+                                     : geo.Select(t => new List<(SanNenLot, List<Pt2>, ElevationSampler)> { t }).ToList();
+            var res = new BalanceResult { Mode = input.Mode };
+            foreach (var g in groups)
+            {
+                var first = Compute(g, 0);
+                if (first.Lots.Count == 0) { res.Notes.Add("Không tính được: " + string.Join("; ", first.Notes)); continue; }
+                var (lo, hi) = EarthBalance.InitialBracket(first.Lots, input.Mode);
+                BalanceLotResult b;
+                try
+                {
+                    b = EarthBalance.Solve(x => { var r = Compute(g, x); return (r.TotalFill, r.TotalCut); }, lo, hi,
+                                           input.ReuseFactor, input.CompactionFactor, input.Tolerance);
+                }
+                catch (ArgumentException ex) { throw new ServiceException(ex.Message, ex); }
+                b.Name = string.Join(", ", g.Select(t => t.Item1.Name));
+                res.Lots.Add(b);
+                string what = input.Mode == BalanceMode.CotSanPhang ? "cốt san phẳng " + b.Value.ToString("0.000", CultureInfo.InvariantCulture)
+                                                                     : "nâng mặt TK " + b.Value.ToString("+0.000;-0.000;0.000", CultureInfo.InvariantCulture) + " m";
+                context.Info(b.Name + ": " + what + " → đắp " + b.Fill.ToString("N2", CultureInfo.CurrentCulture) + " m³, đào "
+                             + b.Cut.ToString("N2", CultureInfo.CurrentCulture) + " m³" + (b.Converged ? "." : " (CHƯA hội tụ, xem lại khoảng tìm).") );
+            }
+
+            if (input.Apply)
+            {
+                if (input.Mode != BalanceMode.CotSanPhang)
+                    context.Warn("Độ nâng mặt TK chỉ báo kết quả; tool không sửa mặt Civil 3D. Nâng mặt bằng Raise/Lower Surface rồi YT_SN_TINHLAI.");
+                else if (!context.DryRun)
+                {
+                    foreach (var b in res.Lots.Where(x => x.Converged))
+                        foreach (var name in b.Name.Split(',').Select(n => n.Trim()))
+                        {
+                            var lot = site.FindLot(name);
+                            if (lot == null) continue;
+                            lot.DesignElevation = Math.Round(b.Value, 3);
+                            lot.LastResult = null;
+                        }
+                    SiteStore.Save(tr, db, site);
+                    res.Applied = true;
+                    context.Info("Đã lưu cốt san phẳng vào lô. Chạy YT_SN_KHOILUONG để vẽ lại khối lượng.");
+                }
+            }
+            foreach (var n in res.Notes) context.Warn(n);
+            return res;
+        }
+    }
+
+    /// <summary>YT_SN_TOMAU: hatch ô theo chiều cao đào đắp trung bình, kèm chú giải.</summary>
+    public sealed class ColorMapService : CommandService<ColorMapInput, ColorMapResult>
+    {
+        public override string CommandName => "YT_SN_TOMAU";
+        public override CommandAccess Access => CommandAccess.Write;
+
+        protected override ColorMapResult Execute(ColorMapInput input, ServiceContext context)
+        {
+            var ctx = CivilHelpers.RequireContext(context, CommandName);
+            var tr = ctx.Transaction;
+            var db = ctx.Database;
+            int n = Math.Max(1, Math.Min(5, input.Classes));
+            int transp = Math.Max(0, Math.Min(90, input.Transparency));
+            if (input.Step.HasValue && !(input.Step.Value > 0)) throw new ServiceException("Bước phân cấp phải > 0.");
+
+            // Tính khối lượng theo mặt hiện tại, không vẽ block (chỉ cập nhật trạng thái lô)
+            var calc = new MultiLotVolumeService().Run(new MultiLotInput
+            {
+                LotNames = input.LotNames ?? new List<string>(), DeleteOld = false, DrawGrid = false,
+                DrawCellBlocks = false, DrawNodeBlocks = false, DrawMerged = false, KeepLabelPositions = false,
+            }, context);
+
+            var heights = calc.Lots.SelectMany(l => l.Cells.Select(c => (Lot: l.AreaName, Cell: c, H: HeightColorMap.CellHeight(c)))).ToList();
+            double maxAbs = heights.Where(t => t.H.HasValue).Select(t => Math.Abs(t.H!.Value)).DefaultIfEmpty(0).Max();
+            double step = input.Step ?? HeightColorMap.AutoStep(maxAbs, n);
+            var res = new ColorMapResult { Step = step, Classes = HeightColorMap.Legend(step, n) };
+            foreach (var t in heights.Where(t => t.H.HasValue))
+                res.Classes.First(c => c.Index == HeightColorMap.Classify(t.H!.Value, step, n)).Count++;
+            int missing = heights.Count(t => !t.H.HasValue);
+            if (missing > 0) res.Notes.Add(missing + " ô thiếu cao độ, không tô.");
+            if (context.DryRun)
+            {
+                context.Info("Xem trước: tô " + (heights.Count - missing) + " ô, bước " + step.ToString("0.##", CultureInfo.InvariantCulture) + " m.");
+                return res;
+            }
+
+            SanNenDraw.EnsureRegApp(tr, db);
+            SanNenDraw.EnsureLayers(tr, db);
+            var names = calc.Lots.Select(l => l.AreaName).ToList();
+            SanNenDraw.DeleteTagged(tr, db, names, new[] { SanNenDraw.KindColorMap });
+            SanNenDraw.DeleteTagged(tr, db, new[] { "*" }, new[] { SanNenDraw.KindColorMap }); // chú giải cũ
+            var ids = new ObjectIdCollection();
+            var tp = new Autodesk.AutoCAD.Colors.Transparency((byte)Math.Round(255 * (100 - transp) / 100.0));
+            foreach (var t in heights.Where(t => t.H.HasValue && t.Cell.Vertices.Count >= 3))
+            {
+                int k = HeightColorMap.Classify(t.H!.Value, step, n);
+                var h = SanNenDraw.SolidHatch(tr, db, t.Cell.Vertices.Select(v => new Pt2(v.X, v.Y)).ToList(), (short)HeightColorMap.ColorOf(k, n), tp);
+                SanNenDraw.Tag(h, t.Lot, SanNenDraw.KindColorMap);
+                ids.Add(h.ObjectId);
+                res.Hatches++;
+            }
+            if (input.Legend && calc.Lots.Count > 0)
+            {
+                var all = calc.Lots.SelectMany(l => l.Cells.SelectMany(c => c.Vertices)).ToList();
+                if (all.Count > 0)
+                {
+                    double maxX = all.Max(v => v.X), maxY = all.Max(v => v.Y);
+                    double size = Math.Max(1, calc.CellSize * 0.4), gap = size * 0.25;
+                    var style = DrawingHelpers.EnsureUnicodeTextStyle(tr, db);
+                    double x0 = maxX + calc.CellSize, y = maxY;
+                    var title = DrawingHelpers.AddText(tr, db, "CHIỀU CAO ĐÀO ĐẮP TB CỦA Ô (m)", new Point3d(x0, y + size * 0.6, 0), size * 0.5,
+                                                       SanNenDraw.LayerColorMap, AttachmentPoint.BaseLeft, style);
+                    SanNenDraw.Tag((Entity)tr.GetObject(title, OpenMode.ForWrite), "*", SanNenDraw.KindColorMap);
+                    foreach (var c in res.Classes.AsEnumerable().Reverse())
+                    {
+                        var sq = new List<Pt2> { new Pt2(x0, y - size), new Pt2(x0 + size, y - size), new Pt2(x0 + size, y), new Pt2(x0, y) };
+                        var h = SanNenDraw.SolidHatch(tr, db, sq, (short)c.Color, tp);
+                        SanNenDraw.Tag(h, "*", SanNenDraw.KindColorMap);
+                        var txt = DrawingHelpers.AddText(tr, db, c.Label + " (" + c.Count + " ô)", new Point3d(x0 + size * 1.4, y - size * 0.5, 0), size * 0.45,
+                                                         SanNenDraw.LayerColorMap, AttachmentPoint.MiddleLeft, style);
+                        SanNenDraw.Tag((Entity)tr.GetObject(txt, OpenMode.ForWrite), "*", SanNenDraw.KindColorMap);
+                        y -= size + gap;
+                    }
+                }
+            }
+            // Hatch xuống dưới cùng để không che block ô, lưới
+            if (ids.Count > 0)
+            {
+                var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                var dot = (DrawOrderTable)tr.GetObject(ms.DrawOrderTableId, OpenMode.ForWrite);
+                dot.MoveToBottom(ids);
+            }
+            context.Info("Đã tô " + res.Hatches + " ô, bước " + step.ToString("0.##", CultureInfo.InvariantCulture) + " m (layer " + SanNenDraw.LayerColorMap + ").");
+            foreach (var x in res.Notes) context.Warn(x);
+            return res;
+        }
+    }
+}
+
+namespace YFaster.Civil3D.SanNen
+{
+    /// <summary>
+    /// YT_SN_BIENMAT: vẽ biên ngoài của mặt (TinSurface.ExtractBorder) thành polyline 2D khép kín, layer YT_SN_BIENMAT;
+    /// tùy chọn tạo lô theo biên lớn nhất để chỉ tính phần có mặt thiết kế.
+    /// </summary>
+    public sealed class SurfaceBorderService : CommandService<SurfaceBorderInput, SurfaceBorderResult>
+    {
+        public const string LayerBorder = "YT_SN_BIENMAT";
+        public override string CommandName => "YT_SN_BIENMAT";
+        public override CommandAccess Access => CommandAccess.Write;
+
+        protected override SurfaceBorderResult Execute(SurfaceBorderInput input, ServiceContext context)
+        {
+            var ctx = CivilHelpers.RequireContext(context, CommandName);
+            var tr = ctx.Transaction;
+            var db = ctx.Database;
+            var site = SiteStore.Load(tr, db);
+            string? name = string.IsNullOrWhiteSpace(input.SurfaceName) ? site.DesignSurfaceName : input.SurfaceName;
+            var s = CivilHelpers.RequireSurface(ctx, name, "cần lấy biên");
+            if (!(s is CivilDb.TinSurface tin)) throw new ServiceException("Mặt \"" + s.Name + "\" không phải TIN surface.");
+            if (!string.IsNullOrWhiteSpace(input.LotName) && site.FindLot(input.LotName) != null)
+                throw new ServiceException("Đã có lô \"" + input.LotName!.Trim() + "\".");
+
+            var res = new SurfaceBorderResult();
+            if (context.DryRun) { context.Info("Xem trước: vẽ biên mặt " + s.Name + "."); return res; }
+
+            tin.UpgradeOpen();
+            var extracted = tin.ExtractBorder(Autodesk.Civil.SurfaceExtractionSettingsType.Plan);
+            var rings = new List<List<Pt2>>();
+            foreach (ObjectId id in extracted)
+            {
+                var ent = (Entity)tr.GetObject(id, OpenMode.ForWrite);
+                var ring = new List<Pt2>();
+                if (ent is Polyline pl) for (int i = 0; i < pl.NumberOfVertices; i++) { var p = pl.GetPoint2dAt(i); ring.Add(new Pt2(p.X, p.Y)); }
+                else if (ent is Polyline3d p3)
+                    foreach (ObjectId vid in p3) { var v = (PolylineVertex3d)tr.GetObject(vid, OpenMode.ForRead); ring.Add(new Pt2(v.Position.X, v.Position.Y)); }
+                else if (ent is Polyline2d p2)
+                    foreach (ObjectId vid in p2) { var v = (Vertex2d)tr.GetObject(vid, OpenMode.ForRead); ring.Add(new Pt2(v.Position.X, v.Position.Y)); }
+                ent.Erase(); // đối tượng Civil 3D trích ra: thay bằng polyline 2D phẳng của tool
+                ring = Polygon2D.Normalize(ring);
+                if (ring.Count >= 3) rings.Add(ring);
+            }
+            if (rings.Count == 0) throw new ServiceException("Mặt \"" + s.Name + "\" không có biên (mặt rỗng?).");
+            DrawingHelpers.EnsureLayer(tr, db, LayerBorder, 30);
+            foreach (var ring in rings.OrderByDescending(r => Polygon2D.Area(r)))
+            {
+                var pl = new Polyline();
+                for (int i = 0; i < ring.Count; i++) pl.AddVertexAt(i, new Point2d(ring[i].X, ring[i].Y), 0, 0, 0);
+                pl.Closed = true;
+                pl.Layer = LayerBorder;
+                DrawingHelpers.AddToModelSpace(tr, db, pl);
+                res.Handles.Add(pl.Handle.ToString());
+                res.Areas.Add(Polygon2D.Area(ring));
+            }
+            context.Info("Đã vẽ " + rings.Count + " biên của mặt " + s.Name + " (layer " + LayerBorder + "), lớn nhất "
+                         + res.Areas[0].ToString("N2", CultureInfo.CurrentCulture) + " m².");
+            if (!string.IsNullOrWhiteSpace(input.LotName))
+            {
+                var lot = new SanNenLot { Name = input.LotName!.Trim(), BoundaryHandle = res.Handles[0] };
+                if (!string.Equals(s.Name, site.DesignSurfaceName, StringComparison.OrdinalIgnoreCase)) lot.DesignSurfaceName = s.Name;
+                site.Lots.Add(lot);
+                SiteStore.Save(tr, db, site);
+                res.LotName = lot.Name;
+                context.Info("Đã tạo lô " + lot.Name + " theo biên mặt " + s.Name + ".");
+            }
+            return res;
+        }
+    }
+}

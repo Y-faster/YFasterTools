@@ -17,11 +17,11 @@ namespace YFaster.Civil3D.SanNen
     internal static class SanNenDraw
     {
         public const string App = "YT_SN";
-        public const string KindGrid = "LUOI", KindCell = "O", KindNode = "NUT", KindMerged = "GHEP", KindTable = "BANG", KindZero = "PHANCACH", KindLabel = "NHAN";
+        public const string KindGrid = "LUOI", KindCell = "O", KindNode = "NUT", KindMerged = "GHEP", KindTable = "BANG", KindZero = "PHANCACH", KindLabel = "NHAN", KindColorMap = "TOMAU";
         public const string BlockCell = "YT_SN_O", BlockNode = "YT_SN_NUT", BlockLabel = "YT_SN_NHANRANH2";
         public const string LayerGrid = "YT_SN_LUOI", LayerCell = "YT_SN_O", LayerNode = "YT_SN_NUT", LayerMerged = "YT_SN_GHEP",
                             LayerTable = "YT_SN_BANG", LayerTn = "YT_SN_TN", LayerTk = "YT_SN_TK", LayerCc = "YT_SN_CC", LayerZero = "YT_SN_PHANCACH",
-                            LayerLabel = "YT_SN_NHAN";
+                            LayerLabel = "YT_SN_NHAN", LayerColorMap = "YT_SN_TOMAU";
         public const short ColorCut = 1, ColorFill = 2;
 
         public static void EnsureRegApp(Transaction tr, Database db)
@@ -40,6 +40,27 @@ namespace YFaster.Civil3D.SanNen
                 new TypedValue((int)DxfCode.ExtendedDataRegAppName, App),
                 new TypedValue((int)DxfCode.ExtendedDataAsciiString, lot),
                 new TypedValue((int)DxfCode.ExtendedDataAsciiString, kind));
+        }
+
+        /// <summary>Hatch SOLID một đa giác (layer YT_SN_TOMAU), màu ACI, độ trong suốt cho trước.</summary>
+        public static Hatch SolidHatch(Transaction tr, Database db, IReadOnlyList<Pt2> ring, short color, Autodesk.AutoCAD.Colors.Transparency transparency)
+        {
+            var h = new Hatch();
+            h.SetDatabaseDefaults(db);
+            h.Layer = LayerColorMap;
+            h.ColorIndex = color;
+            h.Transparency = transparency;
+            DrawingHelpers.AddToModelSpace(tr, db, h);
+            h.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
+            h.Associative = false;
+            var pts = new Point2dCollection();
+            var bul = new DoubleCollection();
+            foreach (var p in ring) { pts.Add(new Point2d(p.X, p.Y)); bul.Add(0); }
+            pts.Add(new Point2d(ring[0].X, ring[0].Y));
+            bul.Add(0);
+            h.AppendLoop(HatchLoopTypes.Outermost, pts, bul);
+            h.EvaluateHatch(true);
+            return h;
         }
 
         /// <summary>Gắn XData kèm khóa vị trí (mm) của điểm, dùng cho nhãn ranh lô để giữ vị trí nhãn đã kéo khi vẽ lại.</summary>
@@ -129,6 +150,7 @@ namespace YFaster.Civil3D.SanNen
             DrawingHelpers.EnsureLayer(tr, db, LayerCc, 4);
             DrawingHelpers.EnsureLayer(tr, db, LayerZero, 6);
             DrawingHelpers.EnsureLayer(tr, db, LayerLabel, 7);
+            DrawingHelpers.EnsureLayer(tr, db, LayerColorMap, 7);
         }
 
         /// <summary>
@@ -343,6 +365,7 @@ namespace YFaster.Civil3D.SanNen
                 SanNenObjectKind.Nut => KindNode,
                 SanNenObjectKind.Ghep => KindMerged,
                 SanNenObjectKind.Nhan => KindLabel,
+                SanNenObjectKind.ToMau => KindColorMap,
                 _ => KindZero,
             };
 

@@ -22,6 +22,12 @@ namespace YFaster.Core.SanNen
         public IReadOnlyList<Pt2> Boundary { get; }
         public ElevationSampler Design { get; }
         public string? DesignName { get; }
+
+        /// <summary>Độ dày bóc hữu cơ (m): mặt tự nhiên hạ xuống trước khi tính đào đắp.</summary>
+        public double StripDepth { get; set; }
+
+        /// <summary>Độ dày vét bùn (m), hạ tiếp sau bóc hữu cơ.</summary>
+        public double MuckDepth { get; set; }
     }
 
     /// <summary>
@@ -67,10 +73,16 @@ namespace YFaster.Core.SanNen
             for (int k = 0; k < lots.Count; k++)
             {
                 var lg = lots[k];
+                if (lg.StripDepth < 0 || lg.MuckDepth < 0) { res.Notes.Add("Lô " + lg.Lot.Name + ": độ dày bóc/vét phải ≥ 0."); continue; }
+                // Bóc hữu cơ, vét bùn: đào đắp tính từ mặt tự nhiên sau khi bóc (hạ đều một lớp t), khối lượng bóc tính riêng
+                double t = lg.StripDepth + lg.MuckDepth;
+                ElevationSampler exLot = t > 0
+                    ? (u, v) => { var z = existingLocal(u, v); return z.HasValue ? z.Value - t : (double?)null; }
+                    : existingLocal;
                 GridVolumeResult r;
                 try
                 {
-                    r = GridVolumeCalculator.Compute(local[k], site.CellSize, true, site.Method, existingLocal, Wrap(lg.Design),
+                    r = GridVolumeCalculator.Compute(local[k], site.CellSize, true, site.Method, exLot, Wrap(lg.Design),
                                                      site.MergeBelowPercent, lg.Lot.Name.Trim(), lg.Lot.ManualMerges, grid);
                 }
                 catch (ArgumentException ex)
@@ -80,6 +92,12 @@ namespace YFaster.Core.SanNen
                 }
                 ToWorld(r, frame);
                 r.DesignSurfaceName = lg.DesignName;
+                r.StripDepth = lg.StripDepth;
+                r.MuckDepth = lg.MuckDepth;
+                r.StripVolume = r.ComputedArea * lg.StripDepth;
+                r.MuckVolume = r.ComputedArea * lg.MuckDepth;
+                if (t > 0)
+                    r.Notes.Add("Cao độ tự nhiên trên block nút/bảng là sau bóc " + (lg.StripDepth + lg.MuckDepth).ToString("0.###", CultureInfo.InvariantCulture) + " m.");
                 foreach (var n in r.Notes) res.Notes.Add("Lô " + r.AreaName + ": " + n);
                 res.Lots.Add(r);
             }
@@ -89,6 +107,8 @@ namespace YFaster.Core.SanNen
             res.TotalFill = res.Lots.Sum(l => l.TotalFill);
             res.TotalCut = res.Lots.Sum(l => l.TotalCut);
             res.Balance = res.TotalFill - res.TotalCut;
+            res.TotalStrip = res.Lots.Sum(l => l.StripVolume);
+            res.TotalMuck = res.Lots.Sum(l => l.MuckVolume);
             return res;
         }
 
@@ -290,20 +310,29 @@ namespace YFaster.Core.SanNen
         {
             if (r == null) throw new ArgumentNullException(nameof(r));
             int d = decimals ?? r.Decimals;
-            var t = new TableData("BẢNG TỔNG HỢP KHỐI LƯỢNG", new[]
-            {
-                "STT", "TÊN LÔ", "DIỆN TÍCH ĐẮP (M2)", "KHỐI LƯỢNG ĐẮP (M3)", "DIỆN TÍCH ĐÀO (M2)", "KHỐI LƯỢNG ĐÀO (M3)",
-            });
-            foreach (int c in new[] { 2, 3, 4, 5 }) t.NumericColumns.Add(c);
-            double sfa = 0, sf = 0, sca = 0, sc = 0;
+            // Cột bóc hữu cơ / vét bùn chỉ thêm khi có lô dùng (bảng mẫu của đơn vị giữ nguyên khi không bóc)
+            bool strip = r.Lots.Any(l => l.StripVolume > 0), muck = r.Lots.Any(l => l.MuckVolume > 0);
+            var head = new List<string> { "STT", "TÊN LÔ", "DIỆN TÍCH ĐẮP (M2)", "KHỐI LƯỢNG ĐẮP (M3)", "DIỆN TÍCH ĐÀO (M2)", "KHỐI LƯỢNG ĐÀO (M3)" };
+            if (strip) head.Add("KL BÓC HỮU CƠ (M3)");
+            if (muck) head.Add("KL VÉT BÙN (M3)");
+            var t = new TableData("BẢNG TỔNG HỢP KHỐI LƯỢNG", head.ToArray());
+            for (int c = 2; c < head.Count; c++) t.NumericColumns.Add(c);
+            double sfa = 0, sf = 0, sca = 0, sc = 0, ss = 0, sm = 0;
             for (int k = 0; k < r.Lots.Count; k++)
             {
                 var l = r.Lots[k];
                 double fa = Round(l.TotalFillArea, d), fv = Round(l.TotalFill, d), ca = Round(l.TotalCutArea, d), cv = Round(l.TotalCut, d);
-                sfa += fa; sf += fv; sca += ca; sc += cv;
-                t.AddRow((k + 1).ToString(CultureInfo.InvariantCulture), l.AreaName, F(fa, d), F(fv, d), F(ca, d), F(cv, d));
+                double sv = Round(l.StripVolume, d), mv = Round(l.MuckVolume, d);
+                sfa += fa; sf += fv; sca += ca; sc += cv; ss += sv; sm += mv;
+                var row = new List<string> { (k + 1).ToString(CultureInfo.InvariantCulture), l.AreaName, F(fa, d), F(fv, d), F(ca, d), F(cv, d) };
+                if (strip) row.Add(F(sv, d));
+                if (muck) row.Add(F(mv, d));
+                t.AddRow(row.ToArray());
             }
-            t.AddRow("TỔNG", string.Empty, F(sfa, d), F(sf, d), F(sca, d), F(sc, d));
+            var tot = new List<string> { "TỔNG", string.Empty, F(sfa, d), F(sf, d), F(sca, d), F(sc, d) };
+            if (strip) tot.Add(F(ss, d));
+            if (muck) tot.Add(F(sm, d));
+            t.AddRow(tot.ToArray());
             t.TotalRowIndex = t.Rows.Count - 1;
             t.Merges.Add(new TableMerge(t.TotalRowIndex, 0, 1, 2));
             return t;
@@ -353,6 +382,31 @@ namespace YFaster.Core.SanNen
         /// Sổ Excel nhiều lô: sheet "TONG HOP" (theo lô), "THEO COT" (theo cột lưới), rồi mỗi lô một sheet
         /// "BẢNG THỐNG KÊ CHI TIẾT" theo mẫu. Cột/hàng TỔNG dùng công thức SUM.
         /// </summary>
+        /// <summary>
+        /// Bảng so sánh với Volume Surface của Civil 3D (chỉ các lô có kiểm tra chéo); null nếu không có lô nào.
+        /// Chênh % = (tool − Civil 3D) / Civil 3D.
+        /// </summary>
+        public static TableData? CrossCheckTable(MultiLotResult r, int? decimals = null)
+        {
+            if (r == null) throw new ArgumentNullException(nameof(r));
+            var lots = r.Lots.Where(l => l.CheckFill.HasValue && l.CheckCut.HasValue).ToList();
+            if (lots.Count == 0) return null;
+            int d = decimals ?? r.Decimals;
+            var t = new TableData("KIỂM TRA CHÉO VỚI VOLUME SURFACE CIVIL 3D", new[]
+            {
+                "TÊN LÔ", "ĐẮP TOOL (M3)", "ĐẮP C3D (M3)", "CHÊNH ĐẮP (%)", "ĐÀO TOOL (M3)", "ĐÀO C3D (M3)", "CHÊNH ĐÀO (%)",
+            });
+            for (int c = 1; c <= 6; c++) t.NumericColumns.Add(c);
+            foreach (var l in lots)
+                t.AddRow(l.AreaName, F(l.TotalFill, d), F(l.CheckFill!.Value, d), Pct(l.TotalFill, l.CheckFill.Value),
+                         F(l.TotalCut, d), F(l.CheckCut!.Value, d), Pct(l.TotalCut, l.CheckCut.Value));
+            return t;
+        }
+
+        /// <summary>(a − b) / b theo %, 2 chữ số; b ≈ 0 → "-".</summary>
+        public static string Pct(double tool, double reference)
+            => Math.Abs(reference) < 1e-9 ? "-" : ((tool - reference) / reference * 100).ToString("0.00", CultureInfo.InvariantCulture);
+
         public static XlsxWorkbook ToWorkbook(MultiLotResult r, int? decimals = null)
         {
             if (r == null) throw new ArgumentNullException(nameof(r));
@@ -360,12 +414,14 @@ namespace YFaster.Core.SanNen
             var wb = new XlsxWorkbook();
             WriteTableSheet(wb.AddSheet("TONG HOP"), LotSummaryTable(r, d), d, sumColumnTotals: true);
             WriteTableSheet(wb.AddSheet("THEO COT"), ColumnTable(r, d), d, sumColumnTotals: false);
+            var cc = CrossCheckTable(r, d);
+            if (cc != null) WriteTableSheet(wb.AddSheet("KIEM TRA C3D"), cc, d, sumColumnTotals: false, rowTotalColumn: false);
             foreach (var l in r.Lots) GridVolumeCalculator.AddDetailSheet(wb, l, l.AreaName, d);
             return wb;
         }
 
         /// <summary>Ghi một TableData vào sheet: tiêu đề gộp, hàng tiêu đề, số dạng số, tổng bằng công thức SUM.</summary>
-        public static void WriteTableSheet(XlsxSheet sh, TableData t, int decimals, bool sumColumnTotals)
+        public static void WriteTableSheet(XlsxSheet sh, TableData t, int decimals, bool sumColumnTotals, bool rowTotalColumn = true)
         {
             string fmt = GridVolumeCalculator.NumberFormat(decimals);
             var thin = XlsxStyle.Default.WithAlign(XlsxHAlign.Center, true).WithBorder(XlsxBorderStyle.Thin);
@@ -395,7 +451,7 @@ namespace YFaster.Core.SanNen
                         sh.SetFormula(row, c, "=SUM(" + col + (first + 1).ToString(CultureInfo.InvariantCulture) + ":" + col + row.ToString(CultureInfo.InvariantCulture) + ")",
                                       double.Parse(s, CultureInfo.InvariantCulture), st);
                     }
-                    else if (!sumColumnTotals && numeric && c == last && last >= 2)
+                    else if (!sumColumnTotals && rowTotalColumn && numeric && c == last && last >= 2)
                     {
                         // Cột TỔNG theo hàng (bảng theo cột lưới)
                         string r1 = XlsxWorkbook.ColumnName(1) + (row + 1).ToString(CultureInfo.InvariantCulture);

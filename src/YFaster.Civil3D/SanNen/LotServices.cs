@@ -165,6 +165,9 @@ namespace YFaster.Civil3D.SanNen
             if (site.Lots.Count == 0) throw new ServiceException("Chưa có lô nào. Chạy YT_SN_LO rồi YT_SN_LUOI trước.");
             if (string.IsNullOrWhiteSpace(site.ExistingSurfaceName)) throw new ServiceException("Chưa chọn mặt tự nhiên. Chạy YT_SN_LUOI trước.");
             if (input.Decimals.HasValue && (input.Decimals.Value < 0 || input.Decimals.Value > 6)) throw new ServiceException("Số chữ số thập phân 0..6.");
+            if ((input.StripDepth ?? 0) < 0 || (input.MuckDepth ?? 0) < 0) throw new ServiceException("Độ dày bóc hữu cơ, vét bùn phải ≥ 0.");
+            if (input.StripDepth.HasValue) site.StripDepth = input.StripDepth.Value;
+            if (input.MuckDepth.HasValue) site.MuckDepth = input.MuckDepth.Value;
 
             var lots = input.LotNames == null || input.LotNames.Count == 0
                 ? site.Lots.ToList()
@@ -178,7 +181,11 @@ namespace YFaster.Civil3D.SanNen
                 var b = DrawingHelpers.ReadClosedBoundary(tr, DrawingHelpers.FromHandle(db, l.BoundaryHandle, "ranh lô " + l.Name));
                 bounds[l.Name] = b;
                 var (design, designName) = LotDesign(ctx, site, l);
-                geo.Add(new LotGeometry(l, b, design, designName));
+                geo.Add(new LotGeometry(l, b, design, designName)
+                {
+                    StripDepth = l.StripDepth ?? site.StripDepth,
+                    MuckDepth = l.MuckDepth ?? site.MuckDepth,
+                });
             }
 
             var calcSite = new SanNenSite
@@ -202,7 +209,10 @@ namespace YFaster.Civil3D.SanNen
             }
 
             string summary = res.Lots.Count + " lô, " + res.Lots.Sum(l => l.Cells.Count) + " ô: đắp " + F(res.TotalFill) + " m³, đào "
-                             + F(res.TotalCut) + " m³, đắp − đào " + F(res.Balance) + " m³.";
+                             + F(res.TotalCut) + " m³, đắp − đào " + F(res.Balance) + " m³."
+                             + (res.TotalStrip > 0 ? " Bóc hữu cơ " + F(res.TotalStrip) + " m³." : string.Empty)
+                             + (res.TotalMuck > 0 ? " Vét bùn " + F(res.TotalMuck) + " m³." : string.Empty);
+            if (input.CrossCheck && !context.DryRun) VolumeCrossCheck.Run(ctx, site, lots, bounds, res, context);
             if (context.DryRun)
             {
                 context.Info("Xem trước: " + summary + " Không vẽ, không ghi tệp.");

@@ -75,6 +75,7 @@ namespace YFaster.Civil3D.SanNen
                 {
                     Name = old.Name, BoundaryHandle = old.BoundaryHandle, DesignSurfaceName = old.DesignSurfaceName,
                     DesignElevation = old.DesignElevation, ManualMerges = old.ManualMerges.ToList(),
+                    StripDepth = old.StripDepth, MuckDepth = old.MuckDepth,
                 };
                 bool? reb = Prompts.YesNo(ed, "Chọn lại ranh lô?", false);
                 if (reb == null) return;
@@ -89,6 +90,10 @@ namespace YFaster.Civil3D.SanNen
                 if (merges == null) return;
                 lot.ManualMerges = merges.Trim() == "-" ? new List<string>()
                     : merges.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+                if (!AskDepth(ed, "Bóc hữu cơ riêng của lô (m; \"-\" = theo chung " + Fmt(site.StripDepth) + ")", lot.StripDepth, out var sd)) return;
+                if (!AskDepth(ed, "Vét bùn riêng của lô (m; \"-\" = theo chung " + Fmt(site.MuckDepth) + ")", lot.MuckDepth, out var md)) return;
+                lot.StripDepth = sd;
+                lot.MuckDepth = md;
                 input.Action = LotAction.Sua;
                 input.Lot = lot;
             }
@@ -199,7 +204,10 @@ namespace YFaster.Civil3D.SanNen
                 + "DeleteOld: xóa block ô, block nút, viền ô ghép (và lưới nếu DrawGrid) mà tool đã vẽ cho các lô này rồi vẽ lại. "
                 + "Block YT_SN_O: TenO, DienTich, KhoiLuong (ròng = đắp − đào, màu đỏ khi đào, vàng khi đắp), Caodotrungbinh. Block YT_SN_NUT: "
                 + "CDTN, CDTK, ChenhCao tại nút lưới trong lô. ExcelPath: sheet TONG HOP, THEO COT và mỗi lô một sheet chi tiết theo mẫu. "
-                + "InsertTables: chèn bảng tổng hợp theo lô và bảng khối lượng theo cột lưới tại TableX, TableY. Ghi vào bản vẽ.",
+                + "InsertTables: chèn bảng tổng hợp theo lô và bảng khối lượng theo cột lưới tại TableX, TableY. "
+                + "StripDepth/MuckDepth (m, người dùng nhập; lô có thể ghi đè): hạ mặt TN một lớp trước khi tính đào đắp, khối lượng bóc/vét = "
+                + "diện tích đã tính × độ dày (thêm cột trong bảng tổng hợp). CrossCheck: so đào/đắp từng lô với TIN Volume Surface tạm "
+                + "của Civil 3D trong ranh lô, báo % chênh, thêm sheet KIEM TRA C3D. Ghi vào bản vẽ.",
             Access = CommandAccess.Write,
             Service = typeof(MultiLotVolumeService))]
         public void KhoiLuong()
@@ -231,6 +239,15 @@ namespace YFaster.Civil3D.SanNen
             bool? del = Prompts.YesNo(ed, "Xóa kết quả cũ của các lô này trước khi vẽ?", true);
             if (del == null) return;
             input.DeleteOld = del.Value;
+            double? strip = Prompts.Double(ed, "Độ dày bóc hữu cơ chung (m, 0 = không bóc)", site.StripDepth, false, out bool c1);
+            if (c1 || !strip.HasValue) return;
+            double? muck = Prompts.Double(ed, "Độ dày vét bùn chung (m, 0 = không vét)", site.MuckDepth, false, out bool c2);
+            if (c2 || !muck.HasValue) return;
+            input.StripDepth = strip.Value;
+            input.MuckDepth = muck.Value;
+            bool? cc = Prompts.YesNo(ed, "So với Volume Surface của Civil 3D (kiểm tra chéo)?", false);
+            if (cc == null) return;
+            input.CrossCheck = cc.Value;
 
             var res = KhaoSatCommands.Run(ed, "YT_SN_KHOILUONG", () => ServiceRunner.Run(new MultiLotVolumeService(), input));
             if (res == null) return;
@@ -251,6 +268,23 @@ namespace YFaster.Civil3D.SanNen
             if (ed == null) return;
             var res = KhaoSatCommands.Run(ed, "YT_SN_TINHLAI", () => ServiceRunner.Run(new RecomputeService(), new RecomputeInput()));
             if (res != null) ShowSummary(res);
+        }
+
+        private static string Fmt(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+        /// <summary>Độ dày riêng của lô: số ≥ 0, "-" = theo thiết lập chung (null). Esc → false.</summary>
+        private static bool AskDepth(Editor ed, string message, double? current, out double? value)
+        {
+            value = current;
+            while (true)
+            {
+                string? s = Prompts.Text(ed, message, current.HasValue ? Fmt(current.Value) : "-");
+                if (s == null) return false;
+                s = s.Trim();
+                if (s == "-") { value = null; return true; }
+                if (double.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v >= 0) { value = v; return true; }
+                ed.WriteMessage("\n[YFaster] Nhập số ≥ 0 hoặc \"-\".");
+            }
         }
 
         /// <summary>Bảng tổng hợp theo lô: Excel nhiều sheet, chèn bảng CAD; sau đó hỏi chèn thêm bảng theo cột lưới.</summary>
