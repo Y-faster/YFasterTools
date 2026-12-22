@@ -1,14 +1,14 @@
 # Đặc tả 5 lệnh P1 còn thiếu
 
-Trạng thái (22/12/2026): **chờ Yan duyệt**, chưa viết code.
+Trạng thái (22/12/2026): **chờ Yan duyệt 4 lệnh**, `YT_SN_CAOTK` chuyển P2, chưa viết code.
 
 ## Tóm tắt
 
-Đề xuất làm 5 lệnh trong 3 PR: San nền, Cấp điện, Cấp nước. Chưa viết code; bản này chờ Yan duyệt và trả lời 5 câu hỏi còn lại ở cuối.
+Đợt này làm 4 lệnh trong 2 PR: Cấp điện và Cấp nước. `YT_SN_CAOTK` chuyển xuống P2 (Yan chốt 22/12/2026). Chưa viết code; còn chờ Yan duyệt 4 lệnh này và trả lời 4 câu hỏi còn lại ở cuối.
 
 | Lệnh | Kết quả người dùng nhận được | Ghi bản vẽ | Phụ thuộc |
 | --- | --- | --- | --- |
-| `YT_SN_CAOTK` | Mặt thiết kế (TIN Surface) cho từng lô, tự gán vào lô để tính khối lượng | Có | Không, chỉ cần `main` |
+| `YT_SN_CAOTK` | Chuyển P2, không làm đợt này. Mặt thiết kế (TIN Surface) cho từng lô | Có | Không, chỉ cần `main` |
 | `YT_CD_COT` | Cột đèn, cột điện rải theo tuyến, đánh số, bảng tọa độ | Có | Không, chỉ cần `main` |
 | `YT_CD_CAP` | Chiều dài cáp có dự phòng, tổng hợp theo loại và tiết diện | Chỉ khi gán loại cáp | Khai báo cột, tủ dùng chung với `YT_CD_COT` |
 | `YT_CD_THONGKE` | Bảng cột, đèn, tủ, móng, tiếp địa, công suất | Không | Bộ đếm block của PR 7 |
@@ -20,6 +20,8 @@ Hai điểm khác với mô tả ngắn trong kế hoạch 11/12:
 - **`YT_CD_CAP` và `YT_CD_THONGKE` chạy được cả trên AutoCAD thuần**, vì chỉ cần polyline và block. Nút lệnh vẫn nằm ở panel Cấp điện; trong AutoCAD thuần thì gõ tên lệnh.
 
 ## YT\_SN\_CAOTK: tạo mặt thiết kế
+
+**Đã chuyển xuống P2 (Yan chốt 22/12/2026).** Lô san phẳng, mặt thiết kế chung và cao độ dạng chữ hoặc điểm đã có lệnh khác xử lý. Lệnh này chỉ thật sự có ích khi nhiều lô dốc theo hướng riêng. Nội dung dưới đây giữ lại để dùng khi mở P2.
 
 Lệnh tạo TIN Surface thật cho một hoặc nhiều lô đã khai báo bằng `YT_SN_LO`, rồi gán mặt đó làm mặt thiết kế riêng của lô. Hiện lô chỉ nhận mặt có sẵn hoặc cốt san phẳng; mặt dốc phải dựng tay.
 
@@ -149,17 +151,16 @@ Block chưa khai báo hiện ở nhóm **Chưa khai báo**, để người dùng
 
 ## Triển khai và nghiệm thu
 
-Viết code sau khi phát hành v0.5, theo thứ tự đang đề xuất: PR 6, PR 9, PR 7, v0.5. Nếu cần sớm hơn, `YT_SN_CAOTK` và `YT_CD_COT` tách làm trước được vì không chờ PR nào.
+Viết code sau khi phát hành v0.5, theo thứ tự đang đề xuất: PR 6, PR 9, PR 7, v0.5. Nếu cần sớm hơn, `YT_CD_COT` tách làm trước được vì không chờ PR nào.
 
 | PR | Nội dung | Điều kiện bắt đầu |
 | --- | --- | --- |
-| A. San nền | `YT_SN_CAOTK` | Đặc tả được duyệt |
-| B. Cấp điện | Bảng khai báo thiết bị, rồi `YT_CD_COT`, `YT_CD_CAP`, `YT_CD_THONGKE` | PR 7 đã merge |
-| C. Cấp nước | Đọc thử Pressure Network, rồi `YT_CN_THONGKE` | PR 6 đã merge; A hoặc B đã merge |
+| Cấp điện | Bảng khai báo thiết bị, rồi `YT_CD_COT`, `YT_CD_CAP`, `YT_CD_THONGKE` | Đặc tả được duyệt, PR 7 đã merge |
+| Cấp nước | Đọc thử Pressure Network, rồi `YT_CN_THONGKE` | Đặc tả được duyệt, PR 6 đã merge |
 
-A và B chạy song song. C chờ để không quá 2 PR cùng đợi thử.
+Hai PR chạy song song, đúng giới hạn 2 PR cùng đợi thử.
 
-### Quy tắc chung cho cả 5 lệnh
+### Quy tắc chung cho cả 4 lệnh
 
 - Hộp thoại không khóa Civil 3D, dùng khung giao diện chung của PR 9.
 - Xuất Excel có thanh tiến trình, báo xong và hỏi mở tệp.
@@ -180,8 +181,8 @@ Câu nào chưa trả lời thì làm theo cột mặc định.
 
 | # | Câu hỏi | Mặc định nếu chưa trả lời | Ảnh hưởng |
 | --- | --- | --- | --- |
-| 1 | Mạng cấp nước của đơn vị dựng bằng Pressure Network hay polyline và block 2D? | Đã chốt 22/12: Pressure Network | PR C bỏ phần đọc polyline và block 2D |
-| 2 | Cao độ thiết kế san nền thường có ở dạng nào: COGO point, chữ, block nút, Feature Line? | COGO point, chữ, Feature Line, 3D polyline | Vừa: thêm block nút thì thêm một bộ đọc |
+| 1 | Mạng cấp nước của đơn vị dựng bằng Pressure Network hay polyline và block 2D? | Đã chốt 22/12: Pressure Network | PR Cấp nước bỏ phần đọc polyline và block 2D |
+| 2 | Cao độ thiết kế san nền thường có ở dạng nào: COGO point, chữ, block nút, Feature Line? | Hoãn, hỏi lại khi mở YT\_SN\_CAOTK ở P2 | Vừa: thêm block nút thì thêm một bộ đọc |
 | 3 | Có mẫu bảng thống kê cấp nước và cấp điện không? | Dùng các cột trong đặc tả | Vừa: sửa bảng sau khi viết tốn thêm một vòng thử |
 | 4 | Bước cột: chia đều hay cố định? | Chia đều, không vượt bước nhập | Nhỏ, đổi được trong hộp thoại |
 | 5 | Tên cột theo mẫu nào? | `{tuyen}-{so:00}`, hai bên đánh liền | Nhỏ, đổi được trong hộp thoại |
