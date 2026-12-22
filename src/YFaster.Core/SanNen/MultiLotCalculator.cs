@@ -98,6 +98,10 @@ namespace YFaster.Core.SanNen
                 r.MuckVolume = r.ComputedArea * lg.MuckDepth;
                 if (t > 0)
                     r.Notes.Add("Cao độ tự nhiên trên block nút/bảng là sau bóc " + (lg.StripDepth + lg.MuckDepth).ToString("0.###", CultureInfo.InvariantCulture) + " m.");
+                var zero = ZeroElevationCells(r);
+                if (zero.Count > 0)
+                    r.Notes.Add("CẢNH BÁO: " + zero.Count + " ô có đỉnh cao độ 0 trong khi mặt quanh đó cao hơn nhiều (thường do điểm/đường Z = 0 lẫn vào mặt): "
+                                + string.Join(", ", zero.Take(10)) + (zero.Count > 10 ? ", …" : "") + ". Kiểm tra Definition của mặt.");
                 foreach (var n in r.Notes) res.Notes.Add("Lô " + r.AreaName + ": " + n);
                 res.Lots.Add(r);
             }
@@ -374,6 +378,24 @@ namespace YFaster.Core.SanNen
                 t.AddRow(vals.ToArray());
             }
             return t;
+        }
+
+        /// <summary>
+        /// Ô có đỉnh CDTN hoặc CDTK bằng 0 (|z| &lt; 0,5 mm) trong khi trung vị cao độ của lô &gt; 1 m: gần như chắc chắn là dữ liệu mặt lỗi.
+        /// </summary>
+        public static List<string> ZeroElevationCells(GridVolumeResult r)
+        {
+            var list = new List<string>();
+            if (r == null) return list;
+            List<double> All(Func<CellVertex, double?> f) => r.Cells.SelectMany(c => c.Vertices).Select(f).Where(z => z.HasValue).Select(z => z!.Value).OrderBy(z => z).ToList();
+            double Median(List<double> v) => v.Count == 0 ? 0 : v[v.Count / 2];
+            bool exHigh = Median(All(v => v.ExistingZ)) > 1, deHigh = Median(All(v => v.DesignZ)) > 1;
+            if (!exHigh && !deHigh) return list;
+            foreach (var c in r.Cells)
+                if (c.Vertices.Any(v => (exHigh && v.ExistingZ.HasValue && Math.Abs(v.ExistingZ.Value) < 0.0005)
+                                     || (deHigh && v.DesignZ.HasValue && Math.Abs(v.DesignZ.Value) < 0.0005)))
+                    list.Add(c.Name);
+            return list;
         }
 
         private static double Round(double v, int d) => Math.Round(v, d, MidpointRounding.AwayFromZero);

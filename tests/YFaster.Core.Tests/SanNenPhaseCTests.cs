@@ -145,5 +145,18 @@ namespace YFaster.Core.Tests
         {
             Assert.Equal(-1, HeightColorMap.Classify(0, 0.5, 5));
         }
+
+        [Fact]
+        public void ZeroDesignVertex_IsFlagged()
+        {
+            var r = new GridVolumeResult();
+            for (int k = 0; k < 3; k++)
+            {
+                var c = new GridCell { Name = "H1:C" + (k + 1) };
+                for (int v = 0; v < 4; v++) c.Vertices.Add(new CellVertex { ExistingZ = 20, DesignZ = (k == 1 && v == 0) ? 0 : 19.5 });
+                r.Cells.Add(c);
+            }
+            Assert.Equal(new[] { "H1:C2" }, MultiLotCalculator.ZeroElevationCells(r));
+        }
     }
 }
