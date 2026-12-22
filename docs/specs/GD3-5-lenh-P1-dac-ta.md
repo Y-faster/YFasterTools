@@ -4,7 +4,7 @@ Trạng thái (22/12/2026): **chờ Yan duyệt**, chưa viết code.
 
 ## Tóm tắt
 
-Đề xuất làm 5 lệnh trong 3 PR: San nền, Cấp điện, Cấp nước. Chưa viết code; bản này chờ Yan duyệt và trả lời 6 câu hỏi ở cuối.
+Đề xuất làm 5 lệnh trong 3 PR: San nền, Cấp điện, Cấp nước. Chưa viết code; bản này chờ Yan duyệt và trả lời 5 câu hỏi còn lại ở cuối.
 
 | Lệnh | Kết quả người dùng nhận được | Ghi bản vẽ | Phụ thuộc |
 | --- | --- | --- | --- |
@@ -14,9 +14,8 @@ Trạng thái (22/12/2026): **chờ Yan duyệt**, chưa viết code.
 | `YT_CD_THONGKE` | Bảng cột, đèn, tủ, móng, tiếp địa, công suất | Không | Bộ đếm block của PR 7 |
 | `YT_CN_THONGKE` | Bảng ống, phụ kiện, van, trụ cứu hỏa, khối lượng hào | Không | Phần tính hào của PR 6 |
 
-Ba điểm khác với mô tả ngắn trong kế hoạch 11/12:
+Hai điểm khác với mô tả ngắn trong kế hoạch 11/12:
 
-- **Cấp nước đọc thêm polyline và block**, không chỉ Pressure Network. Bản vẽ 2D không có Pressure Network thì lệnh theo kế hoạch gốc không dùng được.
 - **Khoảng cách cột đo trên hàng cột**, không đo trên tim tuyến. Tim cong R = 50 m, cột cách tim 8 m, bước 30 m trên tim: thực tế là 34,8 m ở phía lưng và 25,2 m ở phía bụng.
 - **`YT_CD_CAP` và `YT_CD_THONGKE` chạy được cả trên AutoCAD thuần**, vì chỉ cần polyline và block. Nút lệnh vẫn nằm ở panel Cấp điện; trong AutoCAD thuần thì gõ tên lệnh.
 
@@ -60,14 +59,11 @@ Lệnh tạo TIN Surface thật cho một hoặc nhiều lô đã khai báo bằ
 
 Lệnh đọc mạng cấp nước và xuất một tệp Excel 4 sheet; không sửa bản vẽ.
 
-### Hai nguồn dữ liệu
+### Nguồn dữ liệu
 
-| Nguồn | Ống | Phụ kiện, van, trụ |
-| --- | --- | --- |
-| Pressure Network của Civil 3D | Pressure Pipe | Fitting, Appurtenance |
-| Bản vẽ 2D | Polyline, đường kính và vật liệu khai báo theo layer | Block, khai báo theo tên block |
+Lệnh chỉ đọc Pressure Network của Civil 3D (Yan chốt 22/12/2026): ống từ Pressure Pipe, phụ kiện từ Fitting, van và trụ từ Appurtenance. Không đọc polyline và block 2D.
 
-Mỗi lần chạy chọn một nguồn cho mỗi mạng, để không đếm trùng khi bản vẽ có cả hai.
+Người dùng chọn một hoặc nhiều mạng trong bản vẽ; mặc định là mọi mạng.
 
 ### Bảng xuất ra
 
@@ -83,7 +79,7 @@ Mỗi lần chạy chọn một nguồn cho mỗi mạng, để không đếm tr
 - Chiều dài mặc định là 3D giữa tâm hai phụ kiện; có tùy chọn 2D. Bảng ghi rõ cách đo.
 - Phụ kiện không nhận ra loại vào nhóm **Chưa phân loại**, không bị bỏ. Người dùng gán loại một lần, lệnh nhớ cho lần sau.
 - Khối lượng hào dùng lại phần tính của Thoát nước. Bề rộng, lớp đệm, mái dốc do người dùng nhập, mặc định 0.
-- Nguồn 2D không có cao độ thì bỏ cột độ sâu chôn và khối lượng hào, có ghi chú.
+- Mạng chưa gán mặt tham chiếu thì để trống độ sâu chôn và khối lượng hào, có ghi chú.
 - Lệnh chỉ ghi độ sâu chôn, không kết luận đạt hay không đạt. Việc đó thuộc `YT_CN_QAQC` (P3).
 
 ### Ca kiểm thử chính
@@ -93,7 +89,7 @@ Mỗi lần chạy chọn một nguồn cho mỗi mạng, để không đếm tr
 | 2 ống DN110 dài 50 m và 70 m, 1 ống DN160 dài 100 m | DN110: 120 m; DN160: 100 m; tổng 220 m |
 | Cùng DN, khác vật liệu | Hai dòng riêng |
 | 1 tê, 2 cút, 1 phụ kiện lạ | Đủ 4 cái, trong đó 1 cái Chưa phân loại |
-| Hai polyline chồng khít nhau | Cảnh báo nghi trùng, có nút phóng tới |
+| Bản vẽ có hai mạng, chọn một | Chỉ thống kê mạng đã chọn |
 
 **Rủi ro:** các lớp Pressure Network nằm trong `AeccPressurePipesMgd.dll`, project hiện chưa tham chiếu. Tài liệu API có sẵn chiều dài, đường kính và độ phủ, nhưng không thấy thuộc tính vật liệu trực tiếp. Bước đầu tiên của PR này là đọc thử một mạng thật trên Civil 3D 2026 để chốt cách lấy vật liệu.
 
@@ -184,7 +180,7 @@ Câu nào chưa trả lời thì làm theo cột mặc định.
 
 | # | Câu hỏi | Mặc định nếu chưa trả lời | Ảnh hưởng |
 | --- | --- | --- | --- |
-| 1 | Mạng cấp nước của đơn vị dựng bằng Pressure Network hay polyline và block 2D? | Hỗ trợ cả hai | Lớn: chỉ cần một nguồn thì bớt được một phần PR C |
+| 1 | Mạng cấp nước của đơn vị dựng bằng Pressure Network hay polyline và block 2D? | Đã chốt 22/12: Pressure Network | PR C bỏ phần đọc polyline và block 2D |
 | 2 | Cao độ thiết kế san nền thường có ở dạng nào: COGO point, chữ, block nút, Feature Line? | COGO point, chữ, Feature Line, 3D polyline | Vừa: thêm block nút thì thêm một bộ đọc |
 | 3 | Có mẫu bảng thống kê cấp nước và cấp điện không? | Dùng các cột trong đặc tả | Vừa: sửa bảng sau khi viết tốn thêm một vòng thử |
 | 4 | Bước cột: chia đều hay cố định? | Chia đều, không vượt bước nhập | Nhỏ, đổi được trong hộp thoại |
