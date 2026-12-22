@@ -201,6 +201,28 @@ namespace YFaster.Civil3D.SanNen
                 }
             }
 
+            public int? PickColor(int current)
+            {
+                try
+                {
+                    var dlg = new Autodesk.AutoCAD.Windows.ColorDialog
+                    {
+                        Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci,
+                            (short)Math.Max(1, Math.Min(255, current))),
+                        IncludeByBlockByLayer = false,
+                    };
+                    dlg.SetDialogTabs(Autodesk.AutoCAD.Windows.ColorDialog.ColorTabs.ACITab); // chỉ chỉ số màu (block lưu ACI)
+                    if (dlg.ShowDialog() != DialogResult.OK) return null;
+                    var c = dlg.Color;
+                    return c.IsByAci && c.ColorIndex >= 1 && c.ColorIndex <= 255 ? c.ColorIndex : (int?)null;
+                }
+                catch (System.Exception ex)
+                {
+                    Log.Error("YT_SN_QUANLY: hộp chọn màu", ex);
+                    return null;
+                }
+            }
+
             public DisplayResult? ApplyDisplay(DisplayInput input)
             {
                 try

@@ -34,6 +34,9 @@ namespace YFaster.UI.Controls
         /// <summary>Lưu thiết lập lưới và vẽ lưới; null nếu lỗi (host đã báo lỗi).</summary>
         GridSetupResult? SetupGrid(GridSetupInput input);
 
+        /// <summary>Mở hộp "Select Color" của AutoCAD (tab Index Color) với màu đang chọn; trả chỉ số màu 1–255, null = hủy.</summary>
+        int? PickColor(int current);
+
         /// <summary>Đổi tỉ lệ, màu block đã vẽ (YT_SN_HIENTHI); null nếu lỗi (host đã báo lỗi).</summary>
         DisplayResult? ApplyDisplay(DisplayInput input);
 
@@ -310,10 +313,23 @@ namespace YFaster.UI.Controls
                 form.Controls.Add(c);
                 if (swatch)
                 {
-                    var sw = new Panel { Width = 40, Height = 18, BackColor = AciColor((int)c.Value), BorderStyle = BorderStyle.FixedSingle, Anchor = AnchorStyles.Left };
+                    var cell = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), Anchor = AnchorStyles.Left };
+                    var sw = new Panel { Width = 40, Height = 18, BackColor = AciColor((int)c.Value), BorderStyle = BorderStyle.FixedSingle, Cursor = Cursors.Hand, Margin = new Padding(3, 5, 3, 3) };
+                    var pick = new Button { Text = "Chọn màu…", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
                     c.ValueChanged += (s, e) => sw.BackColor = AciColor((int)c.Value);
-                    form.Controls.Add(sw);
-                    _tip.SetToolTip(sw, "Màu mẫu (chỉ số màu AutoCAD " + "1 đỏ, 2 vàng, 3 xanh lá, 4 xanh lơ, 5 xanh dương, 6 tím, 7 trắng/đen).");
+                    void Pick()
+                    {
+                        int? v = _host.PickColor((int)c.Value);
+                        if (v.HasValue && v.Value >= 1 && v.Value <= 255) c.Value = v.Value;
+                    }
+                    sw.Click += (s, e) => Pick();
+                    pick.Click += (s, e) => Pick();
+                    cell.Controls.Add(sw);
+                    cell.Controls.Add(pick);
+                    form.Controls.Add(cell);
+                    const string swTip = "Màu mẫu của chỉ số màu AutoCAD (1–255). Bấm ô màu hoặc \"Chọn màu…\" để mở hộp Select Color của CAD.";
+                    _tip.SetToolTip(sw, swTip);
+                    _tip.SetToolTip(pick, swTip);
                 }
                 else form.Controls.Add(new Label { AutoSize = true });
                 _tip.SetToolTip(l, tip);
@@ -353,13 +369,12 @@ namespace YFaster.UI.Controls
             RefreshSite();
         }
 
-        /// <summary>Màu gần đúng của chỉ số màu AutoCAD (1–9; còn lại xám).</summary>
+        /// <summary>Màu RGB của chỉ số màu AutoCAD 1–255 (bảng ACI chuẩn).</summary>
         internal static Color AciColor(int i)
-            => i switch
-            {
-                1 => Color.Red, 2 => Color.Yellow, 3 => Color.Lime, 4 => Color.Cyan, 5 => Color.Blue, 6 => Color.Magenta,
-                7 => Color.White, 8 => Color.FromArgb(128, 128, 128), 9 => Color.FromArgb(192, 192, 192), _ => Color.Gainsboro,
-            };
+        {
+            var c = YFaster.Core.AciPalette.Rgb(i);
+            return Color.FromArgb(c.R, c.G, c.B);
+        }
 
         // ---------------- Tab Bảng & xuất ----------------
 
