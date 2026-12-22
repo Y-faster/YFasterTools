@@ -20,6 +20,8 @@ namespace YFaster.Civil3D.SanNen
     /// </summary>
     internal static class VolumeCrossCheck
     {
+        private static string V(double v) => v.ToString("0.00", CultureInfo.InvariantCulture);
+
         public static void Run(AcadServiceContext ctx, SanNenSite site, IReadOnlyList<SanNenLot> lots,
                                IDictionary<string, List<Pt2>> bounds, MultiLotResult res, ServiceContext context)
         {
@@ -56,8 +58,9 @@ namespace YFaster.Civil3D.SanNen
                     var info = vs.GetBoundedVolumes(poly);
                     r.CheckCut = info.Cut;
                     r.CheckFill = info.Fill;
-                    context.Info("Lô " + lot.Name + " so với Volume Surface: đắp " + MultiLotCalculator.Pct(r.TotalFill, info.Fill)
-                                 + " %, đào " + MultiLotCalculator.Pct(r.TotalCut, info.Cut) + " % (tool − Civil 3D).");
+                    context.Info("Lô " + lot.Name + " (mặt TK " + design.Name + ") so với Volume Surface: đắp " + MultiLotCalculator.Pct(r.TotalFill, info.Fill)
+                                 + " % (tool " + V(r.TotalFill) + " / C3D " + V(info.Fill) + " m³), đào " + MultiLotCalculator.Pct(r.TotalCut, info.Cut)
+                                 + " % (tool " + V(r.TotalCut) + " / C3D " + V(info.Cut) + " m³), diện tích tool " + V(r.ComputedArea) + " m².");
                 }
             }
             catch (Exception ex) when (!(ex is ServiceException))
