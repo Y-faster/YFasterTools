@@ -113,7 +113,7 @@ namespace YFaster.Core.Tests
         public void AutoStep_RoundValues(double max, int n, double step) => Assert.Equal(step, HeightColorMap.AutoStep(max, n), 9);
 
         [Theory]
-        [InlineData(0.0, 1)]
+        [InlineData(0.0, -1)]
         [InlineData(0.49, 1)]
         [InlineData(0.5, 2)]
         [InlineData(-0.1, -1)]
@@ -131,6 +131,19 @@ namespace YFaster.Core.Tests
             Assert.Equal("Đắp ≥ 2 m", l[9].Label);
             Assert.Equal(10, l.Select(c => c.Color).Distinct().Count());
             Assert.Equal(2, HeightColorMap.Legend(1, 2).Select(c => c.Color).Where(c => c < 100).Distinct().Count());
+        }
+
+        [Fact]
+        public void Balance_NoArea_NotConverged()
+        {
+            var b = EarthBalance.Solve(x => (0, 0), 0, 1, 1, 1, 0.001);
+            Assert.False(b.Converged);
+        }
+
+        [Fact]
+        public void ColorMap_ZeroHeight_IsLightestCut()
+        {
+            Assert.Equal(-1, HeightColorMap.Classify(0, 0.5, 5));
         }
     }
 }

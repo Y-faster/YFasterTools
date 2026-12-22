@@ -60,8 +60,10 @@ namespace YFaster.Civil3D.SanNen
             if (res == null || res.Lots.Count == 0 || input.Mode != BalanceMode.CotSanPhang || !res.Lots.Any(x => x.Converged)) return;
             bool? ap = Prompts.YesNo(ed, "Lưu cốt san phẳng vừa tìm làm cốt thiết kế của lô?", false);
             if (ap != true) return;
-            input.Apply = true;
-            KhaoSatCommands.Run(ed, "YT_SN_CANBANG", () => ServiceRunner.Run(new BalanceService(), input));
+            var save = new BalanceInput();
+            foreach (var b in res.Lots.Where(x => x.Converged))
+                foreach (var name in b.LotNames) save.ApplyElevations[name] = b.Value;
+            KhaoSatCommands.Run(ed, "YT_SN_CANBANG", () => ServiceRunner.Run(new BalanceService(), save));
         }
 
         [CommandMethod("YT_SN_TOMAU")]

@@ -53,13 +53,13 @@ namespace YFaster.Core.SanNen
             return 10 * p;
         }
 
-        /// <summary>Cấp của chiều cao h: đắp 1..n (h ≥ 0), đào −1..−n; vượt cấp cuối dồn vào cấp cuối.</summary>
+        /// <summary>Cấp của chiều cao h: đắp 1..n (h > 0), đào −1..−n (h ≤ 0, ô không đào không đắp xếp vào cấp đào nhạt nhất); vượt cấp cuối dồn vào cấp cuối.</summary>
         public static int Classify(double h, double step, int classes)
         {
             classes = Math.Max(1, Math.Min(5, classes));
             int k = (int)Math.Floor(Math.Abs(h) / step) + 1;
             k = Math.Min(k, classes);
-            return h < 0 ? -k : k;
+            return h <= 0 ? -k : k;
         }
 
         public static int ColorOf(int index, int classes)

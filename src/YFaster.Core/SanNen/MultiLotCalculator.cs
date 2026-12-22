@@ -379,10 +379,6 @@ namespace YFaster.Core.SanNen
         private static double Round(double v, int d) => Math.Round(v, d, MidpointRounding.AwayFromZero);
 
         /// <summary>
-        /// Sổ Excel nhiều lô: sheet "TONG HOP" (theo lô), "THEO COT" (theo cột lưới), rồi mỗi lô một sheet
-        /// "BẢNG THỐNG KÊ CHI TIẾT" theo mẫu. Cột/hàng TỔNG dùng công thức SUM.
-        /// </summary>
-        /// <summary>
         /// Bảng so sánh với Volume Surface của Civil 3D (chỉ các lô có kiểm tra chéo); null nếu không có lô nào.
         /// Chênh % = (tool − Civil 3D) / Civil 3D.
         /// </summary>
@@ -407,6 +403,10 @@ namespace YFaster.Core.SanNen
         public static string Pct(double tool, double reference)
             => Math.Abs(reference) < 1e-9 ? "-" : ((tool - reference) / reference * 100).ToString("0.00", CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Sổ Excel nhiều lô: sheet "TONG HOP" (theo lô), "THEO COT" (theo cột lưới), rồi mỗi lô một sheet
+        /// "BẢNG THỐNG KÊ CHI TIẾT" theo mẫu. Cột/hàng TỔNG dùng công thức SUM.
+        /// </summary>
         public static XlsxWorkbook ToWorkbook(MultiLotResult r, int? decimals = null)
         {
             if (r == null) throw new ArgumentNullException(nameof(r));

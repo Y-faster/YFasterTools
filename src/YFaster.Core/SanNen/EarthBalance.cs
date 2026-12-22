@@ -26,12 +26,15 @@ namespace YFaster.Core.SanNen
         public double CompactionFactor { get; set; } = 1;
         [Description("Sai số dừng tìm (m). Mặc định 0,001.")] public double Tolerance { get; set; } = 0.001;
         [Description("Chỉ với CotSanPhang: lưu cốt tìm được làm cốt san phẳng của lô (thay mặt thiết kế của lô).")] public bool Apply { get; set; }
+        [Description("Chỉ lưu, không tìm lại: tên lô → cốt san phẳng (m) lấy từ lần chạy trước. Khác rỗng thì bỏ qua các trường tìm.")]
+        public Dictionary<string, double> ApplyElevations { get; set; } = new Dictionary<string, double>();
     }
 
     [Description("Kết quả cân bằng của một lô (hoặc nhóm lô khi Joint).")]
     public sealed class BalanceLotResult
     {
         [Description("Tên lô (các lô, cách nhau dấu phẩy, khi Joint).")] public string Name { get; set; } = string.Empty;
+        [Description("Các lô của kết quả này.")] public List<string> LotNames { get; set; } = new List<string>();
         [Description("Cốt san phẳng (CotSanPhang) hoặc độ nâng mặt TK (NangMatTK), m.")] public double Value { get; set; }
         [Description("Khối lượng đắp tại giá trị tìm được (m³).")] public double Fill { get; set; }
         [Description("Khối lượng đào tại giá trị tìm được (m³).")] public double Cut { get; set; }
@@ -71,6 +74,9 @@ namespace YFaster.Core.SanNen
                 return v.Fill * compaction - v.Cut * reuse;
             }
             double flo = F(lo, out var vlo), fhi = F(hi, out var vhi);
+            // Không có diện tích tính được: đắp = đào = 0 ở mọi giá trị, không có nghiệm
+            if (vlo.Fill + vlo.Cut < 1e-9 && vhi.Fill + vhi.Cut < 1e-9)
+                return new BalanceLotResult { Value = lo, Iterations = it, Converged = false };
             // Nới khoảng (gấp đôi bề rộng về phía thiếu) cho tới khi hai đầu trái dấu
             for (int k = 0; k < 20 && flo > 0; k++) { double w = hi - lo; hi = lo; fhi = flo; vhi = vlo; lo -= w * 2; flo = F(lo, out vlo); }
             for (int k = 0; k < 20 && fhi < 0; k++) { double w = hi - lo; lo = hi; flo = fhi; vlo = vhi; hi += w * 2; fhi = F(hi, out vhi); }

@@ -122,6 +122,8 @@ namespace YFaster.Civil3D.SanNen
                 return new LotCleanResult();
             }
             int n = SanNenDraw.DeleteTagged(ctx.Transaction, ctx.Database, lots, codes);
+            if (lots != null && kinds.Contains(SanNenObjectKind.ToMau)) // chú giải tô màu gắn lô "*"
+                n += SanNenDraw.DeleteTagged(ctx.Transaction, ctx.Database, new[] { "*" }, new[] { SanNenDraw.KindColorMap });
             // Kết quả đã lưu giữ nguyên: YT_SN_TINHLAI vẫn tính và vẽ lại được các lô này
             context.Info("Đã xóa " + n + " đối tượng (" + what + ").");
             return new LotCleanResult { Deleted = n };
