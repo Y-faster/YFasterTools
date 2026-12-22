@@ -17,6 +17,13 @@ namespace YFaster.UI.Forms.ThoatNuoc
         private readonly RadioButton _road, _walk;
         private readonly TextBox _coverManual;
         private readonly Label _status;
+        private readonly Panel _root;
+
+        /// <summary>
+        /// Người dùng bấm nút chạy. Có người nghe = hộp thoại KHÔNG modal: form giữ nguyên để chạy lại, lệnh báo kết quả qua <see cref="SetStatus"/>.
+        /// Không có người nghe = dùng như hộp thoại modal (DialogResult = OK).
+        /// </summary>
+        public event Action<PipeCheckInput>? RunRequested;
 
         /// <summary>Người dùng bấm "Mở tệp ngưỡng..."; lệnh mở/tạo standards.override.json.</summary>
         public event Action? OpenThresholdFileRequested;
@@ -37,7 +44,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
             MinimumSize = new Size(560, 560);
             Padding = new Padding(12);
 
-            var root = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            var root = _root = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
 
             // Ngưỡng đang dùng (đặt trước vì Dock = Top xếp ngược)
             var grid = new DataGridView
@@ -130,9 +137,10 @@ namespace YFaster.UI.Forms.ThoatNuoc
             root.Controls.Add(TnFormKit.Gap());
             root.Controls.Add(gNet);
 
-            _status = new Label { Dock = DockStyle.Bottom, AutoSize = false, Height = 22, Tag = "muted", TextAlign = ContentAlignment.MiddleLeft };
+            _status = new Label { Dock = DockStyle.Bottom, AutoSize = true, MinimumSize = new Size(0, 22), Padding = new Padding(0, 4, 0, 2), Tag = "muted" };
             var ok = new Button { Text = "Kiểm tra", Tag = "primary" };
-            var cancel = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel };
+            var cancel = new Button { Text = "Đóng", DialogResult = DialogResult.Cancel };
+            cancel.Click += (s, e) => Close();
             ok.Click += (s, e) => Accept();
             AcceptButton = ok;
             CancelButton = cancel;
@@ -143,7 +151,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
             if (_networks.Count == 0) { _status.Text = "Bản vẽ chưa có Pipe Network nào."; ok.Enabled = false; }
         }
 
-        /// <summary>Tham số đã chọn (sau khi DialogResult = OK).</summary>
+        /// <summary>Tham số đã chọn (lần bấm chạy gần nhất).</summary>
         public PipeCheckInput Input { get; private set; } = new PipeCheckInput();
 
         private void Accept()
@@ -169,8 +177,24 @@ namespace YFaster.UI.Forms.ThoatNuoc
                 CheckJunction = _junction.Checked,
                 CheckCrownJoin = _crown.Checked,
             };
+            if (RunRequested != null)
+            {
+                _status.Text = "Đang chạy...";
+                RunRequested(Input);
+                return;
+            }
             DialogResult = DialogResult.OK;
             Close();
+        }
+
+        /// <summary>Dòng trạng thái dưới form (lệnh báo kết quả sau mỗi lần chạy).</summary>
+        public void SetStatus(string text) { if (!IsDisposed) _status.Text = text ?? string.Empty; }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            Width = Math.Min(TnFormKit.ScaleToFont(this, Width), Screen.FromControl(this).WorkingArea.Width);
+            TnFormKit.FitHeight(this, _root);
         }
     }
 }

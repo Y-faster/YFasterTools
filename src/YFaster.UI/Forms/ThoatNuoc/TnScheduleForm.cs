@@ -17,6 +17,13 @@ namespace YFaster.UI.Forms.ThoatNuoc
         private readonly NumericUpDown _step, _b, _bed, _m;
         private readonly CheckBox _trench;
         private readonly Label _status;
+        private readonly Panel _root;
+
+        /// <summary>
+        /// Người dùng bấm nút chạy. Có người nghe = hộp thoại KHÔNG modal: form giữ nguyên để chạy lại, lệnh báo kết quả qua <see cref="SetStatus"/>.
+        /// Không có người nghe = dùng như hộp thoại modal (DialogResult = OK).
+        /// </summary>
+        public event Action<PipeScheduleInput>? RunRequested;
         private readonly TrenchPreview _preview;
 
         public TnScheduleForm(IReadOnlyList<string> networks, IReadOnlyList<string> surfaces, PipeScheduleInput? last)
@@ -25,13 +32,14 @@ namespace YFaster.UI.Forms.ThoatNuoc
             last ??= new PipeScheduleInput();
             var tr = last.Trench ?? new TrenchOptions();
             Text = "Thống kê cống, giếng và khối lượng hào (YT_TN_THONGKE)";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MinimumSize = new Size(560, 420);
             MinimizeBox = false;
             MaximizeBox = false;
             ClientSize = new Size(600, 520);
             Padding = new Padding(12);
 
-            var root = new Panel { Dock = DockStyle.Fill };
+            var root = _root = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
 
             // Hào
             var t = TnFormKit.Grid(2);
@@ -53,7 +61,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
             t.Dock = DockStyle.Fill;
             trenchHost.Controls.Add(t);
             trenchHost.Controls.Add(_preview);
-            var gTrench = TnFormKit.Group("Hào đặt cống", trenchHost, 170);
+            var gTrench = TnFormKit.Group("Hào đặt cống", trenchHost, 170, t);
             EventHandler upd = (s, e) =>
             {
                 _b.Enabled = _bed.Enabled = _m.Enabled = _trench.Checked;
@@ -81,10 +89,11 @@ namespace YFaster.UI.Forms.ThoatNuoc
             var gNet = TnFormKit.Group("Mạng cống (" + _networks.Count + ")", TnFormKit.NetworkList(_networks, last.NetworkNames, out _netList), 90);
 
             var outNote = TnFormKit.Label("Kết quả: bảng cống, giếng, tổng hợp theo cỡ. Nút \"Xuất Excel...\" ghi 3 sheet CONG, GIENG, TONG HOP.", true);
-            outNote.Dock = DockStyle.Top;
-            outNote.MaximumSize = new Size(570, 0);
+            outNote.Anchor = AnchorStyles.Left | AnchorStyles.Right; // ngắt dòng theo bề rộng form
+            var noteRow = TnFormKit.Grid(1);
+            noteRow.Controls.Add(outNote, 0, 0);
 
-            root.Controls.Add(outNote);
+            root.Controls.Add(noteRow);
             root.Controls.Add(TnFormKit.Gap());
             root.Controls.Add(gTrench);
             root.Controls.Add(TnFormKit.Gap());
@@ -92,9 +101,10 @@ namespace YFaster.UI.Forms.ThoatNuoc
             root.Controls.Add(TnFormKit.Gap());
             root.Controls.Add(gNet);
 
-            _status = new Label { Dock = DockStyle.Bottom, AutoSize = false, Height = 22, Tag = "muted", TextAlign = ContentAlignment.MiddleLeft };
+            _status = new Label { Dock = DockStyle.Bottom, AutoSize = true, MinimumSize = new Size(0, 22), Padding = new Padding(0, 4, 0, 2), Tag = "muted" };
             var ok = new Button { Text = "Thống kê", Tag = "primary" };
-            var cancel = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel };
+            var cancel = new Button { Text = "Đóng", DialogResult = DialogResult.Cancel };
+            cancel.Click += (s, e) => Close();
             ok.Click += (s, e) => Accept();
             AcceptButton = ok;
             CancelButton = cancel;
@@ -123,8 +133,24 @@ namespace YFaster.UI.Forms.ThoatNuoc
                     SideSlope = (double)_m.Value,
                 },
             };
+            if (RunRequested != null)
+            {
+                _status.Text = "Đang chạy...";
+                RunRequested(Input);
+                return;
+            }
             DialogResult = DialogResult.OK;
             Close();
+        }
+
+        /// <summary>Dòng trạng thái dưới form (lệnh báo kết quả sau mỗi lần chạy).</summary>
+        public void SetStatus(string text) { if (!IsDisposed) _status.Text = text ?? string.Empty; }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            Width = Math.Min(TnFormKit.ScaleToFont(this, Width), Screen.FromControl(this).WorkingArea.Width);
+            TnFormKit.FitHeight(this, _root);
         }
 
         /// <summary>Hình minh họa mặt cắt hào: B = D ngoài + 2b, đệm, mái m.</summary>

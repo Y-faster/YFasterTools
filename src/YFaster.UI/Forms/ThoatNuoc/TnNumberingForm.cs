@@ -28,6 +28,13 @@ namespace YFaster.UI.Forms.ThoatNuoc
         private readonly ResultGrid _grid;
         private readonly Button _apply;
         private string _previewKey = string.Empty;
+        private readonly Panel _left;
+
+        /// <summary>
+        /// Người dùng bấm nút chạy. Có người nghe (lệnh ghi bản vẽ rồi gọi <see cref="Applied"/>) = hộp thoại KHÔNG modal: form giữ nguyên để chạy lại, lệnh báo kết quả qua <see cref="SetStatus"/>.
+        /// Không có người nghe = dùng như hộp thoại modal (DialogResult = OK).
+        /// </summary>
+        public event Action<StructureNumberingInput>? ApplyRequested;
 
         /// <param name="networks">Tên Pipe Network.</param>
         /// <param name="alignments">Tên Alignment.</param>
@@ -49,7 +56,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
             Padding = new Padding(12);
 
             // ---- Cột trái: tham số ----
-            var left = new Panel { Dock = DockStyle.Left, Width = 360, Padding = new Padding(0, 0, 10, 0) };
+            var left = _left = new Panel { Dock = DockStyle.Left, Width = 360, Padding = new Padding(0, 0, 10, 0), AutoScroll = true };
 
             var tn = TnFormKit.Grid(2);
             _network = TnFormKit.Combo(networks ?? new string[0], last.NetworkName, 220);
@@ -117,10 +124,11 @@ namespace YFaster.UI.Forms.ThoatNuoc
             var gPrev = new GroupBox { Text = "Xem trước", Dock = DockStyle.Fill, Padding = new Padding(8) };
             gPrev.Controls.Add(_grid);
 
-            _status = new Label { Dock = DockStyle.Bottom, AutoSize = false, Height = 40, Tag = "muted", TextAlign = ContentAlignment.MiddleLeft };
+            _status = new Label { Dock = DockStyle.Bottom, AutoSize = true, MinimumSize = new Size(0, 40), Padding = new Padding(0, 4, 0, 2), Tag = "muted" };
             var previewBtn = new Button { Text = "Xem trước" };
             _apply = new Button { Text = "Áp dụng", Tag = "primary", Enabled = false };
-            var cancel = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel };
+            var cancel = new Button { Text = "Đóng", DialogResult = DialogResult.Cancel };
+            cancel.Click += (s, e) => Close();
             previewBtn.Click += (s, e) => RunPreview();
             _apply.Click += (s, e) => Accept();
             CancelButton = cancel;
@@ -149,7 +157,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
             if ((networks ?? new string[0]).Count == 0) { previewBtn.Enabled = false; _status.Text = "Bản vẽ chưa có Pipe Network nào."; }
         }
 
-        /// <summary>Tham số đã duyệt (sau khi DialogResult = OK).</summary>
+        /// <summary>Tham số đã duyệt (lần bấm Áp dụng gần nhất).</summary>
         public StructureNumberingInput Input { get; private set; } = new StructureNumberingInput();
 
         /// <summary>Kết quả xem trước gần nhất (để lệnh dùng hoặc kiểm thử).</summary>
@@ -198,8 +206,46 @@ namespace YFaster.UI.Forms.ThoatNuoc
             var input = Collect();
             if (Key(input) != _previewKey) { _status.Text = "Tham số đã đổi: bấm Xem trước lại trước khi áp dụng."; _apply.Enabled = false; return; }
             Input = input;
+            if (ApplyRequested != null)
+            {
+                _apply.Enabled = false;
+                _status.Text = "Đang đổi tên...";
+                ApplyRequested(input);
+                return;
+            }
             DialogResult = DialogResult.OK;
             Close();
+        }
+
+        /// <summary>
+        /// Lệnh báo đã ghi xong (hoặc lỗi): xóa bảng xem trước (tên trong bản vẽ đã đổi), nạp lại danh sách giếng bắt đầu,
+        /// phải Xem trước lại mới áp dụng tiếp.
+        /// </summary>
+        public void Applied(string message, bool success)
+        {
+            if (IsDisposed) return;
+            if (success)
+            {
+                _grid.SetData(PreviewHeaders, new List<IReadOnlyList<string>>());
+                LastPreview = null;
+                _previewKey = string.Empty;
+                FillStarts(null);
+            }
+            _apply.Enabled = false;
+            _status.Text = message ?? string.Empty;
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            var wa = Screen.FromControl(this).WorkingArea;
+            int grow = TnFormKit.ScaleToFont(this, _left.Width) - _left.Width;
+            if (grow > 0)
+            {
+                _left.Width += grow;
+                Width = Math.Min(Width + grow, wa.Width);
+            }
+            Height = Math.Min(TnFormKit.ScaleToFont(this, Height), wa.Height);
         }
 
         private StructureNumberingInput Collect() => new StructureNumberingInput

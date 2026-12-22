@@ -4,7 +4,10 @@ Ba lệnh: `YT_TN_QAQC` (soát mạng cống), `YT_TN_THONGKE` (thống kê cố
 Đặc tả: `docs/specs/TN-dac-ta.md`.
 
 **Cài bản thử:** tab Actions của repo → lần chạy `civil3d` mới nhất của nhánh Thoát nước → tải artifact `YFaster-civil3d`,
-giải nén, đóng Civil 3D, bấm đúp `install.cmd`.
+giải nén, đóng Civil 3D, bấm đúp `install.cmd` (cài vào `C:\Program Files\Autodesk\ApplicationPlugins`, máy sẽ hỏi quyền quản trị).
+
+**Giao diện (quy tắc chung):** các hộp thoại Thoát nước KHÔNG modal: để mở hộp thoại, vẫn bấm, kéo, sửa được trên bản vẽ, rồi bấm
+chạy lại trong hộp thoại. Bảng kết quả cũng không modal. Xuất Excel có thanh tiến trình, báo xong và hỏi mở tệp.
 
 **Chuẩn bị:**
 - 1 bản vẽ Civil 3D của dự án thật có ít nhất 1 Pipe Network thoát nước mưa (≥ 10 cống, có ít nhất 1 giếng nhận 2 cống vào),
@@ -37,6 +40,13 @@ giải nén, đóng Civil 3D, bấm đúp `install.cmd`.
 | 19 | Theo dòng chảy, giếng bắt đầu = giếng đầu tuyến | Đánh số xuôi dòng tới cửa xả; giếng có nhiều cống ra được ghi chú | | |
 | 20 | Đặt tiền tố trùng tên một giếng không thuộc lần đánh số (vd đánh số 1 nhánh thành tên đã có ở nhánh khác) | Báo lỗi trùng tên, không đổi gì | | |
 | 21 | `YT_DANHMUC` | `catalog.json` có 3 lệnh YT_TN_ với schema đầu vào/đầu ra | | |
+| 22 | Mở `YT_TN_QAQC`, KHÔNG đóng hộp thoại: bấm vào bản vẽ, sửa đáy 1 cống trong Civil 3D, quay lại bấm **Kiểm tra** | Thao tác được trên bản vẽ khi hộp thoại đang mở. Kết quả mới thay bảng cũ (không chồng nhiều bảng). Dòng trạng thái dưới hộp thoại ghi số lỗi, cảnh báo | | |
+| 23 | Để bảng kết quả mở, nhấp đúp nhiều dòng liên tiếp, xoay/phóng bản vẽ giữa các lần | Phóng đúng đối tượng; bản vẽ vẫn thao tác được | | |
+| 24 | Gõ lại `YT_TN_QAQC` khi hộp thoại đang mở | Hộp thoại cũ được đưa lên trước, không mở thêm cái thứ hai | | |
+| 25 | Mở 2 bản vẽ: mở `YT_TN_THONGKE` ở bản vẽ A, chuyển sang bản vẽ B rồi bấm **Thống kê** | Báo "Hộp thoại đang làm việc với bản vẽ A...", không chạy nhầm bản vẽ B. Đóng bản vẽ A thì hộp thoại tự đóng | | |
+| 26 | Ở bảng thống kê bấm **Xuất Excel...** (mạng lớn càng tốt) | Có thanh tiến trình; xong báo đã xuất, hỏi "Mở tệp ngay?", chọn Có thì Excel mở tệp. Tệp đang mở trong Excel mà ghi đè: báo lỗi rõ ràng, Civil 3D không treo | | |
+| 27 | `YT_TN_GIENG`: Xem trước → **Áp dụng**, hộp thoại vẫn mở | Dòng trạng thái báo số đối tượng đã đổi; bảng xem trước xóa, danh sách "Giếng bắt đầu" có tên mới; phải Xem trước lại mới áp dụng tiếp. `U` trên bản vẽ hoàn tác lần áp dụng | | |
+| 28 | Máy có chữ hiển thị to (Settings > Accessibility > Text size, hoặc màn hình 125–150 %) | Nhãn, ô nhập không chồng nhau, không bị cắt; thiếu chỗ thì có thanh cuộn | | |
 
 **Câu hỏi cho bộ môn (trả lời kèm checklist):**
 1. Đơn vị nối cống tại giếng theo đỉnh cống hay theo mực nước? Có cần bật mặc định cảnh báo "nối theo đỉnh"?

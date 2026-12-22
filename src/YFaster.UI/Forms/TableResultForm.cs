@@ -50,6 +50,12 @@ namespace YFaster.UI.Forms
         public Func<XlsxWorkbook>? ExcelWorkbookFactory { get; set; }
 
         /// <summary>
+        /// true = "Xuất Excel" (.xlsx) chạy kèm thanh tiến trình, báo xong và hỏi mở tệp (GtExcelExport.SaveWithProgress).
+        /// Mặc định false để không đổi hành vi các lệnh đang dùng form này.
+        /// </summary>
+        public bool ExportWithProgress { get; set; }
+
+        /// <summary>
         /// Bật nút "Chèn bảng vào CAD". Null = dùng bảng đang hiển thị (<see cref="CurrentTable"/>).
         /// Nút đóng form và đặt <see cref="CadTableToInsert"/>; lệnh gọi form tự hỏi điểm chèn sau khi form đóng.
         /// </summary>
@@ -139,6 +145,13 @@ namespace YFaster.UI.Forms
                 {
                     if (string.Equals(Path.GetExtension(dlg.FileName), ".csv", StringComparison.OrdinalIgnoreCase))
                         resultGrid.ExportCsv(dlg.FileName);
+                    else if (ExportWithProgress)
+                    {
+                        if (GtExcelExport.SaveWithProgress(this, dlg.FileName, () => ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook(),
+                                                           resultGrid.RowCount + " dòng", "Xuất Excel"))
+                            lblStatus.Text = "Đã lưu: " + dlg.FileName;
+                        return;
+                    }
                     else
                         (ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook()).Save(dlg.FileName);
                     lblStatus.Text = "Đã lưu: " + dlg.FileName;

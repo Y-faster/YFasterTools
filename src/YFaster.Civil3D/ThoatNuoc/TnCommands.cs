@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
+using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
@@ -34,6 +36,10 @@ namespace YFaster.Civil3D.ThoatNuoc
         private static PipeScheduleInput? _lastSchedule;
         private static StructureNumberingInput? _lastNumbering;
 
+        // Hộp thoại KHÔNG modal (quy tắc chung: chuyển qua lại được với bản vẽ). Mỗi lệnh một hộp thoại; gọi lại lệnh = đưa hộp thoại lên trước.
+        private static System.Windows.Forms.Form? _checkForm, _scheduleForm, _numberingForm;
+        private static System.Windows.Forms.Form? _checkResult, _scheduleResult;
+
         [CommandMethod("YT_TN_QAQC")]
         [RibbonCommand(Discipline.ThoatNuoc, "Soát\nmạng cống", Glyph = "✓", Order = 10,
             TooltipTitle = "Soát mạng cống thoát nước (QA/QC)",
@@ -50,22 +56,28 @@ namespace YFaster.Civil3D.ThoatNuoc
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             var ed = doc?.Editor;
             if (ed == null) return;
+            if (Reuse(_checkForm, doc!)) return;
             if (!Lists(ed, out var nets, out var surfs, out _, out _)) return;
 
-            PipeCheckInput input;
             HostInfo.ApplyThemeToUi();
-            using (var form = new TnCheckForm(nets, surfs, TnThresholds.Describe(TnStandards.Load()), _lastCheck))
+            var form = new TnCheckForm(nets, surfs, TnThresholds.Describe(TnStandards.Load()), _lastCheck);
+            var host = new TnHost(doc!, form);
+            form.OpenThresholdFileRequested += () => TnStandards.OpenOverrideFile(ed);
+            form.RunRequested += input =>
             {
-                form.OpenThresholdFileRequested += () => TnStandards.OpenOverrideFile(ed);
-                if (AcApp.ShowModalDialog(form) != System.Windows.Forms.DialogResult.OK) return;
-                input = form.Input;
-            }
-            _lastCheck = input;
+                if (!host.EnsureActive()) { form.SetStatus("Chuyển về bản vẽ " + host.Name + " rồi bấm lại."); return; }
+                _lastCheck = input;
+                var res = RunSafe(ed, "YT_TN_QAQC", () => ServiceRunner.Run(new PipeCheckService(), input));
+                if (res == null) { form.SetStatus("Không chạy được, xem thông báo trên dòng lệnh."); return; }
+                foreach (var n in res.Notes) ed.WriteMessage("\n[YFaster] " + n);
+                ShowCheckResult(host, res);
+                form.SetStatus(res.ErrorCount + " lỗi, " + res.WarningCount + " cảnh báo. Sửa mạng trên bản vẽ rồi bấm Kiểm tra lại.");
+            };
+            Track(ref _checkForm, form);
+        }
 
-            var res = RunSafe(ed, "YT_TN_QAQC", () => ServiceRunner.Run(new PipeCheckService(), input));
-            if (res == null) return;
-            foreach (var n in res.Notes) ed.WriteMessage("\n[YFaster] " + n);
-
+        private static void ShowCheckResult(TnHost host, PipeCheckResult res)
+        {
             var headers = new[] { "Mức", "Loại", "Đối tượng", "Tên", "Giá trị", "Ngưỡng", "Đơn vị", "Nội dung", "Mạng", "X", "Y" };
             var rows = res.Issues.Select(i => (IReadOnlyList<string>)new[]
             {
@@ -83,13 +95,12 @@ namespace YFaster.Civil3D.ThoatNuoc
             }).ToList();
             string footer = res.ErrorCount + " lỗi, " + res.WarningCount + " cảnh báo."
                             + (res.Notes.Count > 0 ? " Ghi chú: " + string.Join(" ", res.Notes) : string.Empty);
-            using (var form = new TableResultForm("Soát mạng cống thoát nước",
-                       res.PipeCount + " cống, " + res.StructureCount + " giếng, " + res.NetworkCount + " mạng. Nhấp đúp một dòng để phóng tới đối tượng.",
-                       headers, rows, footer))
-            {
-                form.Grid.RowActivated += r => { if (r >= 0 && r < res.Issues.Count) ZoomTo(ed, res.Issues[r].X, res.Issues[r].Y); };
-                AcApp.ShowModalDialog(form);
-            }
+            var form = new TableResultForm("Soát mạng cống thoát nước",
+                res.PipeCount + " cống, " + res.StructureCount + " giếng, " + res.NetworkCount + " mạng. Nhấp đúp một dòng để phóng tới đối tượng.",
+                headers, rows, footer) { ExportWithProgress = true };
+            var rh = new TnHost(host.Document, form);
+            form.Grid.RowActivated += r => { if (r >= 0 && r < res.Issues.Count) rh.ZoomTo(res.Issues[r].X, res.Issues[r].Y); };
+            ShowResult(ref _checkResult, form);
         }
 
         [CommandMethod("YT_TN_THONGKE")]
@@ -107,21 +118,27 @@ namespace YFaster.Civil3D.ThoatNuoc
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             var ed = doc?.Editor;
             if (ed == null) return;
+            if (Reuse(_scheduleForm, doc!)) return;
             if (!Lists(ed, out var nets, out var surfs, out _, out _)) return;
 
-            PipeScheduleInput input;
             HostInfo.ApplyThemeToUi();
-            using (var form = new TnScheduleForm(nets, surfs, _lastSchedule))
+            var form = new TnScheduleForm(nets, surfs, _lastSchedule);
+            var host = new TnHost(doc!, form);
+            form.RunRequested += input =>
             {
-                if (AcApp.ShowModalDialog(form) != System.Windows.Forms.DialogResult.OK) return;
-                input = form.Input;
-            }
-            _lastSchedule = input;
+                if (!host.EnsureActive()) { form.SetStatus("Chuyển về bản vẽ " + host.Name + " rồi bấm lại."); return; }
+                _lastSchedule = input;
+                var res = RunSafe(ed, "YT_TN_THONGKE", () => ServiceRunner.Run(new PipeScheduleService(), input));
+                if (res == null) { form.SetStatus("Không chạy được, xem thông báo trên dòng lệnh."); return; }
+                foreach (var n in res.Notes) ed.WriteMessage("\n[YFaster] " + n);
+                ShowScheduleResult(host, res);
+                form.SetStatus(res.Pipes.Count + " cống, " + res.Structures.Count + " giếng. Bảng kết quả đã mở; \"Xuất Excel...\" ghi 3 sheet.");
+            };
+            Track(ref _scheduleForm, form);
+        }
 
-            var res = RunSafe(ed, "YT_TN_THONGKE", () => ServiceRunner.Run(new PipeScheduleService(), input));
-            if (res == null) return;
-            foreach (var n in res.Notes) ed.WriteMessage("\n[YFaster] " + n);
-
+        private static void ShowScheduleResult(TnHost host, PipeScheduleResult res)
+        {
             bool tr = res.Trench.Compute;
             string N(double? v, string f = "N2") => v.HasValue ? v.Value.ToString(f, Cu) : string.Empty;
             var headers = new List<string> { "Mạng", "Tên cống", "Từ giếng", "Đến giếng", "Cỡ", "Vật liệu", "D (mm)", "L (m)", "i (‰)", "Đáy đầu", "Đáy cuối", "Đất đầu", "Đất cuối", "Sâu đầu", "Sâu cuối" };
@@ -139,19 +156,21 @@ namespace YFaster.Civil3D.ThoatNuoc
             var sum = string.Join("; ", res.PipeSummary.Select(s => (s.SizeName.Length > 0 ? s.SizeName : "D" + s.DiameterMm) + " " + N(s.Length) + " m"));
             string footer = "Tổng " + N(res.TotalLength) + " m (" + sum + ") · " + res.Structures.Count + " giếng"
                             + (tr ? " · Đào " + N(res.TotalCut) + " m³, đệm " + N(res.TotalBedding) + " m³, đắp trả " + N(res.TotalBackfill) + " m³" : string.Empty);
-            using (var form = new TableResultForm("Thống kê cống thoát nước",
-                       res.Pipes.Count + " cống, " + res.Structures.Count + " giếng. \"Xuất Excel...\" ghi 3 sheet CONG, GIENG, TONG HOP. Nhấp đúp để phóng tới cống.",
-                       headers, rows, footer))
+            var form = new TableResultForm("Thống kê cống thoát nước",
+                res.Pipes.Count + " cống, " + res.Structures.Count + " giếng. \"Xuất Excel...\" ghi 3 sheet CONG, GIENG, TONG HOP. Nhấp đúp để phóng tới cống.",
+                headers, rows, footer)
             {
-                form.ExcelWorkbookFactory = () => PipeSchedule.ToWorkbook(res);
-                form.Grid.RowActivated += r =>
-                {
-                    if (r < 0 || r >= res.Pipes.Count) return;
-                    var s = res.Structures.FirstOrDefault(x => x.Network == res.Pipes[r].Network && x.Name == res.Pipes[r].From);
-                    if (s != null) ZoomTo(ed, s.X, s.Y);
-                };
-                AcApp.ShowModalDialog(form);
-            }
+                ExcelWorkbookFactory = () => PipeSchedule.ToWorkbook(res),
+                ExportWithProgress = true,
+            };
+            var rh = new TnHost(host.Document, form);
+            form.Grid.RowActivated += r =>
+            {
+                if (r < 0 || r >= res.Pipes.Count) return;
+                var s = res.Structures.FirstOrDefault(x => x.Network == res.Pipes[r].Network && x.Name == res.Pipes[r].From);
+                if (s != null) rh.ZoomTo(s.X, s.Y);
+            };
+            ShowResult(ref _scheduleResult, form);
         }
 
         [CommandMethod("YT_TN_GIENG")]
@@ -169,12 +188,14 @@ namespace YFaster.Civil3D.ThoatNuoc
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             var ed = doc?.Editor;
             if (ed == null) return;
-            if (!Lists(ed, out var nets, out _, out var aligns, out var structs)) return;
+            if (Reuse(_numberingForm, doc!)) return;
+            if (!Lists(ed, out var nets, out _, out var aligns, out _)) return;
 
-            StructureNumberingInput input;
             HostInfo.ApplyThemeToUi();
+            TnHost? host = null;
             Func<StructureNumberingInput, StructureNumberingResult> preview = i =>
             {
+                if (host != null && !host.EnsureActive()) throw new InvalidOperationException("Chuyển về bản vẽ " + host.Name + " rồi bấm lại.");
                 try
                 {
                     return ServiceRunner.RunDetailed(new StructureNumberingService(), i, dryRun: true).Result;
@@ -184,20 +205,75 @@ namespace YFaster.Civil3D.ThoatNuoc
                     throw new InvalidOperationException(ex.Message, ex);
                 }
             };
-            using (var form = new TnNumberingForm(nets, aligns,
-                       n => structs.TryGetValue(n, out var l) ? (IReadOnlyList<string>)l : new string[0], preview, _lastNumbering))
+            // Tên giếng đọc lại mỗi lần (sau khi áp dụng, tên đã đổi)
+            Func<string, IReadOnlyList<string>> structuresOf = n => StructureNames(doc!, n);
+            var form = new TnNumberingForm(nets, aligns, structuresOf, preview, _lastNumbering);
+            var h = new TnHost(doc!, form);
+            host = h;
+            form.ApplyRequested += input =>
             {
-                if (AcApp.ShowModalDialog(form) != System.Windows.Forms.DialogResult.OK) return;
-                input = form.Input;
-            }
-            _lastNumbering = input;
-
-            var res = RunSafe(ed, "YT_TN_GIENG", () => ServiceRunner.Run(new StructureNumberingService(), input));
-            if (res == null) return;
-            ed.Regen();
+                _lastNumbering = input;
+                h.InCommandContext(() =>
+                {
+                    var res = RunSafe(ed, "YT_TN_GIENG", () => ServiceRunner.Run(new StructureNumberingService(), input));
+                    if (res != null) ed.Regen();
+                    return res;
+                }, res => form.Applied(res == null
+                    ? "Không đổi tên được, xem thông báo trên dòng lệnh."
+                    : "Đã đổi tên " + res.ChangedCount + " đối tượng (Ctrl+Z trên bản vẽ để hoàn tác). Xem trước lại nếu muốn đánh số tiếp.", res != null));
+            };
+            Track(ref _numberingForm, form);
         }
 
         // ---------- dùng chung ----------
+
+        /// <summary>Hộp thoại của lệnh đang mở: cùng bản vẽ thì đưa lên trước (trả true); khác bản vẽ thì đóng để mở lại cho bản vẽ hiện hành.</summary>
+        private static bool Reuse(System.Windows.Forms.Form? form, Document doc)
+        {
+            if (form == null || form.IsDisposed) return false;
+            if (form.Tag is TnHost h && h.Document == doc)
+            {
+                form.WindowState = System.Windows.Forms.FormWindowState.Normal;
+                form.Activate();
+                return true;
+            }
+            form.Close();
+            return false;
+        }
+
+        private static void Track(ref System.Windows.Forms.Form? slot, System.Windows.Forms.Form form)
+        {
+            slot = form;
+            AcApp.ShowModelessDialog(form);
+        }
+
+        /// <summary>Hiện bảng kết quả không modal; bảng cũ của cùng lệnh đóng lại (tránh chồng nhiều cửa sổ).</summary>
+        private static void ShowResult(ref System.Windows.Forms.Form? slot, TableResultForm form)
+        {
+            if (slot != null && !slot.IsDisposed) slot.Close();
+            slot = form;
+            AcApp.ShowModelessDialog(form);
+        }
+
+        private static List<string> StructureNames(Document doc, string network)
+        {
+            try
+            {
+                using (doc.LockDocument())
+                using (var tr = doc.TransactionManager.StartTransaction())
+                {
+                    var ctx = new AcadServiceContext(doc, tr, true);
+                    var snap = TnReader.Read(ctx, new[] { network }, null, 0);
+                    tr.Abort();
+                    return snap.Structures.Select(s => s.Name).OrderBy(n => n, NaturalComparer.Instance).ToList();
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Log.Error("Đọc tên giếng thất bại", ex);
+                return new List<string>();
+            }
+        }
 
         private static T? RunSafe<T>(Editor ed, string command, Func<T> run) where T : class
         {
@@ -262,6 +338,7 @@ namespace YFaster.Civil3D.ThoatNuoc
         {
             try
             {
+                using (ed.Document.LockDocument())
                 using (var view = ed.GetCurrentView())
                 {
                     var wcsToDcs = (Matrix3d.Rotation(-view.ViewTwist, view.ViewDirection, view.Target)
@@ -278,6 +355,85 @@ namespace YFaster.Civil3D.ThoatNuoc
             catch (System.Exception ex)
             {
                 Log.Error("Phóng tới đối tượng thất bại", ex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gắn hộp thoại không modal với bản vẽ đã mở nó: đóng bản vẽ thì đóng hộp thoại; thao tác chỉ chạy khi bản vẽ đó đang hiện hành;
+    /// thao tác ghi chạy trong ngữ cảnh lệnh (ExecuteInCommandContextAsync) để là một nhóm Undo.
+    /// </summary>
+    internal sealed class TnHost
+    {
+        private readonly System.Windows.Forms.Form _owner;
+
+        public TnHost(Document doc, System.Windows.Forms.Form owner)
+        {
+            Document = doc;
+            _owner = owner;
+            owner.Tag = this;
+            DocumentCollectionEventHandler onClose = (s, e) =>
+            {
+                if (e.Document == doc && !owner.IsDisposed) owner.Close();
+            };
+            AcApp.DocumentManager.DocumentToBeDestroyed += onClose;
+            owner.FormClosed += (s, e) => AcApp.DocumentManager.DocumentToBeDestroyed -= onClose;
+        }
+
+        public Document Document { get; }
+
+        public string Name => Path.GetFileName(Document.Name);
+
+        /// <summary>Bản vẽ của hộp thoại có đang hiện hành không; không thì báo người dùng.</summary>
+        public bool EnsureActive()
+        {
+            if (AcApp.DocumentManager.MdiActiveDocument == Document) return true;
+            System.Windows.Forms.MessageBox.Show(_owner, "Hộp thoại đang làm việc với bản vẽ " + Name
+                + ". Chuyển về bản vẽ đó, hoặc đóng hộp thoại rồi gọi lại lệnh trên bản vẽ đang mở.", "YFaster",
+                System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
+            return false;
+        }
+
+        public void ZoomTo(double x, double y)
+        {
+            if (!EnsureActive()) return;
+            TnCommands.ZoomTo(Document.Editor, x, y);
+        }
+
+        /// <summary>Chạy <paramref name="work"/> trong ngữ cảnh lệnh của bản vẽ; <paramref name="done"/> luôn được gọi đúng một lần (null khi lỗi).</summary>
+        public void InCommandContext<T>(Func<T?> work, Action<T?> done) where T : class
+        {
+            if (!EnsureActive()) { done(null); return; }
+            bool called = false;
+            void Finish(T? result)
+            {
+                if (called) return;
+                called = true;
+                try { done(result); }
+                catch (System.Exception ex) { Log.Error("Thoát nước: cập nhật hộp thoại sau thao tác thất bại", ex); }
+            }
+            try
+            {
+                _ = AcApp.DocumentManager.ExecuteInCommandContextAsync(_ =>
+                {
+                    T? result = null;
+                    try { result = work(); }
+                    catch (System.Exception ex)
+                    {
+                        Log.Error("Thoát nước: thao tác từ hộp thoại thất bại", ex);
+                        Document.Editor.WriteMessage("\n[YFaster] Lỗi: " + ex.Message);
+                    }
+                    Finish(result);
+                    return Task.CompletedTask;
+                }, null);
+            }
+            catch (System.Exception ex)
+            {
+                // AutoCAD đang chạy lệnh khác (ngữ cảnh lệnh không sẵn sàng)
+                Log.Error("Thoát nước: không vào được ngữ cảnh lệnh", ex);
+                System.Windows.Forms.MessageBox.Show(_owner, "AutoCAD đang bận lệnh khác. Nhấn Esc trên bản vẽ để kết thúc lệnh rồi bấm lại.\n" + ex.Message,
+                    "YFaster", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
+                Finish(null);
             }
         }
     }

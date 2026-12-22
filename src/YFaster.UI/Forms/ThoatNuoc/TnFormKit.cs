@@ -28,22 +28,89 @@ namespace YFaster.UI.Forms.ThoatNuoc
         }
 
         /// <summary>
-        /// GroupBox cao cố định theo nội dung (không dùng AutoSize của GroupBox vì co giãn sai khi con Dock = Fill).
-        /// <paramref name="contentHeight"/> null = chiều cao ưa thích của nội dung (TableLayoutPanel AutoSize).
+        /// GroupBox cao theo nội dung, TÍNH LẠI mỗi lần bố cục (font thật trên máy người dùng có thể to hơn ~1,25 lần so với lúc dựng form,
+        /// nên không chốt chiều cao lúc khởi tạo). <paramref name="minContentHeight"/>: chiều cao tối thiểu cho nội dung cuộn được
+        /// (danh sách, lưới); <paramref name="measure"/>: control dùng để đo (mặc định chính nội dung).
         /// </summary>
-        public static GroupBox Group(string text, Control content, int? contentHeight = null)
+        public static GroupBox Group(string text, Control content, int? minContentHeight = null, Control? measure = null)
         {
-            int h = contentHeight ?? content.GetPreferredSize(new Size(540, 0)).Height;
-            var g = new GroupBox
+            var g = new TnGroupBox(content, measure ?? content, minContentHeight ?? 0)
             {
                 Text = text,
                 Dock = DockStyle.Top,
                 Padding = new Padding(8, 4, 8, 6),
-                Height = h + 30,
             };
-            content.Dock = DockStyle.Fill;
-            g.Controls.Add(content);
             return g;
+        }
+
+        /// <summary>GroupBox Dock = Top, nội dung Dock = Fill, chiều cao = nội dung đo theo chiều rộng hiện tại + khung (kể cả chữ tiêu đề theo font thật).</summary>
+        private sealed class TnGroupBox : GroupBox
+        {
+            private readonly Control _measure;
+            private readonly int _min;
+            private bool _sizing;
+
+            public TnGroupBox(Control content, Control measure, int minContentHeight)
+            {
+                _measure = measure;
+                _min = minContentHeight;
+                content.Dock = DockStyle.Fill;
+                Controls.Add(content);
+                Height = minContentHeight + 40;
+            }
+
+            protected override void OnLayout(LayoutEventArgs levent)
+            {
+                base.OnLayout(levent);
+                if (_sizing) return;
+                var d = DisplayRectangle;
+                int w = Math.Max(_measure == Controls[0] ? d.Width : _measure.Width, 50);
+                // Panel thường (không AutoSize) không đo được nội dung: chỉ dùng chiều cao tối thiểu
+                int measured = _measure is TableLayoutPanel || _measure.AutoSize ? _measure.GetPreferredSize(new Size(w, 0)).Height : 0;
+                int body = Math.Max(Scale(_min), measured);
+                int want = body + (Height - d.Height);
+                if (want == Height) return;
+                _sizing = true;
+                try { Height = want; }
+                finally { _sizing = false; }
+            }
+
+            protected override void OnFontChanged(EventArgs e)
+            {
+                base.OnFontChanged(e);
+                PerformLayout();
+            }
+
+            /// <summary>Chiều cao tối thiểu (thiết kế ở Segoe UI 9pt, 96 dpi) phóng theo chiều cao chữ thực tế.</summary>
+            private int Scale(int v)
+            {
+                if (v <= 0) return 0;
+                double f = Font.Height / (double)BaseFontHeight;
+                return (int)Math.Round(v * Math.Max(1.0, f));
+            }
+        }
+
+        /// <summary>Chiều cao dòng chữ Segoe UI 9pt ở 96 dpi (mốc thiết kế các kích thước cố định).</summary>
+        private const int BaseFontHeight = 15;
+
+        /// <summary>Kích thước thiết kế phóng theo font thật của <paramref name="c"/> (không thu nhỏ).</summary>
+        public static int ScaleToFont(Control c, int v) => (int)Math.Round(v * Math.Max(1.0, c.Font.Height / (double)BaseFontHeight));
+
+        /// <summary>
+        /// Gọi trong OnLoad: nới chiều cao form cho vừa nội dung <paramref name="root"/> (panel cuộn) nếu chữ to hơn thiết kế,
+        /// không vượt vùng làm việc của màn hình; phần còn thiếu thì cuộn.
+        /// </summary>
+        public static void FitHeight(Form form, ScrollableControl root)
+        {
+            int need = 0;
+            foreach (Control c in root.Controls)
+                if (c.Visible && c.Dock == DockStyle.Top) need += c.Height + c.Margin.Vertical;
+            int lack = need + root.Padding.Vertical - root.ClientSize.Height;
+            if (lack <= 0) return;
+            var wa = Screen.FromControl(form).WorkingArea;
+            int h = Math.Min(form.Height + lack + 4, wa.Height);
+            form.Height = h;
+            if (form.Bottom > wa.Bottom) form.Top = Math.Max(wa.Top, wa.Bottom - h);
         }
 
         /// <summary>Khoảng trống giữa các nhóm xếp Dock = Top.</summary>
@@ -96,7 +163,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
         /// <summary>Danh sách mạng cống có ô chọn, kèm nút Chọn hết / Bỏ chọn.</summary>
         public static Control NetworkList(IReadOnlyList<string> networks, ICollection<string>? selected, out CheckedListBox list)
         {
-            var l = new CheckedListBox { CheckOnClick = true, Height = 86, Dock = DockStyle.Fill, IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle };
+            var l = new CheckedListBox { CheckOnClick = true, Height = 86, MinimumSize = new Size(0, 60), Dock = DockStyle.Fill, IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle };
             foreach (var n in networks)
                 l.Items.Add(n, selected == null || selected.Count == 0 || Contains(selected, n));
             list = l;
