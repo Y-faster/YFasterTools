@@ -49,6 +49,9 @@ namespace YFaster.Core.ThoatNuoc
         public double BeddingVolume { get; set; }
         [Description("Thể tích ống chiếm chỗ (m³).")] public double PipeVolume { get; set; }
         public double? BackfillVolume { get; set; }
+        [Description("Độ sâu chôn nhỏ nhất dọc cống, tới đỉnh ngoài ống, theo mặt đất của lần chạy (m).")] public double? MinCover { get; set; }
+        [Description("Minimum Cover do Civil 3D tính theo Reference Surface của cống (m).")] public double? C3dMinCover { get; set; }
+        [Description("Reference Surface của cống trong Civil 3D.")] public string C3dReferenceSurface { get; set; } = string.Empty;
     }
 
     [Description("Một dòng bảng thống kê giếng.")]
@@ -199,6 +202,9 @@ namespace YFaster.Core.ThoatNuoc
                 GroundUp = rev ? gEnd : gStart,
                 GroundDown = rev ? gStart : gEnd,
                 TrenchWidth = t.Compute ? B : 0,
+                MinCover = TnPipeMath.MinCover(p, map, out _, out _, out _),
+                C3dMinCover = p.C3dMinCover,
+                C3dReferenceSurface = p.C3dReferenceSurface,
             };
             if (gStart.HasValue) { var dS = gStart.Value - bottomStart; if (rev) row.DepthDown = dS; else row.DepthUp = dS; }
             if (gEnd.HasValue) { var dE = gEnd.Value - bottomEnd; if (rev) row.DepthUp = dE; else row.DepthDown = dE; }
@@ -252,13 +258,16 @@ namespace YFaster.Core.ThoatNuoc
             c.TitleLines.Add("BẢNG THỐNG KÊ CỐNG THOÁT NƯỚC");
             c.Headers.AddRange(new[] { "STT", "Mạng", "Tên cống", "Từ giếng", "Đến giếng", "Cỡ cống", "Vật liệu", "D (mm)", "L (m)", "i (‰)",
                 "CĐ đáy đầu", "CĐ đáy cuối", "CĐ đất đầu", "CĐ đất cuối", "Sâu đào đầu", "Sâu đào cuối", "B đáy hào (m)",
-                "V đào (m³)", "V đệm (m³)", "V ống (m³)", "V đắp trả (m³)" });
+                "V đào (m³)", "V đệm (m³)", "V ống (m³)", "V đắp trả (m³)",
+                "Chôn min (m)", "Chôn min C3D (m)", "Lệch (m)", "Mặt C3D" });
             int i = 1;
             foreach (var p in r.Pipes)
                 c.AddRow(i++, p.Network, p.Name, p.From, p.To, p.SizeName, p.Material, p.DiameterMm, Round(p.Length, 2), Round(p.SlopePermille, 2),
                     Round(p.InvertUp, 3), Round(p.InvertDown, 3), Round(p.GroundUp, 3), Round(p.GroundDown, 3), Round(p.DepthUp, 2), Round(p.DepthDown, 2),
                     r.Trench.Compute ? Round(p.TrenchWidth, 2) : null, Round(p.CutVolume, 2),
-                    r.Trench.Compute ? Round(p.BeddingVolume, 2) : null, r.Trench.Compute ? Round(p.PipeVolume, 2) : null, Round(p.BackfillVolume, 2));
+                    r.Trench.Compute ? Round(p.BeddingVolume, 2) : null, r.Trench.Compute ? Round(p.PipeVolume, 2) : null, Round(p.BackfillVolume, 2),
+                    Round(p.MinCover, 3), Round(p.C3dMinCover, 3),
+                    p.MinCover.HasValue && p.C3dMinCover.HasValue ? Round(p.MinCover.Value - p.C3dMinCover.Value, 3) : null, p.C3dReferenceSurface);
             var tot = c.AddRow(null, "TỔNG", null, null, null, null, null, null, Round(r.TotalLength, 2), null, null, null, null, null, null, null, null,
                 r.Trench.Compute ? Round(r.TotalCut, 2) : null, r.Trench.Compute ? Round(r.TotalBedding, 2) : null,
                 r.Trench.Compute ? Round(r.TotalPipeVolume, 2) : null, r.Trench.Compute ? Round(r.TotalBackfill, 2) : null);

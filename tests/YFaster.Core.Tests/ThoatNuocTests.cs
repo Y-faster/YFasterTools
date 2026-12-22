@@ -514,5 +514,27 @@ namespace YFaster.Core.Tests
             Assert.False(RenamePlanCompare.Same(a, moved));
             Assert.False(RenamePlanCompare.Same(a, null));
         }
+
+        [Fact]
+        public void MinCover_ToOuterCrown_AndC3dComparison()
+        {
+            // Tâm ống Z = 8, cao ngoài 0,4 → đỉnh ngoài 8,2; đất 10 và 9,5 → chôn min 1,3 m ở đầu End
+            var p = new TnPipe { Name = "C1", StartX = 0, EndX = 10, StartZ = 8, EndZ = 8, InnerHeight = 0.3, OuterHeight = 0.4, C3dMinCover = 1.28, C3dReferenceSurface = "EG" };
+            p.Ground.Add(new TnGroundSample { Distance = 0, Z = 10 });
+            p.Ground.Add(new TnGroundSample { Distance = 10, Z = 9.5 });
+            var c = TnPipeMath.MinCover(p, null, out double st, out int miss, out int n);
+            Assert.Equal(1.3, c!.Value, 6);
+            Assert.Equal(10, st, 6);
+            Assert.Equal(0, miss);
+            Assert.Equal(2, n);
+
+            var sched = PipeSchedule.Build(new[] { p }, new TnStructure[0], null);
+            Assert.Equal(1.3, sched.Pipes[0].MinCover!.Value, 6);
+            Assert.Equal(1.28, sched.Pipes[0].C3dMinCover);
+
+            Assert.Null(TnPipeMath.CoverSourceNote(new[] { p }, "eg"));
+            Assert.Contains("khác", TnPipeMath.CoverSourceNote(new[] { p }, "FG")!);
+            Assert.Contains("chưa gán", TnPipeMath.CoverSourceNote(new[] { new TnPipe() }, "EG")!);
+        }
     }
 }

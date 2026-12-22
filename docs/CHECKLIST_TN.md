@@ -23,7 +23,7 @@ chạy lại trong hộp thoại. Bảng kết quả cũng không modal. Xuất 
 | 2 | `YT_TN_QAQC` → bấm **Mở tệp ngưỡng...** | Mở `%LOCALAPPDATA%\YFaster\standards.override.json` (tự tạo nếu chưa có, gồm các mục `tn.*` giá trị `null`). Nhập giá trị đã tra, lưu, đóng form | | |
 | 3 | Chạy lại `YT_TN_QAQC` | Bảng "Ngưỡng TCVN 7957 đang dùng" hiện đúng giá trị vừa nhập (không cần khởi động lại Civil 3D). Mục để `null` hiện "chưa nhập" | | |
 | 4 | Chọn mọi mạng, mặt đất = mặt thiết kế đường, "Dưới đường xe chạy", bật hết trừ "nối theo đỉnh" → **Kiểm tra** | Bảng lỗi/cảnh báo: Mức, Loại, Tên, Giá trị, Ngưỡng, Nội dung. Lỗi xếp trước cảnh báo. Chân bảng ghi số lỗi và ghi chú (mục ngưỡng chưa nhập, tra ngưỡng gần nhất) | | |
-| 5 | Đối chiếu tay 3 cống bất kỳ trong bảng: độ dốc (‰) và độ sâu chôn | Khớp với Civil 3D (Pipe Properties: Slope, Cover). Lưu ý: tool tính độ sâu chôn tới **đỉnh ngoài ống** | | |
+| 5 | Đối chiếu độ dốc (‰) 3 cống với Pipe Properties. Độ sâu chôn: gán **Reference Surface** của cống = mặt chọn trong tool, lấy mẫu 1 m | Độ dốc khớp. Độ sâu chôn: dòng lỗi có thêm "Civil 3D Minimum Cover: x m"; `YT_TN_THONGKE` có cột **Chôn min / Chôn min C3D / Lệch**, lệch thường vài mm–vài cm (tool lấy mẫu theo bước, Civil 3D dọc toàn ống). Cả hai tính tới **đỉnh ngoài ống**. Mặt khác nhau thì chân bảng có ghi chú | | |
 | 6 | Nhấp đúp 1 dòng lỗi | Màn hình phóng tới cống/giếng tương ứng | | |
 | 7 | Sửa 1 cống: kéo đáy đầu hạ lưu cao hơn thượng lưu, đặt Flow Direction = Start to End | Chạy lại: báo "Dốc ngược chiều chảy" (Lỗi) cho cống đó | | |
 | 8 | Ở giếng nhận 2 cống: hạ đáy cống nhỏ thấp hơn đáy cống lớn 5 cm; nâng đáy cống ra cao hơn đáy cống vào | Báo "Đáy cống nhỏ thấp hơn cống lớn" (Cảnh báo) và "Đáy cống ra cao hơn cống vào" (Lỗi) tại giếng đó | | |

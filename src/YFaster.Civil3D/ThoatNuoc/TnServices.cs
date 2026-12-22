@@ -28,6 +28,8 @@ namespace YFaster.Civil3D.ThoatNuoc
             var res = PipeNetworkChecker.Check(snap.Pipes, snap.Structures, th, input);
             if (ground == null && input.CheckCover)
                 res.Notes.Insert(0, "Cao độ đất lấy theo cao độ nắp giếng hai đầu cống (không chọn mặt).");
+            var cmp = input.CheckCover ? TnPipeMath.CoverSourceNote(snap.Pipes, ground == null ? null : input.GroundSurfaceName) : null;
+            if (cmp != null) res.Notes.Add(cmp);
             context.Info(res.PipeCount + " cống, " + res.StructureCount + " giếng: " + res.ErrorCount + " lỗi, " + res.WarningCount + " cảnh báo.");
             return res;
         }
@@ -55,6 +57,8 @@ namespace YFaster.Civil3D.ThoatNuoc
             }
             if (ground == null && (input.Trench?.Compute ?? false))
                 res.Notes.Insert(0, "Cao độ đất lấy theo cao độ nắp giếng hai đầu cống (không chọn mặt).");
+            var cmp = TnPipeMath.CoverSourceNote(snap.Pipes, ground == null ? null : input.GroundSurfaceName);
+            if (cmp != null) res.Notes.Add(cmp);
             if (!string.IsNullOrWhiteSpace(input.ExcelPath) && !context.DryRun)
             {
                 PipeSchedule.ToWorkbook(res).Save(input.ExcelPath!);

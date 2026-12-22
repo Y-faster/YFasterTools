@@ -143,6 +143,7 @@ namespace YFaster.Civil3D.ThoatNuoc
             string N(double? v, string f = "N2") => v.HasValue ? v.Value.ToString(f, Cu) : string.Empty;
             var headers = new List<string> { "Mạng", "Tên cống", "Từ giếng", "Đến giếng", "Cỡ", "Vật liệu", "D (mm)", "L (m)", "i (‰)", "Đáy đầu", "Đáy cuối", "Đất đầu", "Đất cuối", "Sâu đầu", "Sâu cuối" };
             if (tr) headers.AddRange(new[] { "B hào (m)", "V đào (m³)", "V đệm (m³)", "V ống (m³)", "V đắp trả (m³)" });
+            headers.AddRange(new[] { "Chôn min (m)", "Chôn min C3D (m)", "Lệch (m)", "Mặt C3D" });
             var rows = res.Pipes.Select(p =>
             {
                 var r = new List<string>
@@ -151,6 +152,9 @@ namespace YFaster.Civil3D.ThoatNuoc
                     N(p.InvertUp, "0.000"), N(p.InvertDown, "0.000"), N(p.GroundUp, "0.000"), N(p.GroundDown, "0.000"), N(p.DepthUp), N(p.DepthDown),
                 };
                 if (tr) r.AddRange(new[] { N(p.TrenchWidth), N(p.CutVolume), N(p.BeddingVolume), N(p.PipeVolume), N(p.BackfillVolume) });
+                r.AddRange(new[] { N(p.MinCover, "0.000"), N(p.C3dMinCover, "0.000"),
+                    p.MinCover.HasValue && p.C3dMinCover.HasValue ? (p.MinCover.Value - p.C3dMinCover.Value).ToString("0.000", Cu) : string.Empty,
+                    p.C3dReferenceSurface });
                 return (IReadOnlyList<string>)r;
             }).ToList();
             var sum = string.Join("; ", res.PipeSummary.Select(s => (s.SizeName.Length > 0 ? s.SizeName : "D" + s.DiameterMm) + " " + N(s.Length) + " m"));

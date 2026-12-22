@@ -118,6 +118,7 @@ namespace YFaster.Civil3D.ThoatNuoc
                         EndStructure = NameOf(tr, structNames, p.EndStructureId),
                         FlowMethod = FlowMethod(p),
                     };
+                    ReadC3dCover(tr, p, tp);
                     if (sampler != null)
                     {
                         double L = tp.Length2D;
@@ -181,6 +182,28 @@ namespace YFaster.Civil3D.ThoatNuoc
         }
 
         /// <summary>Đọc thuộc tính theo tên (ToString), không có hoặc lỗi → chuỗi rỗng.</summary>
+        /// <summary>
+        /// Minimum Cover và Reference Surface do Civil 3D tính cho cống (đọc qua reflection để không phụ thuộc phiên bản API).
+        /// Cống chưa gán Reference Surface thì để trống (Civil 3D không có độ sâu chôn để so).
+        /// </summary>
+        private static void ReadC3dCover(AcDb.Transaction tr, CivilDb.Pipe p, TnPipe tp)
+        {
+            try
+            {
+                var t = p.GetType();
+                if (t.GetProperty("RefSurfaceId")?.GetValue(p) is AcDb.ObjectId sid && !sid.IsNull && sid.IsValid && !sid.IsErased)
+                {
+                    tp.C3dReferenceSurface = Prop(tr.GetObject(sid, AcDb.OpenMode.ForRead), "Name");
+                    if (t.GetProperty("MinimumCover")?.GetValue(p) is double v && !double.IsNaN(v) && !double.IsInfinity(v))
+                        tp.C3dMinCover = v;
+                }
+            }
+            catch (Exception)
+            {
+                // Bỏ qua: cột Civil 3D để trống
+            }
+        }
+
         private static string Prop(object o, string name)
         {
             try { return o.GetType().GetProperty(name)?.GetValue(o)?.ToString() ?? string.Empty; }

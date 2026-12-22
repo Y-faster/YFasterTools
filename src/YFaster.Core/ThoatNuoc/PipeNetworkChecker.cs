@@ -223,27 +223,26 @@ namespace YFaster.Core.ThoatNuoc
 
             if (doCover && minCover.HasValue)
             {
-                var ground = TnPipeMath.GroundProfile(p, structs);
                 double L = p.Length2D;
-                double? worst = null;
-                double worstS = 0;
-                int missing = 0;
-                foreach (var g in ground)
-                {
-                    if (!g.Z.HasValue) { missing++; continue; }
-                    double crown = TnPipeMath.Lerp(p.StartOuterCrown, p.EndOuterCrown, g.Distance, L);
-                    double cover = g.Z.Value - crown;
-                    if (!worst.HasValue || cover < worst.Value) { worst = cover; worstS = g.Distance; }
-                }
+                double? worst = TnPipeMath.MinCover(p, structs, out double worstS, out int missing, out int samples);
                 double t = L > 1e-9 ? worstS / L : 0;
                 double wx = p.StartX + ((p.EndX - p.StartX) * t), wy = p.StartY + ((p.EndY - p.StartY) * t);
                 if (missing > 0)
                     Add(TnSeverity.CanhBao, TnIssueKind.ThieuCaoDoDat, missing, null, "điểm",
-                        missing + "/" + ground.Count + " điểm dọc cống không có cao độ đất (ngoài mặt hoặc giếng không có cao độ nắp).", mx, my);
+                        missing + "/" + samples + " điểm dọc cống không có cao độ đất (ngoài mặt hoặc giếng không có cao độ nắp).", mx, my);
                 if (worst.HasValue && worst.Value < minCover.Value - 1e-6)
                     Add(TnSeverity.Loi, TnIssueKind.DoSauChonThieu, worst.Value, minCover.Value, "m",
-                        "Độ sâu chôn nhỏ nhất " + F(worst.Value, 2) + " m tại " + F(worstS, 1) + " m từ đầu Start < " + F(minCover.Value, 2) + " m.", wx, wy);
+                        "Độ sâu chôn nhỏ nhất " + F(worst.Value, 2) + " m tại " + F(worstS, 1) + " m từ đầu Start < " + F(minCover.Value, 2) + " m."
+                        + C3dCoverText(p), wx, wy);
             }
+        }
+
+        /// <summary>Đối chiếu với Minimum Cover của Civil 3D (cùng định nghĩa, mặt có thể khác).</summary>
+        internal static string C3dCoverText(TnPipe p)
+        {
+            if (!p.C3dMinCover.HasValue)
+                return string.IsNullOrEmpty(p.C3dReferenceSurface) ? " Civil 3D: cống chưa gán Reference Surface." : string.Empty;
+            return " Civil 3D Minimum Cover: " + F(p.C3dMinCover.Value, 2) + " m (mặt " + p.C3dReferenceSurface + ").";
         }
 
         private static void CheckJunctions(List<TnPipe> pipes, Dictionary<string, TnStructure> structs, PipeCheckInput input, double tol, PipeCheckResult res)

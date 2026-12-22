@@ -36,6 +36,9 @@ namespace YFaster.Core.ThoatNuoc
         [Description("Tên giếng ở đầu Start; rỗng = không nối.")] public string StartStructure { get; set; } = string.Empty;
         [Description("Tên giếng ở đầu End; rỗng = không nối.")] public string EndStructure { get; set; } = string.Empty;
         [Description("FlowDirectionMethod của Civil 3D: StartToEnd, EndToStart, BySlope, BiDirectional.")] public string FlowMethod { get; set; } = "BySlope";
+        [Description("Minimum Cover do Civil 3D tính (đỉnh ngoài ống tới Reference Surface, nhỏ nhất dọc cống, m); null = cống chưa gán mặt hoặc không đọc được.")]
+        public double? C3dMinCover { get; set; }
+        [Description("Tên Reference Surface của cống trong Civil 3D; rỗng = chưa gán.")] public string C3dReferenceSurface { get; set; } = string.Empty;
         [Description("Cao độ mặt đất dọc cống (nếu đã lấy mẫu trên mặt).")] public List<TnGroundSample> Ground { get; set; } = new List<TnGroundSample>();
 
         /// <summary>Chiều dài bằng của thân cống (giữa hai đầu Start/End).</summary>
@@ -144,6 +147,45 @@ namespace YFaster.Core.ThoatNuoc
             => length < 1e-9 ? a : a + ((b - a) * Math.Max(0, Math.Min(1, s / length)));
 
         /// <summary>Khoảng cách lấy mẫu dọc cống: 0, step, 2·step..., L (luôn có hai đầu).</summary>
+        /// <summary>
+        /// Độ sâu chôn nhỏ nhất dọc cống = Z đất − Z đỉnh ngoài ống (đỉnh nội suy thẳng giữa hai đầu), cùng định nghĩa với
+        /// Minimum Cover của Civil 3D. Null khi không điểm nào có cao độ đất. <paramref name="station"/>: khoảng cách từ đầu Start.
+        /// </summary>
+        public static double? MinCover(TnPipe p, IDictionary<string, TnStructure>? structures, out double station, out int missing, out int samples)
+        {
+            var ground = GroundProfile(p, structures);
+            double L = p.Length2D;
+            double? worst = null;
+            station = 0;
+            missing = 0;
+            samples = ground.Count;
+            foreach (var g in ground)
+            {
+                if (!g.Z.HasValue) { missing++; continue; }
+                double cover = g.Z.Value - Lerp(p.StartOuterCrown, p.EndOuterCrown, g.Distance, L);
+                if (!worst.HasValue || cover < worst.Value) { worst = cover; station = g.Distance; }
+            }
+            return worst;
+        }
+
+        /// <summary>
+        /// Ghi chú khi mặt đất của lần chạy khác Reference Surface của cống trong Civil 3D (khi đó hai độ sâu chôn không so trực tiếp được).
+        /// <paramref name="surfaceName"/> null = lấy cao độ nắp giếng. Null = không có gì cần ghi.
+        /// </summary>
+        public static string? CoverSourceNote(IEnumerable<TnPipe> pipes, string? surfaceName)
+        {
+            var list = pipes.Where(p => p != null).ToList();
+            int noRef = list.Count(p => string.IsNullOrEmpty(p.C3dReferenceSurface));
+            int other = list.Count(p => !string.IsNullOrEmpty(p.C3dReferenceSurface)
+                                        && !string.Equals(p.C3dReferenceSurface, surfaceName, StringComparison.OrdinalIgnoreCase));
+            var parts = new List<string>();
+            if (other > 0)
+                parts.Add(other + " cống có Reference Surface trong Civil 3D khác " + (string.IsNullOrEmpty(surfaceName) ? "nguồn cao độ đất đã chọn (nắp giếng)" : "mặt \"" + surfaceName + "\"")
+                          + ": độ sâu chôn của tool và Minimum Cover của Civil 3D tính theo hai mặt khác nhau");
+            if (noRef > 0) parts.Add(noRef + " cống chưa gán Reference Surface nên không có Minimum Cover của Civil 3D để so");
+            return parts.Count == 0 ? null : string.Join("; ", parts) + ".";
+        }
+
         public static List<double> SampleStations(double length, double step)
         {
             var list = new List<double> { 0 };
