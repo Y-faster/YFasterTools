@@ -1,10 +1,10 @@
 # Đặc tả 5 lệnh P1 còn thiếu
 
-Trạng thái (22/12/2026): **chờ Yan duyệt 4 lệnh**, `YT_SN_CAOTK` chuyển P2, chưa viết code.
+Trạng thái (22/12/2026): **Yan đã duyệt 4 lệnh**, `YT_SN_CAOTK` chuyển P2, chưa viết code.
 
 ## Tóm tắt
 
-Đợt này làm 4 lệnh trong 2 PR: Cấp điện và Cấp nước. `YT_SN_CAOTK` chuyển xuống P2 (Yan chốt 22/12/2026). Chưa viết code; các câu hỏi của đợt này đã chốt, còn chờ Yan duyệt 4 lệnh.
+Đợt này làm 4 lệnh trong 2 PR: Cấp điện và Cấp nước. `YT_SN_CAOTK` chuyển xuống P2 (Yan chốt 22/12/2026). Chưa viết code; Yan đã duyệt đặc tả 4 lệnh ngày 22/12/2026.
 
 | Lệnh | Kết quả người dùng nhận được | Ghi bản vẽ | Phụ thuộc |
 | --- | --- | --- | --- |
