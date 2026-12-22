@@ -4,7 +4,7 @@ Trạng thái (22/12/2026): **chờ Yan duyệt 4 lệnh**, `YT_SN_CAOTK` chuy�
 
 ## Tóm tắt
 
-Đợt này làm 4 lệnh trong 2 PR: Cấp điện và Cấp nước. `YT_SN_CAOTK` chuyển xuống P2 (Yan chốt 22/12/2026). Chưa viết code; còn chờ Yan duyệt 4 lệnh này và trả lời 4 câu hỏi còn lại ở cuối.
+Đợt này làm 4 lệnh trong 2 PR: Cấp điện và Cấp nước. `YT_SN_CAOTK` chuyển xuống P2 (Yan chốt 22/12/2026). Chưa viết code; còn chờ Yan duyệt 4 lệnh này và trả lời 3 câu hỏi còn lại ở cuối.
 
 | Lệnh | Kết quả người dùng nhận được | Ghi bản vẽ | Phụ thuộc |
 | --- | --- | --- | --- |
@@ -105,7 +105,7 @@ Ba lệnh dùng chung một bảng khai báo thiết bị: tên block nào là c
 - **Bố trí:** bên trái, bên phải, hai bên đối xứng, hai bên so le, dải phân cách giữa.
 - **Chia bước:** chia đều sao cho không vượt bước nhập (mặc định), hoặc bước cố định và báo đoạn lẻ. Trong đường cong nhập được bước riêng.
 - **Nút giao:** dùng bộ tìm nút giao của `YT_GT_COC` để ngắt đoạn, khoảng ngắt do người dùng nhập. Cột góc nút đặt tay bằng nút Thêm cột.
-- **Đánh số:** theo lý trình, mẫu mặc định `{tuyen}-{so:00}`, hai bên đánh liền hoặc tách trái, phải.
+- **Đánh số:** theo lý trình, mẫu mặc định `{tuyen}-{ben}{so:00}`. Bên trái và bên phải đánh số riêng, đều bắt đầu từ 01 (Yan chốt 22/12/2026): N1-T01, N1-T02 và N1-P01, N1-P02. Dải phân cách dùng chữ G. Trái, phải tính theo chiều lý trình tăng.
 - **Khi tuyến thay đổi:** nút Cập nhật đưa cột về đúng lý trình và khoảng cách. Cột đã dời tay được giữ nguyên và liệt kê để người dùng quyết định.
 - **Đầu ra:** block có thuộc tính tên cột, tuyến, lý trình; bảng tọa độ kèm khoảng cách thực tới cột trước.
 
@@ -185,7 +185,7 @@ Câu nào chưa trả lời thì làm theo cột mặc định.
 | 2 | Cao độ thiết kế san nền thường có ở dạng nào: COGO point, chữ, block nút, Feature Line? | Hoãn, hỏi lại khi mở YT\_SN\_CAOTK ở P2 | Vừa: thêm block nút thì thêm một bộ đọc |
 | 3 | Có mẫu bảng thống kê cấp nước và cấp điện không? | Dùng các cột trong đặc tả | Vừa: sửa bảng sau khi viết tốn thêm một vòng thử |
 | 4 | Bước cột: chia đều hay cố định? | Chia đều, không vượt bước nhập | Nhỏ, đổi được trong hộp thoại |
-| 5 | Tên cột theo mẫu nào? | `{tuyen}-{so:00}`, hai bên đánh liền | Nhỏ, đổi được trong hộp thoại |
+| 5 | Tên cột theo mẫu nào? | `{tuyen}-{ben}{so:00}`, đã chốt 22/12: tách trái, phải | Nhỏ, đổi được trong hộp thoại |
 | 6 | Tỉ lệ dự phòng cáp và chiều dài lên cột, vào tủ đơn vị đang dùng? | Để 0, có cảnh báo | Nhỏ, người dùng nhập và lệnh nhớ |
 
 ## Nguồn tra cứu
