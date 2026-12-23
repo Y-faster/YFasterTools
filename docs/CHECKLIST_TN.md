@@ -38,6 +38,9 @@ chạy lại trong hộp thoại. Bảng kết quả cũng không modal. Xuất 
 | 17 | Đổi tiền tố sau khi xem trước, bấm **Áp dụng** | Nút Áp dụng tắt, yêu cầu Xem trước lại (tránh áp dụng phương án cũ) | | |
 | 18 | Xem trước lại → **Áp dụng** | Tên giếng/cống trong Prospector và nhãn đổi đúng. `U` một lần: hoàn tác toàn bộ | | |
 | 19 | Theo dòng chảy, giếng bắt đầu = giếng đầu tuyến | Đánh số xuôi dòng tới cửa xả; giếng có nhiều cống ra được ghi chú | | |
+| 20a | Bấm **Chọn** cạnh ô Tuyến rồi pick Alignment trên mặt bằng; bấm **Chọn** cạnh ô Giếng bắt đầu rồi pick một giếng | Ô Tuyến / Giếng bắt đầu nhận đúng tên (pick giếng mạng khác thì ô Mạng đổi theo), chế độ tự chuyển | | |
+| 20b | Sau một lần **Áp dụng** | Ô Số bắt đầu tự chuyển sang số kế tiếp (vd vừa đánh G01–G07 → 8) | | |
+| 20c | Theo dòng chảy, tích "Dừng ở giếng đã đánh số lần trước": đánh nhánh chính tới cửa xả, rồi chọn giếng đầu một nhánh phụ chảy vào nhánh chính → Xem trước | Chỉ các giếng của nhánh phụ được đổi tên; dừng ở giếng nhập dòng (giữ tên), ghi chú "Dừng tại giếng …"; cống nối vào giếng nhập dòng đặt tên theo tên hiện có của giếng đó. Bấm **Xóa dấu** → Xem trước lại thì đi tới cửa xả | | |
 | 20 | Đặt tiền tố trùng tên một giếng không thuộc lần đánh số (vd đánh số 1 nhánh thành tên đã có ở nhánh khác) | Báo lỗi trùng tên, không đổi gì | | |
 | 21 | `YT_DANHMUC` | `catalog.json` có 3 lệnh YT_TN_ với schema đầu vào/đầu ra | | |
 | 22 | Mở `YT_TN_QAQC`, KHÔNG đóng hộp thoại: bấm vào bản vẽ, sửa đáy 1 cống trong Civil 3D, quay lại bấm **Kiểm tra** | Thao tác được trên bản vẽ khi hộp thoại đang mở. Kết quả mới thay bảng cũ (không chồng nhiều bảng). Dòng trạng thái dưới hộp thoại ghi số lỗi, cảnh báo | | |

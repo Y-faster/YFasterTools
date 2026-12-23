@@ -621,5 +621,27 @@ namespace YFaster.Core.Tests
             wb.Save(ms);
             Assert.True(ms.Length > 0);
         }
+
+        [Fact]
+        public void Numbering_Flow_StopsAtNumbered_NextNumber()
+        {
+            // Nhánh 1: A → J → X (đã đánh số G1..G3), nhánh 2: B → J
+            var s = new List<TnStructure> { TnSample.S("G1", 0), TnSample.S("G2", 40), TnSample.S("G3", 80), TnSample.S("B", 0) };
+            foreach (var x in s.Take(3)) x.Numbered = true;
+            var p = new List<TnPipe>
+            {
+                TnSample.P("C1", "G1", "G2", 0, 40, 8.3, 8.1), TnSample.P("C2", "G2", "G3", 40, 80, 8.0, 7.8),
+                TnSample.P("C3", "B", "G2", 0, 40, 8.4, 8.2),
+            };
+            var input = new StructureNumberingInput { NetworkName = "TN1", Mode = NumberingMode.TheoDongChay, StartStructureName = "B", StartNumber = 4, RenamePipes = true };
+            var r = StructureNumbering.Plan(p, s, input, null);
+            Assert.Equal(new[] { "B→G4", "C3→G4-G2" }, r.Items.Select(i => i.OldName + "→" + i.NewName).ToArray());
+            Assert.Equal("G2", r.StoppedAt);
+            Assert.Equal(5, r.NextNumber);
+            input.StopAtNumbered = false;
+            var all = StructureNumbering.Plan(p, s, input, null);
+            Assert.Equal(3, all.Items.Count(i => i.Kind == "Giếng"));
+            Assert.Equal(7, all.NextNumber);
+        }
     }
 }

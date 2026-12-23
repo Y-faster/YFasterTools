@@ -90,6 +90,7 @@ namespace YFaster.Civil3D.ThoatNuoc
                         IsNullStructure = size.IndexOf("null", StringComparison.OrdinalIgnoreCase) >= 0
                                           || Prop(s, "PartFamilyName").IndexOf("null", StringComparison.OrdinalIgnoreCase) >= 0,
                         StyleName = Prop(s, "StyleName"),
+                        Numbered = TnMarks.IsNumbered(s),
                         GroundElevation = sampler?.Invoke(s.Position.X, s.Position.Y),
                     });
                 }

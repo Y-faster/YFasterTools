@@ -68,6 +68,7 @@ namespace YFaster.Core.ThoatNuoc
         [Description("Cao độ đáy giếng (m); null = không có.")] public double? SumpElevation { get; set; }
         [Description("Null Structure (điểm nối không có giếng thật).")] public bool IsNullStructure { get; set; }
         [Description("Tên Style của giếng trong Civil 3D.")] public string StyleName { get; set; } = string.Empty;
+        [Description("Giếng đã được YT_TN_GIENG đánh số ở lần áp dụng trước (đánh dấu XData trong bản vẽ).")] public bool Numbered { get; set; }
         [Description("Cao độ mặt đất chọn cho lần chạy (mặt tự nhiên) tại tâm giếng (m); null = không chọn mặt hoặc ngoài mặt.")]
         public double? GroundElevation { get; set; }
     }

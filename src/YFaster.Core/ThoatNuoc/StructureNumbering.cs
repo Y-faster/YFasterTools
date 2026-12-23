@@ -21,6 +21,10 @@ namespace YFaster.Core.ThoatNuoc
         [Description("Chỉ đánh số giếng cách tuyến không quá giá trị này (m); mặc định 1 m = giếng nằm trên tuyến. null = MỌI giếng chiếu được lên tuyến (kể cả giếng xa tuyến).")]
         public double? MaxOffset { get; set; } = 1.0;
         [Description("Tên giếng bắt đầu (thượng lưu) khi Mode = TheoDongChay.")] public string? StartStructureName { get; set; }
+        [Description("TheoDongChay: đi xuôi dòng tới giếng đã được đánh số ở lần áp dụng trước thì dừng (giếng đó giữ tên). Dùng khi đánh lần lượt từng nhánh cùng chảy về một cửa xả.")]
+        public bool StopAtNumbered { get; set; } = true;
+        [Description("true = chỉ xóa đánh dấu \"đã đánh số\" của mọi giếng trong mạng (để đánh số lại từ đầu), không đổi tên gì.")]
+        public bool ClearNumberedMarks { get; set; }
         public string Prefix { get; set; } = "G";
         public int StartNumber { get; set; } = 1;
         public int Step { get; set; } = 1;
@@ -68,6 +72,8 @@ namespace YFaster.Core.ThoatNuoc
         public List<RenameItem> Items { get; set; } = new List<RenameItem>();
         [Description("Số đối tượng có tên thay đổi.")] public int ChangedCount { get; set; }
         [Description("true = đã ghi vào bản vẽ; false = xem trước.")] public bool Applied { get; set; }
+        [Description("Số thứ tự kế tiếp sau giếng cuối của lần này (dùng làm số bắt đầu cho tuyến/nhánh tiếp theo).")] public long NextNumber { get; set; }
+        [Description("Giếng dừng (đã đánh số trước) khi TheoDongChay; rỗng = đi tới cửa xả.")] public string StoppedAt { get; set; } = string.Empty;
         public List<string> Notes { get; set; } = new List<string>();
     }
 
@@ -102,6 +108,7 @@ namespace YFaster.Core.ThoatNuoc
             if (sl.Count == 0) throw new ArgumentException("Mạng \"" + net + "\" không có giếng nào.");
 
             var res = new StructureNumberingResult();
+            TnStructure? stopAt = null;
             var ordered = new List<(TnStructure S, StationOffset? Pos)>();
 
             if (input.Mode == NumberingMode.TheoTuyen)
@@ -127,9 +134,17 @@ namespace YFaster.Core.ThoatNuoc
                     throw new ArgumentException("Không có giếng bắt đầu \"" + input.StartStructureName + "\" trong mạng \"" + net + "\".");
                 var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 bool loop = false;
+                var start = cur;
                 while (cur != null)
                 {
                     if (!visited.Add(cur.Name)) { loop = true; break; }
+                    if (input.StopAtNumbered && cur != start && cur.Numbered)
+                    {
+                        stopAt = cur;
+                        res.StoppedAt = cur.Name;
+                        res.Notes.Add("Dừng tại giếng " + cur.Name + " (đã đánh số ở lần trước): giữ tên.");
+                        break;
+                    }
                     if (!(input.SkipNullStructures && cur.IsNullStructure)) ordered.Add((cur, null));
                     var outs = pl.Where(p => !TnPipeMath.IsBidirectional(p) && TnPipeMath.Flow(p, out _) != TnFlow.KhongXacDinh
                                              && TnPipeMath.Same(TnPipeMath.UpDown(p).Up, cur.Name))
@@ -160,7 +175,10 @@ namespace YFaster.Core.ThoatNuoc
                 });
                 number += input.Step;
             }
+            res.NextNumber = number;
             CheckConflicts("giếng", sl.Select(s => s.Name), res.Items.Where(i => i.Kind == "Giếng").ToList());
+            // Cống nối giếng cuối nhánh với giếng dừng: đặt tên theo tên hiện có của giếng dừng
+            if (stopAt != null && !newName.ContainsKey(stopAt.Name)) newName[stopAt.Name] = stopAt.Name;
 
             // Tên mới cho cống
             if (input.RenamePipes)

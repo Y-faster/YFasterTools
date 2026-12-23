@@ -21,7 +21,8 @@ namespace YFaster.UI.Forms.ThoatNuoc
         private readonly Func<StructureNumberingInput, StructureNumberingResult> _preview;
         private readonly ComboBox _network, _alignment, _start;
         private readonly RadioButton _byAlign, _byFlow;
-        private readonly CheckBox _useOffset, _skipNull, _pipes;
+        private readonly CheckBox _useOffset, _skipNull, _pipes, _stopNumbered;
+        private readonly Button _pickAlign, _pickStart, _clearMarks;
         private readonly NumericUpDown _offset, _startNo, _stepNo, _digits;
         private readonly TextBox _prefix, _suffix, _pipeTpl;
         private readonly Label _example, _status;
@@ -35,6 +36,15 @@ namespace YFaster.UI.Forms.ThoatNuoc
         /// Không có người nghe = dùng như hộp thoại modal (DialogResult = OK).
         /// </summary>
         public event Action<StructureNumberingInput>? ApplyRequested;
+
+        /// <summary>Bấm "Chọn" cạnh ô Tuyến: lệnh cho pick Alignment trên mặt bằng rồi gọi <see cref="SelectAlignment"/>.</summary>
+        public event Action? PickAlignmentRequested;
+
+        /// <summary>Bấm "Chọn" cạnh ô Giếng bắt đầu: lệnh cho pick giếng rồi gọi <see cref="SelectStart"/>.</summary>
+        public event Action? PickStartRequested;
+
+        /// <summary>Bấm "Xóa dấu": xóa dấu "đã đánh số" của mọi giếng trong mạng (tham số = tên mạng).</summary>
+        public event Action<string>? ClearMarksRequested;
 
         /// <param name="networks">Tên Pipe Network.</param>
         /// <param name="alignments">Tên Alignment.</param>
@@ -68,8 +78,10 @@ namespace YFaster.UI.Forms.ThoatNuoc
             _byAlign = new RadioButton { Text = "Theo lý trình trên tuyến", AutoSize = true, Checked = last.Mode == NumberingMode.TheoTuyen, Margin = new Padding(0, 4, 0, 2) };
             to.Controls.Add(_byAlign, 0, 0); to.SetColumnSpan(_byAlign, 3);
             to.Controls.Add(Indent(TnFormKit.Label("Tuyến:")), 0, 1);
-            _alignment = TnFormKit.Combo(alignments ?? new string[0], last.AlignmentName, 200);
-            to.Controls.Add(_alignment, 1, 1); to.SetColumnSpan(_alignment, 2);
+            _alignment = TnFormKit.Combo(alignments ?? new string[0], last.AlignmentName, 170);
+            to.Controls.Add(_alignment, 1, 1);
+            _pickAlign = PickButton();
+            to.Controls.Add(_pickAlign, 2, 1);
             _useOffset = TnFormKit.Check("Chỉ giếng nằm trên tuyến, lệch ≤ (m):", last.MaxOffset.HasValue);
             to.Controls.Add(Indent(_useOffset), 0, 2); to.SetColumnSpan(_useOffset, 2);
             _offset = TnFormKit.Number((decimal)(last.MaxOffset ?? 1.0), 0, 1000, 1, 0.5m);
@@ -77,8 +89,16 @@ namespace YFaster.UI.Forms.ThoatNuoc
             _byFlow = new RadioButton { Text = "Theo dòng chảy (xuôi dòng)", AutoSize = true, Checked = last.Mode == NumberingMode.TheoDongChay, Margin = new Padding(0, 8, 0, 2) };
             to.Controls.Add(_byFlow, 0, 3); to.SetColumnSpan(_byFlow, 3);
             to.Controls.Add(Indent(TnFormKit.Label("Giếng bắt đầu:")), 0, 4);
-            _start = TnFormKit.Combo(new string[0], null, 200);
-            to.Controls.Add(_start, 1, 4); to.SetColumnSpan(_start, 2);
+            _start = TnFormKit.Combo(new string[0], null, 170);
+            to.Controls.Add(_start, 1, 4);
+            _pickStart = PickButton();
+            to.Controls.Add(_pickStart, 2, 4);
+            _stopNumbered = TnFormKit.Check("Dừng ở giếng đã đánh số lần trước", last.StopAtNumbered);
+            to.Controls.Add(Indent(_stopNumbered), 0, 5); to.SetColumnSpan(_stopNumbered, 2);
+            _clearMarks = new Button { Text = "Xóa dấu", AutoSize = true, Anchor = AnchorStyles.Left };
+            to.Controls.Add(_clearMarks, 2, 5);
+            var stopHint = TnFormKit.Label("Đánh lần lượt từng nhánh: nhánh sau tự dừng ở giếng nhập dòng đã có tên. \"Xóa dấu\" để đánh số lại từ đầu.", true);
+            to.Controls.Add(Indent(stopHint), 0, 6); to.SetColumnSpan(stopHint, 3);
             var gOrder = TnFormKit.Group("Thứ tự", to);
 
             var tf = TnFormKit.Grid(4);
@@ -130,6 +150,16 @@ namespace YFaster.UI.Forms.ThoatNuoc
             var cancel = new Button { Text = "Đóng", DialogResult = DialogResult.Cancel };
             cancel.Click += (s, e) => Close();
             previewBtn.Click += (s, e) => RunPreview();
+            _pickAlign.Click += (s, e) => PickAlignmentRequested?.Invoke();
+            _pickStart.Click += (s, e) => PickStartRequested?.Invoke();
+            _clearMarks.Click += (s, e) =>
+            {
+                string net = _network.SelectedItem?.ToString() ?? string.Empty;
+                if (net.Length == 0 || ClearMarksRequested == null) return;
+                if (MessageBox.Show(this, "Xóa dấu \"đã đánh số\" của mọi giếng trong mạng " + net + "?\nLần đánh số theo dòng chảy tiếp theo sẽ đi tới cửa xả.",
+                        Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                ClearMarksRequested(net);
+            };
             _apply.Click += (s, e) => Accept();
             CancelButton = cancel;
 
@@ -142,7 +172,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
             _network.SelectedIndexChanged += (s, e) => { FillStarts(null); Changed(); };
             _byAlign.CheckedChanged += (s, e) => { UpdateEnabled(); Changed(); };
             _useOffset.CheckedChanged += (s, e) => { UpdateEnabled(); Changed(); };
-            foreach (var c in new Control[] { _alignment, _start, _offset, _startNo, _stepNo, _digits, _prefix, _suffix, _skipNull, _pipes, _pipeTpl })
+            foreach (var c in new Control[] { _stopNumbered, _alignment, _start, _offset, _startNo, _stepNo, _digits, _prefix, _suffix, _skipNull, _pipes, _pipeTpl })
             {
                 if (c is ComboBox cb) cb.SelectedIndexChanged += (s, e) => Changed();
                 else if (c is NumericUpDown n) n.ValueChanged += (s, e) => Changed();
@@ -224,11 +254,14 @@ namespace YFaster.UI.Forms.ThoatNuoc
         /// Lệnh báo đã ghi xong (hoặc lỗi): xóa bảng xem trước (tên trong bản vẽ đã đổi), nạp lại danh sách giếng bắt đầu,
         /// phải Xem trước lại mới áp dụng tiếp.
         /// </summary>
-        public void Applied(string message, bool success)
+        public void Applied(string message, bool success, long? nextNumber = null)
         {
             if (IsDisposed) return;
             if (success)
             {
+                // Số bắt đầu cho tuyến/nhánh tiếp theo
+                if (nextNumber.HasValue && nextNumber.Value >= _startNo.Minimum && nextNumber.Value <= _startNo.Maximum)
+                    _startNo.Value = nextNumber.Value;
                 _grid.SetData(PreviewHeaders, new List<IReadOnlyList<string>>());
                 LastPreview = null;
                 _previewKey = string.Empty;
@@ -237,6 +270,30 @@ namespace YFaster.UI.Forms.ThoatNuoc
             _apply.Enabled = false;
             _status.Text = message ?? string.Empty;
         }
+
+        /// <summary>Chọn tuyến theo tên (sau khi pick trên mặt bằng); chuyển sang chế độ Theo lý trình.</summary>
+        public void SelectAlignment(string name)
+        {
+            if (IsDisposed || string.IsNullOrEmpty(name)) return;
+            int i = _alignment.Items.IndexOf(name);
+            if (i < 0) i = _alignment.Items.Add(name);
+            _alignment.SelectedIndex = i;
+            _byAlign.Checked = true;
+        }
+
+        /// <summary>Chọn giếng bắt đầu (sau khi pick); đổi mạng nếu giếng thuộc mạng khác; chuyển sang chế độ Theo dòng chảy.</summary>
+        public void SelectStart(string network, string name)
+        {
+            if (IsDisposed || string.IsNullOrEmpty(name)) return;
+            int n = _network.Items.IndexOf(network);
+            if (n >= 0 && _network.SelectedIndex != n) _network.SelectedIndex = n; // nạp lại danh sách giếng
+            int i = _start.Items.IndexOf(name);
+            if (i < 0) i = _start.Items.Add(name);
+            _start.SelectedIndex = i;
+            _byFlow.Checked = true;
+        }
+
+        private static Button PickButton() => new Button { Text = "Chọn", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 2, 0, 2) };
 
         protected override void OnLoad(EventArgs e)
         {
@@ -258,6 +315,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
             AlignmentName = _alignment.SelectedItem?.ToString(),
             MaxOffset = _useOffset.Checked ? (double)_offset.Value : (double?)null,
             StartStructureName = _start.SelectedItem?.ToString(),
+            StopAtNumbered = _stopNumbered.Checked,
             Prefix = _prefix.Text ?? string.Empty,
             Suffix = _suffix.Text ?? string.Empty,
             StartNumber = (int)_startNo.Value,
@@ -283,7 +341,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
             bool al = _byAlign.Checked;
             _alignment.Enabled = _useOffset.Enabled = al;
             _offset.Enabled = al && _useOffset.Checked;
-            _start.Enabled = !al;
+            _start.Enabled = _stopNumbered.Enabled = !al;
         }
 
         private void FillStarts(string? select)

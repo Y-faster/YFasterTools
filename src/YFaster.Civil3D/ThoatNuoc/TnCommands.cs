@@ -21,6 +21,7 @@ using YFaster.Core.ThoatNuoc;
 using YFaster.UI.Forms;
 using YFaster.UI.Forms.ThoatNuoc;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
+using CivilDb = Autodesk.Civil.DatabaseServices;
 
 [assembly: CommandClass(typeof(YFaster.Civil3D.ThoatNuoc.TnCommands))]
 
@@ -290,10 +291,37 @@ namespace YFaster.Civil3D.ThoatNuoc
                     var res = o?.Applied;
                     form.Applied(res == null
                         ? "Không đổi tên được, xem thông báo trên dòng lệnh."
-                        : "Đã đổi tên " + res.ChangedCount + " đối tượng (Ctrl+Z trên bản vẽ để hoàn tác). Xem trước lại nếu muốn đánh số tiếp.", res != null);
+                        : "Đã đổi tên " + res.ChangedCount + " đối tượng (Ctrl+Z trên bản vẽ để hoàn tác)."
+                          + (res.StoppedAt.Length > 0 ? " Dừng tại giếng " + res.StoppedAt + " (đã đánh số trước)." : string.Empty)
+                          + " Số bắt đầu đã chuyển sang " + res.NextNumber.ToString(Cu) + " cho tuyến/nhánh tiếp theo.", res != null, res?.NextNumber);
                 });
             };
+            form.PickAlignmentRequested += () => h.InCommandContext(() => PickName(ed, "Chọn tuyến (Alignment) trên mặt bằng: ", o => o is CivilDb.Alignment a ? a.Name : null),
+                r => { if (r != null) form.SelectAlignment(r.Item2); else form.SetStatus("Chưa chọn được tuyến (Alignment)."); });
+            form.PickStartRequested += () => h.InCommandContext(() => PickName(ed, "Chọn giếng đầu tuyến trên mặt bằng: ", o => o is CivilDb.Structure s ? s.Name : null),
+                r => { if (r != null) form.SelectStart(r.Item1, r.Item2); else form.SetStatus("Chưa chọn được giếng (Structure)."); });
+            form.ClearMarksRequested += net => h.InCommandContext(
+                () => RunSafe(ed, "YT_TN_GIENG", () => ServiceRunner.Run(new StructureNumberingService(), new StructureNumberingInput { NetworkName = net, ClearNumberedMarks = true })),
+                r => form.SetStatus(r != null && r.Notes.Count > 0 ? r.Notes[0] : "Không xóa được dấu, xem dòng lệnh."));
             Track(ref _numberingForm, form);
+        }
+
+        /// <summary>Pick một đối tượng; trả (tên mạng, tên) nếu đúng loại. Mạng chỉ có với giếng.</summary>
+        private static Tuple<string, string>? PickName(Editor ed, string prompt, Func<Autodesk.AutoCAD.DatabaseServices.DBObject, string?> nameOf)
+        {
+            var r = ed.GetEntity(new PromptEntityOptions("\n" + prompt));
+            if (r.Status != PromptStatus.OK) return null;
+            using (ed.Document.LockDocument())
+            using (var tr = ed.Document.TransactionManager.StartTransaction())
+            {
+                var o = tr.GetObject(r.ObjectId, Autodesk.AutoCAD.DatabaseServices.OpenMode.ForRead);
+                string? name = nameOf(o);
+                string net = string.Empty;
+                if (o is CivilDb.Structure s && !s.NetworkId.IsNull && tr.GetObject(s.NetworkId, Autodesk.AutoCAD.DatabaseServices.OpenMode.ForRead) is CivilDb.Network n)
+                    net = n.Name;
+                tr.Commit();
+                return name == null ? null : Tuple.Create(net, name);
+            }
         }
 
         private sealed class NumberingOutcome

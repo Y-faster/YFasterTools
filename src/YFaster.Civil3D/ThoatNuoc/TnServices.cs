@@ -86,6 +86,18 @@ namespace YFaster.Civil3D.ThoatNuoc
             if (string.IsNullOrWhiteSpace(input.NetworkName)) throw new ServiceException("Chưa chọn mạng cống (NetworkName).");
             var snap = TnReader.Read(ctx, new List<string> { input.NetworkName }, null, 0);
 
+            if (input.ClearNumberedMarks)
+            {
+                var marked = snap.Structures.Where(s => s.Numbered).ToList();
+                var cr = new StructureNumberingResult { Applied = !context.DryRun };
+                cr.Notes.Add(marked.Count + " giếng trong mạng " + input.NetworkName + " có dấu \"đã đánh số\"" + (context.DryRun ? "." : ": đã xóa dấu, lần sau đánh số lại từ đầu."));
+                if (!context.DryRun)
+                    foreach (var s in marked)
+                        TnMarks.Clear(ctx.Transaction.GetObject(DrawingHelpers.FromHandle(ctx.Database, s.Handle, "giếng " + s.Name), AcDb.OpenMode.ForWrite));
+                context.Info(cr.Notes[0]);
+                return cr;
+            }
+
             Func<TnStructure, StationOffset?>? stationOf = null;
             if (input.Mode == NumberingMode.TheoTuyen)
             {
@@ -122,6 +134,9 @@ namespace YFaster.Civil3D.ThoatNuoc
             }
 
             Apply(ctx, res.Items.Where(i => !string.Equals(i.OldName, i.NewName, StringComparison.Ordinal)).ToList());
+            foreach (var i in res.Items.Where(i => i.Kind == "Giếng"))
+                TnMarks.Mark(ctx.Transaction, ctx.Database,
+                    ctx.Transaction.GetObject(DrawingHelpers.FromHandle(ctx.Database, i.Handle, "giếng " + i.NewName), AcDb.OpenMode.ForWrite));
             res.Applied = true;
             context.Info("Đã đổi tên " + res.ChangedCount + " đối tượng trong mạng " + input.NetworkName + ". Ctrl+Z để hoàn tác.");
             foreach (var n in res.Notes) context.Warn(n);
