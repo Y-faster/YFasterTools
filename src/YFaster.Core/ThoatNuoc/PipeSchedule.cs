@@ -218,7 +218,7 @@ namespace YFaster.Core.ThoatNuoc
                     res.Notes.Add(missingGround + " cống thiếu cao độ đất ở ít nhất một điểm: không tính khối lượng hào cho các cống này.");
                 if (negativeDepth > 0)
                     res.Notes.Add(negativeDepth + " cống có đoạn đáy hào cao hơn mặt đất: phần đó tính độ sâu = 0.");
-                res.Notes.Add("Khối lượng hào là ước tính theo mặt cắt hình thang, chưa trừ hố móng giếng, chưa tính gia cố vách.");
+                res.Notes.Add("Khối lượng hào là ước tính theo mặt cắt hình thang, chỉ tính theo chiều dài thân cống (L); CHƯA tính khối lượng đào hố móng giếng (cần tính riêng), chưa tính gia cố vách.");
             }
             return res;
         }
