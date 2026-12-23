@@ -16,71 +16,103 @@ namespace YFaster.UI.Forms
     public sealed class GlassGalleryForm : YTFormBase
     {
         private readonly Label _status = new Label();
+        private readonly GlassHost _palette;
+        private readonly FlowLayoutPanel _routes = new FlowLayoutPanel();
 
         public GlassGalleryForm()
         {
             Text = "YFaster · Mẫu giao diện Glass Liquid";
-            FormBorderStyle = FormBorderStyle.Sizable;
-            MinimumSize = new Size(820, 520);
-            ClientSize = new Size(900, 560);
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
+            // Không đặt tọa độ cứng: mọi khối tự giãn theo cỡ chữ thật của máy (máy phóng chữ 125% không bị chồng chữ).
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Padding = new Padding(12);
 
-            var palette = BuildPalette();
-            palette.Dock = DockStyle.Left;
-            palette.Width = 260;
+            _palette = BuildPalette(_routes);
+            _palette.Dock = DockStyle.Fill;
+            _palette.Margin = new Padding(0, 0, 12, 0);
 
-            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20) };
             var dialog = BuildStakeoutCard();
-            dialog.Location = new Point(20, 20);
-            dialog.Size = new Size(440, 340);
-            body.Controls.Add(dialog);
+            dialog.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            dialog.Margin = new Padding(0, 0, 12, 0);
 
-            var note = new GlassPanel { Location = new Point(480, 20), Size = new Size(120, 340), Padding = new Padding(14) };
-            note.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
-            var noteText = new Label
+            var note = new GlassPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(14), Margin = Padding.Empty };
+            var noteStack = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
+            foreach (var para in new[]
             {
-                Dock = DockStyle.Fill,
-                Text = "Cửa sổ này mở không khóa: vẫn pan, zoom, gõ lệnh trên Civil 3D.\n\n" +
-                       "Bấm \"Thử xuất Excel\" để xem hộp tiến trình và thông báo hỏi mở tệp.\n\n" +
-                       "Token theo design system app KCAD (than chì, kính mờ, cam đất), đã chỉnh cho AutoCAD.",
-                Tag = "muted",
-            };
-            note.Controls.Add(noteText);
-            body.Controls.Add(note);
-            body.Resize += (s, e) => note.Width = Math.Max(120, body.ClientSize.Width - note.Left - 20);
+                "Cửa sổ này mở không khóa: vẫn pan, zoom, gõ lệnh trên Civil 3D.",
+                "Bấm \"Thử xuất Excel\" để xem hộp tiến trình và thông báo hỏi mở tệp.",
+                "Token theo design system app KCAD (than chì, kính mờ, cam đất), đã chỉnh cho AutoCAD.",
+            })
+                noteStack.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(200, 0), Text = para, Tag = "muted", Margin = new Padding(0, 0, 0, 10) });
+            note.Controls.Add(noteStack);
 
-            _status.Dock = DockStyle.Bottom;
-            _status.Height = 26;
+            _status.AutoSize = true;
             _status.Tag = "muted";
-            _status.Padding = new Padding(20, 0, 0, 6);
+            _status.Margin = new Padding(0, 10, 0, 0);
+            _status.MaximumSize = new Size(760, 0);
             _status.Text = "Sẵn sàng.";
 
-            Controls.Add(body);
-            Controls.Add(_status);
-            Controls.Add(palette);
+            var root = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3, RowCount = 2 };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Controls.Add(_palette, 0, 0);
+            root.Controls.Add(dialog, 1, 0);
+            root.Controls.Add(note, 2, 0);
+            root.Controls.Add(_status, 0, 1); root.SetColumnSpan(_status, 3);
+            Controls.Add(root);
+            _root = root;
         }
 
-        private static GlassHost BuildPalette()
+        private readonly TableLayoutPanel _root;
+
+        protected override void OnLoad(EventArgs e)
         {
-            var host = new GlassHost { Padding = new Padding(10) };
+            // Cột palette co giãn theo cỡ chữ thật (font form do YTFormBase/AutoCAD quyết định).
+            float k = Font.SizeInPoints / GlassTokens.FontSize;
+            _root.ColumnStyles[0].Width = (int)Math.Round(250 * k);
+            base.OnLoad(e);
+            FitRoutes();
+        }
+
+        private void FitRoutes()
+        {
+            // Chừa chỗ thanh cuộn dọc để không hiện thanh cuộn ngang.
+            int w = _routes.ClientSize.Width - _routes.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 8;
+            foreach (Control c in _routes.Controls) c.Width = Math.Max(120, w);
+            _routes.HorizontalScroll.Enabled = false;
+            _routes.HorizontalScroll.Visible = false;
+        }
+
+        private static GlassHost BuildPalette(FlowLayoutPanel list)
+        {
+            var host = new GlassHost { Padding = new Padding(0) };
             var card = new GlassPanel { Dock = DockStyle.Fill, Padding = new Padding(12) };
             host.Controls.Add(card);
 
-            var caption = new Label { Text = "PALETTE YFASTER", Tag = "muted", Dock = DockStyle.Top, Height = 18 };
-            var title = new Label { Text = "Giao thông · Tuyến", Tag = "title", Dock = DockStyle.Top, Height = 26 };
+            var caption = new Label { Text = "PALETTE YFASTER", Tag = "muted", AutoSize = true, Dock = DockStyle.Top };
+            var title = new Label { Text = "Giao thông · Tuyến", Tag = "title", AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(0, 2, 0, 6) };
 
-            var tools = new TableLayoutPanel { Dock = DockStyle.Top, Height = 42, ColumnCount = 2, Padding = new Padding(0, 4, 0, 4) };
+            var tools = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(0, 2, 0, 6) };
             tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            tools.Controls.Add(new GlassButton { Text = "Chọn tuyến", Kind = GlassButtonKind.Primary, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0) }, 0, 0);
-            tools.Controls.Add(new GlassButton { Text = "Rải tất cả", Dock = DockStyle.Fill, Margin = new Padding(4, 0, 0, 0) }, 1, 0);
+            tools.Controls.Add(new GlassButton { Text = "Chọn tuyến", Kind = GlassButtonKind.Primary, Dock = DockStyle.Fill, MinimumSize = new Size(60, GlassTokens.ButtonHeight), Margin = new Padding(0, 0, 4, 0) }, 0, 0);
+            tools.Controls.Add(new GlassButton { Text = "Rải tất cả", Dock = DockStyle.Fill, MinimumSize = new Size(60, GlassTokens.ButtonHeight), Margin = new Padding(4, 0, 0, 0) }, 1, 0);
 
-            var count = new Label { Text = "7 tuyến · 3 đã rải · 4 chưa rải", Tag = "muted", Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
+            var count = new Label { Text = "7 tuyến · 3 đã rải · 4 chưa rải", Tag = "muted", AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(0, 2, 0, 4) };
 
-            var list = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+            list.Dock = DockStyle.Fill;
+            list.FlowDirection = FlowDirection.TopDown;
+            list.WrapContents = false;
+            list.AutoScroll = true;
             string[] names = { "Tuyến N1", "Tuyến N2", "Tuyến N3", "Tuyến D1", "Tuyến D2", "Tuyến D3", "Tuyến T5" };
             bool[] done = { true, true, false, false, true, false, false };
-            for (int i = 0; i < names.Length; i++) list.Controls.Add(new RouteRow(names[i], done[i]) { Width = 206 });
+            for (int i = 0; i < names.Length; i++) list.Controls.Add(new RouteRow(names[i], done[i]));
 
             var export = new GlassButton { Text = "Xuất Excel tất cả tuyến", Dock = DockStyle.Bottom };
 
@@ -95,21 +127,21 @@ namespace YFaster.UI.Forms
 
         private GlassPanel BuildStakeoutCard()
         {
-            var card = new GlassPanel { Strong = true, Radius = GlassTokens.RadiusDialog, Padding = new Padding(18, 14, 18, 14) };
+            var card = new GlassPanel { Strong = true, Radius = GlassTokens.RadiusDialog, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(18, 14, 18, 14) };
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 9 };
+            var grid = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, RowCount = 9, MinimumSize = new Size(420, 0) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
 
-            var head = new Label { Text = "Rải cọc tuyến", Tag = "title", Dock = DockStyle.Fill, Height = 24 };
-            var sub = new Label { Text = "Mẫu hộp thoại: không khóa màn hình, chọn tuyến trên bản vẽ.", Tag = "muted", Dock = DockStyle.Fill, Height = 22 };
+            var head = new Label { Text = "Rải cọc tuyến", Tag = "title", AutoSize = true, Anchor = AnchorStyles.Left };
+            var sub = new Label { Text = "Mẫu hộp thoại: không khóa màn hình, chọn tuyến trên bản vẽ.", Tag = "muted", AutoSize = true, MaximumSize = new Size(460, 0), Anchor = AnchorStyles.Left, Margin = new Padding(3, 2, 3, 6) };
             grid.Controls.Add(head, 0, 0); grid.SetColumnSpan(head, 2);
             grid.Controls.Add(sub, 0, 1); grid.SetColumnSpan(sub, 2);
 
             grid.Controls.Add(Caption("Tuyến"), 0, 2);
             var route = Combo("Tuyến N3  (chưa rải)");
             grid.Controls.Add(route, 0, 3);
-            var pick = new GlassButton { Text = "Chọn trên màn hình", Dock = DockStyle.Fill, Margin = new Padding(6, 3, 0, 3) };
+            var pick = new GlassButton { Text = "Chọn trên màn hình", Dock = DockStyle.Fill, Margin = new Padding(6, 0, 0, 3) };
             pick.Click += (s, e) => _status.Text = "Trong Civil 3D: nút này gọi chọn tuyến trên bản vẽ (Editor.GetEntity) mà không đóng cửa sổ.";
             grid.Controls.Add(pick, 1, 3);
 
@@ -121,15 +153,15 @@ namespace YFaster.UI.Forms
             grid.Controls.Add(Caption("Cọc chi tiết cách (m)"), 0, 6);
             var spacing = new NumericUpDown { Value = 20, Minimum = 1, Maximum = 1000, Dock = DockStyle.Fill, Margin = new Padding(0, 3, 6, 3) };
             grid.Controls.Add(spacing, 0, 7);
-            var chk = new CheckBox { Text = "Xóa cọc YFaster cũ", Checked = true, Dock = DockStyle.Fill, Margin = new Padding(6, 6, 0, 3) };
+            var chk = new CheckBox { Text = "Xóa cọc YFaster cũ", Checked = true, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(6, 3, 0, 3) };
             grid.Controls.Add(chk, 1, 7);
 
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = new Padding(0, 10, 0, 0) };
-            var run = new GlassButton { Text = "Rải cọc", Kind = GlassButtonKind.Primary };
+            var buttons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Anchor = AnchorStyles.Right, Margin = new Padding(0, 14, 0, 0) };
+            var run = new GlassButton { Text = "Rải cọc", Kind = GlassButtonKind.Primary, Margin = new Padding(8, 0, 0, 0) };
             run.Click += (s, e) => _status.Text = "Mẫu giao diện: không rải cọc thật.";
-            var excel = new GlassButton { Text = "Thử xuất Excel", Width = 130 };
+            var excel = new GlassButton { Text = "Thử xuất Excel", Margin = new Padding(8, 0, 0, 0) };
             excel.Click += (s, e) => TryExport();
-            var close = new GlassButton { Text = "Đóng" };
+            var close = new GlassButton { Text = "Đóng", Margin = new Padding(8, 0, 0, 0) };
             close.Click += (s, e) => Close();
             buttons.Controls.Add(run);
             buttons.Controls.Add(excel);
@@ -142,7 +174,7 @@ namespace YFaster.UI.Forms
         }
 
         private static Label Caption(string text) =>
-            new Label { Text = text, Tag = "muted", Dock = DockStyle.Fill, Height = 22, TextAlign = ContentAlignment.BottomLeft, Margin = new Padding(0, 6, 6, 0) };
+            new Label { Text = text, Tag = "muted", AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Bottom, Margin = new Padding(0, 8, 6, 2) };
 
         private static ComboBox Combo(string item)
         {
@@ -197,11 +229,12 @@ namespace YFaster.UI.Forms
                 BackColor = Color.Transparent;
                 Text = name;
                 _done = done;
-                Height = 30;
+                Height = Font.Height + 14;
                 Margin = new Padding(0, 1, 0, 1);
                 Cursor = Cursors.Hand;
             }
 
+            protected override void OnFontChanged(EventArgs e) { Height = Font.Height + 14; base.OnFontChanged(e); }
             protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
             protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
 
@@ -214,16 +247,15 @@ namespace YFaster.UI.Forms
                     using (var br = new SolidBrush(Color.FromArgb(22, 255, 255, 255)))
                         g.FillPath(br, path);
 
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(8, 0, Width - 90, Height), GlassTokens.Fore,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-
                 var color = _done ? GlassTokens.Ok : GlassTokens.Warn;
                 string chip = _done ? "Đã rải" : "Chưa rải";
                 using (var small = new Font(Font.FontFamily, GlassTokens.CaptionSize, FontStyle.Bold))
                 {
                     var sz = TextRenderer.MeasureText(g, chip, small);
-                    var r = new Rectangle(Width - sz.Width - 14, (Height - 20) / 2, sz.Width + 8, 20);
-                    using (var path = GlassRenderer.RoundRect(r, 10))
+                    var r = new Rectangle(Width - sz.Width - 14, (Height - sz.Height - 4) / 2, sz.Width + 8, sz.Height + 4);
+                    TextRenderer.DrawText(g, Text, Font, new Rectangle(8, 0, Math.Max(0, r.Left - 14), Height), GlassTokens.Fore,
+                        TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                    using (var path = GlassRenderer.RoundRect(r, r.Height / 2))
                     using (var br = new SolidBrush(GlassTokens.Soft(color)))
                         g.FillPath(br, path);
                     TextRenderer.DrawText(g, chip, small, r, color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);

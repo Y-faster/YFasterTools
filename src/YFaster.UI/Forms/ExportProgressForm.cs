@@ -29,52 +29,47 @@ namespace YFaster.UI.Forms
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(440, 176);
+            // Không đặt tọa độ cứng: form và bảng tự giãn theo cỡ chữ thật của máy.
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Padding = new Padding(12);
 
-            var card = new GlassPanel { Strong = true, Dock = DockStyle.Fill, Padding = new Padding(18, 16, 18, 14) };
-            var outer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
-            outer.Controls.Add(card);
-            Controls.Add(outer);
+            var card = new GlassPanel { Strong = true, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(18, 14, 18, 14) };
+            var t = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, MinimumSize = new Size(400, 0) };
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-            var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 26, ColumnCount = 2 };
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             _lblMessage.Text = "Đang chuẩn bị " + fileName + "…";
-            _lblMessage.AutoEllipsis = true;
-            _lblMessage.Dock = DockStyle.Fill;
-            _lblMessage.TextAlign = ContentAlignment.MiddleLeft;
+            _lblMessage.AutoSize = true;
+            _lblMessage.MaximumSize = new Size(480, 0);
+            _lblMessage.Anchor = AnchorStyles.Left;
             _lblPercent.Text = "0%";
             _lblPercent.AutoSize = true;
             _lblPercent.Anchor = AnchorStyles.Right;
             _lblPercent.Tag = "title";
-            top.Controls.Add(_lblMessage, 0, 0);
-            top.Controls.Add(_lblPercent, 1, 0);
-
-            _bar.Dock = DockStyle.Top;
-            _bar.Height = 8;
-            var gap = new Panel { Dock = DockStyle.Top, Height = 8 };
-
+            _bar.Dock = DockStyle.Fill;
+            _bar.Margin = new Padding(0, 8, 0, 6);
             _lblDetail.Text = fileName;
             _lblDetail.Tag = "muted";
-            _lblDetail.Dock = DockStyle.Top;
-            _lblDetail.Height = 28;
-            _lblDetail.TextAlign = ContentAlignment.MiddleLeft;
-            _lblDetail.AutoEllipsis = true;
-
+            _lblDetail.AutoSize = true;
+            _lblDetail.MaximumSize = new Size(480, 0);
+            _lblDetail.Anchor = AnchorStyles.Left;
             _btnCancel.Text = "Hủy";
-            _btnCancel.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
+            _btnCancel.Anchor = AnchorStyles.Right;
+            _btnCancel.Margin = new Padding(0, 10, 0, 0);
             _btnCancel.Click += (s, e) => RequestCancel();
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = GlassTokens.ButtonHeight };
-            _btnCancel.Location = new Point(bottom.Width - _btnCancel.Width, 0);
-            bottom.Controls.Add(_btnCancel);
-            bottom.Resize += (s, e) => _btnCancel.Left = bottom.ClientSize.Width - _btnCancel.Width;
 
-            // Dock Top xếp ngược thứ tự thêm vào.
-            card.Controls.Add(bottom);
-            card.Controls.Add(_lblDetail);
-            card.Controls.Add(_bar);
-            card.Controls.Add(gap);
-            card.Controls.Add(top);
+            t.Controls.Add(_lblMessage, 0, 0);
+            t.Controls.Add(_lblPercent, 1, 0);
+            t.Controls.Add(_bar, 0, 1); t.SetColumnSpan(_bar, 2);
+            t.Controls.Add(_lblDetail, 0, 2); t.SetColumnSpan(_lblDetail, 2);
+            t.Controls.Add(_btnCancel, 0, 3); t.SetColumnSpan(_btnCancel, 2);
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(t);
+            Controls.Add(card);
             CancelButton = _btnCancel;
         }
 

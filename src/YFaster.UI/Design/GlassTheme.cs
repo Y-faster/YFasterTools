@@ -12,9 +12,18 @@ namespace YFaster.UI.Design
     /// </summary>
     public static class GlassTheme
     {
-        // Font dùng chung, sống suốt phiên AutoCAD (không Dispose), tránh tạo GDI handle mỗi lần áp theme.
-        private static Font? _titleFont;
-        private static Font TitleFont => _titleFont ?? (_titleFont = GlassRenderer.CreateFont(GlassTokens.TitleSize, FontStyle.Bold));
+        // Font tiêu đề theo cỡ chữ của form (to hơn 1,17 lần, đậm), dùng chung theo cỡ, sống suốt phiên AutoCAD (không Dispose).
+        private static readonly System.Collections.Generic.Dictionary<float, Font> TitleFonts = new System.Collections.Generic.Dictionary<float, Font>();
+        private static Font TitleFont(Font baseFont)
+        {
+            float size = (float)Math.Round(baseFont.SizeInPoints * GlassTokens.TitleSize / GlassTokens.FontSize, 1);
+            lock (TitleFonts)
+            {
+                if (!TitleFonts.TryGetValue(size, out var f))
+                    TitleFonts[size] = f = new Font(baseFont.FontFamily, size, FontStyle.Bold, GraphicsUnit.Point);
+                return f;
+            }
+        }
 
         public static void Apply(Control root)
         {
@@ -47,7 +56,7 @@ namespace YFaster.UI.Design
                 case Label lbl:
                     SetTransparent(lbl);
                     lbl.ForeColor = tag == "muted" ? GlassTokens.Muted : GlassTokens.Fore;
-                    if (tag == "title") lbl.Font = TitleFont;
+                    if (tag == "title" && !lbl.Font.Bold) lbl.Font = TitleFont(lbl.Font);
                     break;
                 case Button btn:
                     ApplyButton(btn, tag == "primary");

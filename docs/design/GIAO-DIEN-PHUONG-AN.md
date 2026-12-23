@@ -43,14 +43,19 @@ Mặc định `ThemeHelper.Style = UiStyle.Glass`, nên mọi form kế thừa `
 
 `TableResultForm` (bảng kết quả dùng chung) đã xuất .xlsx qua `ExportRunner`.
 
+**Một đường xuất Excel (23/12, sau khi gộp main):** `ExcelExport.SaveWithProgress(owner, path, () => workbook)` dựng workbook rồi giao `ExportRunner` ghi nền. `GtExcelExport.SaveWithProgress` (Giao thông, Thoát nước) giờ chỉ gọi lại hàm này, hộp `GtProgressDialog` đổi sang Glass. `TableResultForm` luôn xuất .xlsx có tiến trình (`ExportWithProgress` giữ lại cho tương thích, không còn tác dụng). `ExportRunner` không phụ thuộc SynchronizationContext (báo tiến trình bằng `BeginInvoke` lên hộp tiến trình), chạy đúng cả khi gọi từ ngữ cảnh lệnh AutoCAD.
+
+**Tự giãn theo cỡ chữ (bài học 20/12):** `GlassButton` tự đo chữ một dòng (`GetPreferredSize`), hộp tiến trình, hộp xuất xong và form `YT_GIAODIEN` dựng bằng `TableLayoutPanel`/`FlowLayoutPanel` AutoSize, không tọa độ cứng. Đã chụp kiểm ở cỡ chữ 9 pt và 11,25 pt (≈ chữ máy Yan to hơn 1,25 lần): không chồng chữ.
+
 Ảnh chụp (Mono trên Linux, ComboBox/NumericUpDown của Mono khác Windows):
 
 ![Mẫu giao diện](img/1_mau-giao-dien.png)
+![Mẫu giao diện, chữ 125%](img/1b_mau-giao-dien-chu-125.png)
 ![Tiến trình xuất Excel](img/2_tien-trinh-xuat-excel.png)
 ![Xuất xong, hỏi mở tệp](img/3_xuat-xong-hoi-mo-tep.png)
 
 ### Việc còn lại (theo từng bộ môn, PR riêng)
-- Đổi `AcApp.ShowModalDialog(form)` sang `UiHost.ShowModeless(...)` trong lệnh KS, SN, GT, TN, CAD; nút sửa bản vẽ bọc `UiHost.RunOnDocument`.
+- Đổi `AcApp.ShowModalDialog(form)` sang `UiHost.ShowModeless(...)` trong lệnh KS, SN, CAD còn modal; nút sửa bản vẽ theo quy ước CLAUDE.md (`ExecuteInCommandContextAsync`, như `GiaoThongCommands.cs`). `UiHost.RunOnDocument` (khóa tài liệu) chỉ dùng cho thao tác ngắn không cần ngữ cảnh lệnh.
 - Thay nút/thanh tiến trình gốc trong form bộ môn bằng `GlassButton`/`GlassProgressBar` để đồng bộ hẳn.
 - Chế độ sáng cho Glass: chưa làm (hiện luôn tối).
 

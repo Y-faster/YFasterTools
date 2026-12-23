@@ -80,6 +80,23 @@ namespace YFaster.UI.Controls
             }
         }
 
+        /// <summary>
+        /// Đặt bề rộng cột <paramref name="index"/> vừa chữ dài nhất (tiêu đề và mọi dòng, không chỉ các dòng đang hiện), tối đa <paramref name="maxWidth"/> px.
+        /// Gọi sau <see cref="SetData"/>.
+        /// </summary>
+        public void FitColumn(int index, int maxWidth = 400)
+        {
+            if (index < 0 || index >= grid.Columns.Count) return;
+            var font = grid.DefaultCellStyle.Font ?? grid.Font ?? Font;
+            int w = TextRenderer.MeasureText(grid.Columns[index].HeaderText ?? string.Empty, grid.ColumnHeadersDefaultCellStyle.Font ?? font).Width;
+            foreach (var r in _rows)
+                if (r != null && index < r.Count && !string.IsNullOrEmpty(r[index]))
+                    w = Math.Max(w, TextRenderer.MeasureText(r[index], font).Width);
+            var c = grid.Columns[index];
+            c.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+            c.Width = Math.Min(maxWidth, w + 16);
+        }
+
         /// <summary>Sao chép toàn bộ bảng (có tiêu đề) dạng TSV vào Clipboard — dán thẳng vào Excel.</summary>
         /// <exception cref="System.Runtime.InteropServices.ExternalException">Clipboard đang bị chương trình khác giữ.</exception>
         public void CopyToClipboard()

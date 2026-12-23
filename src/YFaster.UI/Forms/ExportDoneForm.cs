@@ -25,53 +25,55 @@ namespace YFaster.UI.Forms
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(460, 176);
+            // Không đặt tọa độ cứng: form và bảng tự giãn theo cỡ chữ thật của máy.
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Padding = new Padding(12);
 
-            var card = new GlassPanel { Strong = true, Dock = DockStyle.Fill, Padding = new Padding(18, 16, 18, 14) };
-            var outer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
-            outer.Controls.Add(card);
-            Controls.Add(outer);
+            var card = new GlassPanel { Strong = true, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(18, 16, 18, 14) };
+            var t = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, MinimumSize = new Size(420, 0) };
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-            var icon = new CheckBadge { Size = new Size(30, 30), Location = new Point(18, 16) };
+            var icon = new CheckBadge { Size = new Size(30, 30), Margin = new Padding(0, 0, 12, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left };
             var head = new Label
             {
                 Text = "Đã xuất xong" + (string.IsNullOrWhiteSpace(summary) ? "" : ": " + summary),
-                Tag = "title", AutoEllipsis = true, Location = new Point(60, 14), Size = new Size(350, 22),
-                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
+                Tag = "title", AutoSize = true, MaximumSize = new Size(520, 0), Anchor = AnchorStyles.Left,
             };
+            string elapsedText = elapsed > TimeSpan.Zero ? " · " + FormatElapsed(elapsed) : string.Empty;
             var where = new Label
             {
-                Text = path + " · " + FormatElapsed(elapsed),
-                Tag = "muted", AutoEllipsis = true, Location = new Point(60, 36), Size = new Size(350, 20),
-                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
+                Text = path + elapsedText, Tag = "muted", AutoSize = true, MaximumSize = new Size(520, 0),
+                Anchor = AnchorStyles.Left, Margin = new Padding(3, 2, 3, 8),
             };
-            var ask = new Label
-            {
-                Text = "Anh/chị có muốn mở tệp luôn không?", Location = new Point(60, 62), Size = new Size(350, 22),
-                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
-            };
+            var ask = new Label { Text = "Anh/chị có muốn mở tệp luôn không?", AutoSize = true, Anchor = AnchorStyles.Left };
 
             var btnOpen = new GlassButton { Text = "Mở tệp", Kind = GlassButtonKind.Primary };
-            var btnFolder = new GlassButton { Text = "Mở thư mục", Width = 110 };
+            var btnFolder = new GlassButton { Text = "Mở thư mục" };
             var btnLater = new GlassButton { Text = "Để sau" };
             btnOpen.Click += (s, e) => Act(() => ExportRunner.OpenFile(_path));
             btnFolder.Click += (s, e) => Act(() => ExportRunner.OpenFolder(_path));
             btnLater.Click += (s, e) => Close();
+            foreach (var b in new[] { btnOpen, btnFolder, btnLater }) b.Margin = new Padding(8, 0, 0, 0);
 
             var buttons = new FlowLayoutPanel
             {
-                Dock = DockStyle.Bottom, Height = GlassTokens.ButtonHeight, FlowDirection = FlowDirection.RightToLeft,
-                WrapContents = false, Margin = Padding.Empty,
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false, Anchor = AnchorStyles.Right, Margin = new Padding(0, 14, 0, 0),
             };
             buttons.Controls.Add(btnOpen);
             buttons.Controls.Add(btnFolder);
             buttons.Controls.Add(btnLater);
 
-            card.Controls.Add(buttons);
-            card.Controls.Add(icon);
-            card.Controls.Add(head);
-            card.Controls.Add(where);
-            card.Controls.Add(ask);
+            t.Controls.Add(icon, 0, 0); t.SetRowSpan(icon, 3);
+            t.Controls.Add(head, 1, 0);
+            t.Controls.Add(where, 1, 1);
+            t.Controls.Add(ask, 1, 2);
+            t.Controls.Add(buttons, 0, 3); t.SetColumnSpan(buttons, 2);
+            for (int i = 0; i < 4; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.Controls.Add(t);
+            Controls.Add(card);
             AcceptButton = btnOpen;
             CancelButton = btnLater;
             Shown += (s, e) => btnOpen.Focus();

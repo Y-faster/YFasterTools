@@ -30,6 +30,42 @@
       "status": "ChuaDoiChieu"
     },
     {
+      "id": "tn.doc_toi_thieu_d200",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D200",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.doc_toi_thieu_d500",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D500",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.doc_toi_thieu_d800",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D800",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.doc_toi_thieu_d1000",
+      "description": "Độ dốc tối thiểu cống thoát nước tự chảy, đường kính D1000",
+      "value": null,
+      "unit": "‰",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu"
+    },
+    {
       "id": "tn.do_sau_chon_duoi_duong",
       "description": "Độ sâu chôn cống tối thiểu dưới đường xe chạy (tính đến đỉnh cống)",
       "value": null,
@@ -74,6 +110,16 @@
       "standard": "TCVN 7957:2023",
       "clause": "Cần tra",
       "status": "ChuaDoiChieu"
+    },
+    {
+      "id": "tn.chenh_cao_giat_cap_toi_da",
+      "description": "Chênh cao giật cấp tối đa tại giếng thăm thường (vượt thì cần giếng chuyển bậc)",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "So theo đỉnh (mạng nối đỉnh) hoặc đáy (mạng nối đáy): cống vào thấp nhất − cống ra."
     },
     {
       "id": "tn.van_toc_toi_thieu",

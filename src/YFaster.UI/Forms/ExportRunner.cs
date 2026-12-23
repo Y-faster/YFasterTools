@@ -57,37 +57,59 @@ namespace YFaster.UI.Forms
             var cts = new CancellationTokenSource();
             var progressForm = new ExportProgressForm(title, Path.GetFileName(fullPath), cts);
             progressForm.Show(owner); // không modal
+            progressForm.Refresh();
 
-            // Progress<T> tạo ở luồng giao diện nên Report từ luồng nền được chuyển về luồng giao diện.
-            var progress = new Progress<ExportProgress>(progressForm.Report);
-            var ui = TaskScheduler.FromCurrentSynchronizationContext();
+            // Không dựa vào SynchronizationContext hiện hành: trong ngữ cảnh lệnh AutoCAD (ExecuteInCommandContextAsync)
+            // nó có thể không phải của WinForms. Mọi cập nhật giao diện đi qua BeginInvoke của chính hộp tiến trình.
+            var progress = new FormProgress(progressForm);
             var sw = Stopwatch.StartNew();
 
             Task.Run(() => work(temp, progress, cts.Token), cts.Token).ContinueWith(t =>
             {
-                sw.Stop();
-                progressForm.Finish();
-                cts.Dispose();
+                if (progressForm.IsDisposed || !progressForm.IsHandleCreated) return;
+                progressForm.BeginInvoke((Action)(() => Complete(t, owner, title, temp, fullPath, sw, progressForm, cts, completed)));
+            }, TaskScheduler.Default);
+        }
 
-                if (t.IsCanceled || (t.IsFaulted && t.Exception?.GetBaseException() is OperationCanceledException))
-                {
-                    TryDelete(temp);
-                    return;
-                }
-                if (t.IsFaulted)
-                {
-                    TryDelete(temp);
-                    var ex = t.Exception?.GetBaseException();
-                    MessageBox.Show(owner, "Không xuất được tệp:\n" + (ex?.Message ?? "lỗi không rõ"), title,
-                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                if (!MoveIntoPlace(owner, title, temp, fullPath)) return;
+        private static void Complete(Task<string> t, IWin32Window? owner, string title, string temp, string fullPath,
+                                     Stopwatch sw, ExportProgressForm progressForm, CancellationTokenSource cts, Action<string>? completed)
+        {
+            sw.Stop();
+            progressForm.Finish();
+            cts.Dispose();
 
-                var done = new ExportDoneForm(title, fullPath, t.Result, sw.Elapsed);
-                done.Show(owner);
-                completed?.Invoke(fullPath);
-            }, CancellationToken.None, TaskContinuationOptions.None, ui);
+            if (t.IsCanceled || (t.IsFaulted && t.Exception?.GetBaseException() is OperationCanceledException))
+            {
+                TryDelete(temp);
+                return;
+            }
+            if (t.IsFaulted)
+            {
+                TryDelete(temp);
+                var ex = t.Exception?.GetBaseException();
+                MessageBox.Show(owner, "Không xuất được tệp:\n" + (ex?.Message ?? "lỗi không rõ"), title,
+                                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (!MoveIntoPlace(owner, title, temp, fullPath)) return;
+
+            var done = new ExportDoneForm(title, fullPath, t.Result, sw.Elapsed);
+            done.Show(owner);
+            completed?.Invoke(fullPath);
+        }
+
+        /// <summary>IProgress chuyển từng báo cáo về luồng giao diện của hộp tiến trình.</summary>
+        private sealed class FormProgress : IProgress<ExportProgress>
+        {
+            private readonly ExportProgressForm _form;
+            public FormProgress(ExportProgressForm form) { _form = form; }
+
+            public void Report(ExportProgress value)
+            {
+                if (_form.IsDisposed || !_form.IsHandleCreated) return;
+                try { _form.BeginInvoke((Action)(() => _form.Report(value))); }
+                catch (InvalidOperationException) { } // form vừa đóng
+            }
         }
 
         /// <summary>Chép tệp tạm đè tệp đích; tệp đích đang bị khóa (mở trong Excel) thì hỏi Thử lại.</summary>
@@ -130,5 +152,53 @@ namespace YFaster.UI.Forms
         /// <summary>Mở Explorer và chọn sẵn tệp.</summary>
         internal static void OpenFolder(string path) =>
             Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true });
+    }
+
+    /// <summary>
+    /// Xuất một <see cref="XlsxWorkbook"/> theo quy ước chung: dựng workbook ở luồng gọi (được đọc dữ liệu đã lấy từ bản vẽ),
+    /// ghi tệp ở luồng nền qua <see cref="ExportRunner"/> (tiến trình, Hủy, báo xong, hỏi mở tệp).
+    /// </summary>
+    public static class ExcelExport
+    {
+        /// <returns>true nếu đã bắt đầu ghi; false nếu dựng workbook lỗi (đã báo bằng hộp thoại).</returns>
+        public static bool SaveWithProgress(IWin32Window? owner, string path, Func<YFaster.Core.Export.XlsxWorkbook> build,
+                                            string? summary = null, string title = "Xuất Excel", Action<string>? completed = null)
+        {
+            if (build == null) throw new ArgumentNullException(nameof(build));
+            YFaster.Core.Export.XlsxWorkbook wb;
+            try
+            {
+                wb = build();
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is NotSupportedException)
+            {
+                MessageBox.Show(owner, "Không tạo được bảng Excel:\n" + ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(summary))
+            {
+                int rows = 0;
+                foreach (var sh in wb.Sheets) rows += sh.Rows.Count;
+                summary = wb.Sheets.Count + " sheet, " + rows.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " dòng";
+            }
+            string text = summary!;
+            try
+            {
+                ExportRunner.Run(owner, title, path, (temp, progress, ct) =>
+                {
+                    progress.Report(new ExportProgress(40, "Đang ghi " + Path.GetFileName(path) + "…", text));
+                    ct.ThrowIfCancellationRequested();
+                    wb.Save(temp);
+                    return text;
+                }, completed);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                MessageBox.Show(owner, "Đường dẫn tệp không hợp lệ:\n" + ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            return true;
+        }
     }
 }

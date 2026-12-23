@@ -36,7 +36,20 @@ namespace YFaster.UI.Controls
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
             Cursor = Cursors.Hand;
-            Size = new Size(96, GlassTokens.ButtonHeight);
+            // Tự giãn theo chữ (máy phóng to chữ 125% không bị cắt), tối thiểu 88 × 32.
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowOnly;
+            MinimumSize = new Size(88, GlassTokens.ButtonHeight);
+            Padding = new Padding(10, 0, 10, 0);
+        }
+
+        /// <summary>Cỡ theo chữ một dòng (không để Button tự ngắt dòng làm nút cao vọt khi chữ to).</summary>
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            var text = TextRenderer.MeasureText(string.IsNullOrEmpty(Text) ? " " : Text, Font, Size.Empty, TextFormatFlags.SingleLine);
+            int w = text.Width + Padding.Horizontal + 8 + (Image != null ? Image.Width + 6 : 0);
+            int h = Math.Max(GlassTokens.ButtonHeight, text.Height + 12);
+            return new Size(Math.Max(MinimumSize.Width, w), Math.Max(MinimumSize.Height, h));
         }
 
         [Category("Glass"), DefaultValue(GlassButtonKind.Secondary)]

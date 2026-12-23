@@ -13,6 +13,7 @@ namespace YFaster.UI.Controls
     {
         private int _value;
         private int _maximum = 100;
+        private bool _indeterminate;
 
         public GlassProgressBar()
         {
@@ -29,6 +30,14 @@ namespace YFaster.UI.Controls
         {
             get => _value;
             set { _value = Math.Max(0, Math.Min(_maximum, value)); Invalidate(); }
+        }
+
+        /// <summary>Chưa rõ phần trăm: vẽ một đoạn sáng ở giữa (không chạy hiệu ứng vì luồng AutoCAD có thể đang bận).</summary>
+        [Category("Glass"), DefaultValue(false)]
+        public bool Indeterminate
+        {
+            get => _indeterminate;
+            set { _indeterminate = value; Invalidate(); }
         }
 
         [Category("Glass"), DefaultValue(100)]
@@ -48,9 +57,10 @@ namespace YFaster.UI.Controls
             using (var br = new SolidBrush(Color.FromArgb(26, 255, 255, 255)))
                 g.FillPath(br, track);
 
-            float w = r.Width * _value / _maximum;
+            float x = r.X, w = r.Width * _value / _maximum;
+            if (_indeterminate) { w = r.Width * 0.35F; x = r.X + (r.Width - w) / 2F; }
             if (w < 1F) return;
-            var fr = new RectangleF(r.X, r.Y, Math.Max(w, r.Height), r.Height);
+            var fr = new RectangleF(x, r.Y, Math.Max(w, r.Height), r.Height);
             using (var fill = GlassRenderer.RoundRect(fr, radius))
             using (var br = new LinearGradientBrush(fr, GlassTokens.AccentTop, GlassTokens.AccentBottom, LinearGradientMode.Horizontal))
                 g.FillPath(br, fill);
