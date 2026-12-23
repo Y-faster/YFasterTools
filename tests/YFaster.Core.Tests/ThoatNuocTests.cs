@@ -444,7 +444,7 @@ namespace YFaster.Core.Tests
         public void RenamePipes_BetweenRenamedStructures()
         {
             var (p, s) = Net();
-            var r = StructureNumbering.Plan(p, s, new StructureNumberingInput { NetworkName = "TN1", RenamePipes = true, PipeTemplate = "C{tu}-{den}" }, Along);
+            var r = StructureNumbering.Plan(p, s, new StructureNumberingInput { NetworkName = "TN1", RenamePipes = true, PipeTemplate = "C{tu}-{den}", MaxOffset = null }, Along);
             var pipes = r.Items.Where(i => i.Kind == "Cống").ToList();
             // G: B=G1, A=G2, Far=G3 (lý trình 60), C=G4
             Assert.Equal(new[] { "CG1-G2", "CG2-G4", "CG3-G2" }, pipes.Select(i => i.NewName).ToArray());
@@ -564,6 +564,19 @@ namespace YFaster.Core.Tests
         public void GuessJoin_ByNetworkName(string name, TnJoinMethod expected)
         {
             Assert.Equal(expected, PipeCheckInput.GuessJoin(name));
+        }
+
+        [Fact]
+        public void Numbering_DefaultOnlyStructuresOnAlignment()
+        {
+            var s = new List<TnStructure> { TnSample.S("A", 0), TnSample.S("B", 40), TnSample.S("Far", 20) };
+            var p = new List<TnPipe> { TnSample.P("C1", "A", "B", 0, 40, 8.3, 8.1) };
+            StationOffset? Pos(TnStructure x) => x.Name == "Far" ? new StationOffset(20, -30) : new StationOffset(x.X, 0);
+            var r = StructureNumbering.Plan(p, s, new StructureNumberingInput { NetworkName = "TN1" }, Pos);
+            Assert.DoesNotContain(r.Items, i => i.OldName == "Far");
+            Assert.Contains(r.Notes, n => n.Contains("cách tuyến quá"));
+            var all = StructureNumbering.Plan(p, s, new StructureNumberingInput { NetworkName = "TN1", MaxOffset = null }, Pos);
+            Assert.Contains(all.Items, i => i.OldName == "Far");
         }
     }
 }

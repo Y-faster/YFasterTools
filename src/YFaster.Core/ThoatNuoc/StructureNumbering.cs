@@ -18,7 +18,8 @@ namespace YFaster.Core.ThoatNuoc
         [Description("Tên mạng cống (bắt buộc).")] public string NetworkName { get; set; } = string.Empty;
         public NumberingMode Mode { get; set; } = NumberingMode.TheoTuyen;
         [Description("Tên Alignment khi Mode = TheoTuyen.")] public string? AlignmentName { get; set; }
-        [Description("Chỉ đánh số giếng cách tuyến không quá giá trị này (m); null = mọi giếng chiếu được lên tuyến.")] public double? MaxOffset { get; set; }
+        [Description("Chỉ đánh số giếng cách tuyến không quá giá trị này (m); mặc định 1 m = giếng nằm trên tuyến. null = MỌI giếng chiếu được lên tuyến (kể cả giếng xa tuyến).")]
+        public double? MaxOffset { get; set; } = 1.0;
         [Description("Tên giếng bắt đầu (thượng lưu) khi Mode = TheoDongChay.")] public string? StartStructureName { get; set; }
         public string Prefix { get; set; } = "G";
         public int StartNumber { get; set; } = 1;

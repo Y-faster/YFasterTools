@@ -70,9 +70,9 @@ namespace YFaster.UI.Forms.ThoatNuoc
             to.Controls.Add(Indent(TnFormKit.Label("Tuyến:")), 0, 1);
             _alignment = TnFormKit.Combo(alignments ?? new string[0], last.AlignmentName, 200);
             to.Controls.Add(_alignment, 1, 1); to.SetColumnSpan(_alignment, 2);
-            _useOffset = TnFormKit.Check("Chỉ giếng cách tuyến ≤ (m):", last.MaxOffset.HasValue);
+            _useOffset = TnFormKit.Check("Chỉ giếng nằm trên tuyến, lệch ≤ (m):", last.MaxOffset.HasValue);
             to.Controls.Add(Indent(_useOffset), 0, 2); to.SetColumnSpan(_useOffset, 2);
-            _offset = TnFormKit.Number((decimal)(last.MaxOffset ?? 15), 0, 1000, 1, 1);
+            _offset = TnFormKit.Number((decimal)(last.MaxOffset ?? 1.0), 0, 1000, 1, 0.5m);
             to.Controls.Add(_offset, 2, 2);
             _byFlow = new RadioButton { Text = "Theo dòng chảy (xuôi dòng)", AutoSize = true, Checked = last.Mode == NumberingMode.TheoDongChay, Margin = new Padding(0, 8, 0, 2) };
             to.Controls.Add(_byFlow, 0, 3); to.SetColumnSpan(_byFlow, 3);
