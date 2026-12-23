@@ -342,7 +342,7 @@ namespace YFaster.Civil3D.ThoatNuoc
         // ---------- dùng chung ----------
 
         /// <summary>Hộp thoại của lệnh đang mở: cùng bản vẽ thì đưa lên trước (trả true); khác bản vẽ thì đóng để mở lại cho bản vẽ hiện hành.</summary>
-        private static bool Reuse(System.Windows.Forms.Form? form, Document doc)
+        internal static bool Reuse(System.Windows.Forms.Form? form, Document doc)
         {
             if (form == null || form.IsDisposed) return false;
             if (form.Tag is TnHost h && h.Document == doc)
@@ -355,14 +355,14 @@ namespace YFaster.Civil3D.ThoatNuoc
             return false;
         }
 
-        private static void Track(ref System.Windows.Forms.Form? slot, System.Windows.Forms.Form form)
+        internal static void Track(ref System.Windows.Forms.Form? slot, System.Windows.Forms.Form form)
         {
             slot = form;
             AcApp.ShowModelessDialog(form);
         }
 
         /// <summary>Hiện bảng kết quả không modal; bảng cũ của cùng lệnh đóng lại (tránh chồng nhiều cửa sổ).</summary>
-        private static void ShowResult(ref System.Windows.Forms.Form? slot, TableResultForm form)
+        internal static void ShowResult(ref System.Windows.Forms.Form? slot, TableResultForm form)
         {
             if (slot != null && !slot.IsDisposed) slot.Close();
             slot = form;
@@ -389,7 +389,7 @@ namespace YFaster.Civil3D.ThoatNuoc
             }
         }
 
-        private static T? RunSafe<T>(Editor ed, string command, Func<T> run) where T : class
+        internal static T? RunSafe<T>(Editor ed, string command, Func<T> run) where T : class
         {
             try
             {

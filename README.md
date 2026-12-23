@@ -65,6 +65,7 @@ YFaster.sln
 | `YT_GT_COC` | YT Civil 3D / Giao thông | Rải cọc Km/H/TĐ-NĐ-P-NC-TC/chi tiết/bổ sung thành Sample Line Civil 3D (style, label style từ template) cho nhiều tuyến một lần; chọn tuyến trên màn hình, hiện tuyến chưa rải |
 | `YT_GT_BANGCOC` | YT Civil 3D / Giao thông | Xuất bảng tọa độ cọc + cao độ TN/TK từ Sample Line đã chốt của nhiều tuyến: Excel sheet TỔNG HỢP + mỗi tuyến một sheet |
 | `YT_GT_CONG` | YT Civil 3D / Giao thông | Bảng yếu tố cong: α, R, chuyển tiếp, T, P, K, lý trình TĐ/P/TC/đỉnh, tọa độ đỉnh, Excel |
+| `YT_CN_THONGKE` | YT Civil 3D / Cấp nước | Thống kê Pressure Network: ống theo DN và vật liệu, phụ kiện, van, trụ cứu hỏa, đồng hồ, khối lượng hào; Excel 4 sheet (chưa thử trên Civil 3D) |
 | `YT_TONGDAI` | YT CAD / Thống kê | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Xuất Excel |
 | `YT_ABOUT` | YT CAD / Hệ thống | Thông tin phiên bản và môi trường |
 | `YT_RIBBON` | YT CAD / Hệ thống | Dựng lại các tab (khi bị mất sau khi đổi workspace) |
