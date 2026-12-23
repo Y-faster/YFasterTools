@@ -49,7 +49,8 @@ namespace YFaster.Core.ThoatNuoc
         public double BeddingVolume { get; set; }
         [Description("Thể tích ống chiếm chỗ (m³).")] public double PipeVolume { get; set; }
         public double? BackfillVolume { get; set; }
-        [Description("Độ sâu chôn nhỏ nhất dọc cống, tới đỉnh ngoài ống, theo mặt đất của lần chạy (m).")] public double? MinCover { get; set; }
+        [Description("Độ sâu chôn nhỏ nhất dọc cống, tới đỉnh ngoài ống (m): tính trên Reference Surface của cống nếu có, không thì trên mặt đất của lần chạy.")] public double? MinCover { get; set; }
+        [Description("true = MinCover tính trên Reference Surface của cống (so trực tiếp được với C3dMinCover).")] public bool MinCoverOnRefSurface { get; set; }
         [Description("Minimum Cover do Civil 3D tính theo Reference Surface của cống (m).")] public double? C3dMinCover { get; set; }
         [Description("Reference Surface của cống trong Civil 3D.")] public string C3dReferenceSurface { get; set; } = string.Empty;
     }
@@ -202,7 +203,8 @@ namespace YFaster.Core.ThoatNuoc
                 GroundUp = rev ? gEnd : gStart,
                 GroundDown = rev ? gStart : gEnd,
                 TrenchWidth = t.Compute ? B : 0,
-                MinCover = TnPipeMath.MinCover(p, map, out _, out _, out _),
+                MinCover = p.RefMinCover ?? TnPipeMath.MinCover(p, map, out _, out _, out _),
+                MinCoverOnRefSurface = p.RefMinCover.HasValue,
                 C3dMinCover = p.C3dMinCover,
                 C3dReferenceSurface = p.C3dReferenceSurface,
             };
@@ -257,7 +259,7 @@ namespace YFaster.Core.ThoatNuoc
             var c = wb.AddSheet("CONG");
             c.TitleLines.Add("BẢNG THỐNG KÊ CỐNG THOÁT NƯỚC");
             c.Headers.AddRange(new[] { "STT", "Mạng", "Tên cống", "Từ giếng", "Đến giếng", "Cỡ cống", "Vật liệu", "D (mm)", "L (m)", "i (‰)",
-                "CĐ đáy đầu", "CĐ đáy cuối", "CĐ đất đầu", "CĐ đất cuối", "Sâu đào đầu", "Sâu đào cuối", "B đáy hào (m)",
+                "CĐ đáy đầu (m)", "CĐ đáy cuối (m)", "CĐ đất đầu (m)", "CĐ đất cuối (m)", "Sâu đào đầu (m)", "Sâu đào cuối (m)", "B đáy hào (m)",
                 "V đào (m³)", "V đệm (m³)", "V ống (m³)", "V đắp trả (m³)",
                 "Chôn min (m)", "Chôn min C3D (m)", "Lệch (m)", "Mặt C3D" });
             int i = 1;
@@ -267,7 +269,7 @@ namespace YFaster.Core.ThoatNuoc
                     r.Trench.Compute ? Round(p.TrenchWidth, 2) : null, Round(p.CutVolume, 2),
                     r.Trench.Compute ? Round(p.BeddingVolume, 2) : null, r.Trench.Compute ? Round(p.PipeVolume, 2) : null, Round(p.BackfillVolume, 2),
                     Round(p.MinCover, 3), Round(p.C3dMinCover, 3),
-                    p.MinCover.HasValue && p.C3dMinCover.HasValue ? Round(p.MinCover.Value - p.C3dMinCover.Value, 3) : null, p.C3dReferenceSurface);
+                    p.MinCoverOnRefSurface && p.MinCover.HasValue && p.C3dMinCover.HasValue ? Round(p.MinCover.Value - p.C3dMinCover.Value, 3) : null, p.C3dReferenceSurface);
             var tot = c.AddRow(null, "TỔNG", null, null, null, null, null, null, Round(r.TotalLength, 2), null, null, null, null, null, null, null, null,
                 r.Trench.Compute ? Round(r.TotalCut, 2) : null, r.Trench.Compute ? Round(r.TotalBedding, 2) : null,
                 r.Trench.Compute ? Round(r.TotalPipeVolume, 2) : null, r.Trench.Compute ? Round(r.TotalBackfill, 2) : null);

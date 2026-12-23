@@ -60,6 +60,7 @@ namespace YFaster.Civil3D.ThoatNuoc
                                            StringComparer.OrdinalIgnoreCase);
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var sampler = ground != null ? CivilHelpers.Sampler(ground) : null;
+            var refSamplers = new Dictionary<AcDb.ObjectId, ElevationSampler>();
 
             foreach (AcDb.ObjectId nid in CivilHelpers.CivilDoc(ctx).GetPipeNetworkIds())
             {
@@ -118,7 +119,7 @@ namespace YFaster.Civil3D.ThoatNuoc
                         EndStructure = NameOf(tr, structNames, p.EndStructureId),
                         FlowMethod = FlowMethod(p),
                     };
-                    ReadC3dCover(tr, p, tp);
+                    ReadC3dCover(tr, p, tp, refSamplers);
                     if (sampler != null)
                     {
                         double L = tp.Length2D;
@@ -186,14 +187,32 @@ namespace YFaster.Civil3D.ThoatNuoc
         /// Minimum Cover và Reference Surface do Civil 3D tính cho cống (đọc qua reflection để không phụ thuộc phiên bản API).
         /// Cống chưa gán Reference Surface thì để trống (Civil 3D không có độ sâu chôn để so).
         /// </summary>
-        private static void ReadC3dCover(AcDb.Transaction tr, CivilDb.Pipe p, TnPipe tp)
+        private static void ReadC3dCover(AcDb.Transaction tr, CivilDb.Pipe p, TnPipe tp, Dictionary<AcDb.ObjectId, ElevationSampler> samplers)
         {
             try
             {
                 var t = p.GetType();
                 if (t.GetProperty("RefSurfaceId")?.GetValue(p) is AcDb.ObjectId sid && !sid.IsNull && sid.IsValid && !sid.IsErased)
                 {
-                    tp.C3dReferenceSurface = Prop(tr.GetObject(sid, AcDb.OpenMode.ForRead), "Name");
+                    var so = tr.GetObject(sid, AcDb.OpenMode.ForRead);
+                    tp.C3dReferenceSurface = Prop(so, "Name");
+                    // Tool tự tính độ sâu chôn trên CHÍNH mặt đó (mỗi 1 m) để so cùng mặt với Minimum Cover của Civil 3D
+                    if (so is CivilDb.Surface surf)
+                    {
+                        if (!samplers.TryGetValue(sid, out var smp)) samplers[sid] = smp = CivilHelpers.Sampler(surf);
+                        var tmp = new TnPipe
+                        {
+                            StartX = tp.StartX, StartY = tp.StartY, StartZ = tp.StartZ, EndX = tp.EndX, EndY = tp.EndY, EndZ = tp.EndZ,
+                            OuterHeight = tp.OuterHeight, InnerHeight = tp.InnerHeight,
+                        };
+                        double L = tmp.Length2D;
+                        foreach (double d in TnPipeMath.SampleStations(L, 1.0))
+                        {
+                            double k = L > 1e-9 ? d / L : 0;
+                            tmp.Ground.Add(new TnGroundSample { Distance = d, Z = smp(tmp.StartX + ((tmp.EndX - tmp.StartX) * k), tmp.StartY + ((tmp.EndY - tmp.StartY) * k)) });
+                        }
+                        tp.RefMinCover = TnPipeMath.MinCover(tmp, null, out _, out _, out _);
+                    }
                     if (t.GetProperty("MinimumCover")?.GetValue(p) is double v && !double.IsNaN(v) && !double.IsInfinity(v))
                         tp.C3dMinCover = v;
                 }

@@ -39,6 +39,8 @@ namespace YFaster.Core.ThoatNuoc
         [Description("Minimum Cover do Civil 3D tính (đỉnh ngoài ống tới Reference Surface, nhỏ nhất dọc cống, m); null = cống chưa gán mặt hoặc không đọc được.")]
         public double? C3dMinCover { get; set; }
         [Description("Tên Reference Surface của cống trong Civil 3D; rỗng = chưa gán.")] public string C3dReferenceSurface { get; set; } = string.Empty;
+        [Description("Độ sâu chôn nhỏ nhất do tool tính trên chính Reference Surface của cống (lấy mẫu 1 m), để so cùng mặt với Civil 3D (m).")]
+        public double? RefMinCover { get; set; }
         [Description("Cao độ mặt đất dọc cống (nếu đã lấy mẫu trên mặt).")] public List<TnGroundSample> Ground { get; set; } = new List<TnGroundSample>();
 
         /// <summary>Chiều dài bằng của thân cống (giữa hai đầu Start/End).</summary>

@@ -57,8 +57,12 @@ namespace YFaster.Civil3D.ThoatNuoc
             }
             if (ground == null && (input.Trench?.Compute ?? false))
                 res.Notes.Insert(0, "Cao độ đất lấy theo cao độ nắp giếng hai đầu cống (không chọn mặt).");
-            var cmp = TnPipeMath.CoverSourceNote(snap.Pipes, ground == null ? null : input.GroundSurfaceName);
-            if (cmp != null) res.Notes.Add(cmp);
+            // Độ sâu ĐÀO theo mặt chọn (thường mặt tự nhiên); độ sâu CHÔN theo Reference Surface của từng cống (thường mặt thiết kế)
+            int onRef = res.Pipes.Count(p => p.MinCoverOnRefSurface);
+            string digOn = ground == null ? "cao độ nắp giếng" : "mặt " + input.GroundSurfaceName;
+            res.Notes.Add("Độ sâu đào, khối lượng hào tính theo " + digOn + ". Độ sâu chôn (Chôn min) tính theo Reference Surface của từng cống"
+                          + (onRef < res.Pipes.Count ? " (" + (res.Pipes.Count - onRef) + " cống chưa gán Reference Surface: tính theo " + digOn + ", không so Civil 3D)" : string.Empty)
+                          + "; cột Lệch = Chôn min − Minimum Cover của Civil 3D trên cùng mặt.");
             if (!string.IsNullOrWhiteSpace(input.ExcelPath) && !context.DryRun)
             {
                 PipeSchedule.ToWorkbook(res).Save(input.ExcelPath!);

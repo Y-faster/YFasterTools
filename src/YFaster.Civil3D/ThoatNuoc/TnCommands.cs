@@ -99,6 +99,7 @@ namespace YFaster.Civil3D.ThoatNuoc
             var form = new TableResultForm("Soát mạng cống thoát nước",
                 res.PipeCount + " cống, " + res.StructureCount + " giếng, " + res.NetworkCount + " mạng. Nhấp đúp một dòng để phóng tới đối tượng.",
                 headers, rows, footer) { ExportWithProgress = true };
+            form.Grid.FitColumn(3); // cột Tên: đủ rộng cho tên cống/giếng
             var rh = new TnHost(host.Document, form);
             form.Grid.RowActivated += r => { if (r >= 0 && r < res.Issues.Count) rh.ZoomTo(res.Issues[r].X, res.Issues[r].Y); };
             ShowResult(ref _checkResult, form);
@@ -142,7 +143,7 @@ namespace YFaster.Civil3D.ThoatNuoc
         {
             bool tr = res.Trench.Compute;
             string N(double? v, string f = "N2") => v.HasValue ? v.Value.ToString(f, Cu) : string.Empty;
-            var headers = new List<string> { "Mạng", "Tên cống", "Từ giếng", "Đến giếng", "Cỡ", "Vật liệu", "D (mm)", "L (m)", "i (‰)", "Đáy đầu", "Đáy cuối", "Đất đầu", "Đất cuối", "Sâu đầu", "Sâu cuối" };
+            var headers = new List<string> { "Mạng", "Tên cống", "Từ giếng", "Đến giếng", "Cỡ", "Vật liệu", "D (mm)", "L (m)", "i (‰)", "CĐ đáy đầu (m)", "CĐ đáy cuối (m)", "CĐ đất đầu (m)", "CĐ đất cuối (m)", "Sâu đào đầu (m)", "Sâu đào cuối (m)" };
             if (tr) headers.AddRange(new[] { "B hào (m)", "V đào (m³)", "V đệm (m³)", "V ống (m³)", "V đắp trả (m³)" });
             headers.AddRange(new[] { "Chôn min (m)", "Chôn min C3D (m)", "Lệch (m)", "Mặt C3D" });
             var rows = res.Pipes.Select(p =>
@@ -154,7 +155,7 @@ namespace YFaster.Civil3D.ThoatNuoc
                 };
                 if (tr) r.AddRange(new[] { N(p.TrenchWidth), N(p.CutVolume), N(p.BeddingVolume), N(p.PipeVolume), N(p.BackfillVolume) });
                 r.AddRange(new[] { N(p.MinCover, "0.000"), N(p.C3dMinCover, "0.000"),
-                    p.MinCover.HasValue && p.C3dMinCover.HasValue ? (p.MinCover.Value - p.C3dMinCover.Value).ToString("0.000", Cu) : string.Empty,
+                    p.MinCoverOnRefSurface && p.MinCover.HasValue && p.C3dMinCover.HasValue ? (p.MinCover.Value - p.C3dMinCover.Value).ToString("0.000", Cu) : string.Empty,
                     p.C3dReferenceSurface });
                 return (IReadOnlyList<string>)r;
             }).ToList();
@@ -168,6 +169,7 @@ namespace YFaster.Civil3D.ThoatNuoc
                 ExcelWorkbookFactory = () => PipeSchedule.ToWorkbook(res),
                 ExportWithProgress = true,
             };
+            form.Grid.FitColumn(1);
             var rh = new TnHost(host.Document, form);
             form.Grid.RowActivated += r =>
             {
