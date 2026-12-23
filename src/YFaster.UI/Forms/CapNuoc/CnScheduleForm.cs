@@ -23,7 +23,7 @@ namespace YFaster.UI.Forms.CapNuoc
         private readonly CheckBox _trench, _raw;
         private readonly Label _status;
         private readonly Panel _root;
-        private readonly List<KindRow> _rows;
+        private readonly GroupBox _kindGroup;
 
         private sealed class KindRow
         {
@@ -58,8 +58,9 @@ namespace YFaster.UI.Forms.CapNuoc
             tl.Controls.Add(_len2D, 1, 0);
             var gLen = TnFormKit.Group("Cách đo chiều dài ống", tl);
 
-            _kinds = KindGrid(parts ?? new CnPart[0], savedRules ?? new CnKindRule[0], out _rows, out int unknown);
-            var gKind = TnFormKit.Group("Loại phụ kiện, thiết bị" + (unknown > 0 ? " (" + unknown + " họ chưa phân loại, chọn loại ở cột cuối)" : string.Empty), _kinds, 130);
+            _kinds = KindGrid();
+            var gKind = _kindGroup = TnFormKit.Group("Loại phụ kiện, thiết bị", _kinds, 130);
+            SetParts(parts ?? new CnPart[0], savedRules ?? new CnKindRule[0]);
 
             var t = TnFormKit.Grid(2);
             _trench = TnFormKit.Check("Tính khối lượng đào hào, đệm, đắp trả (ước tính)", tr.Compute);
@@ -120,22 +121,15 @@ namespace YFaster.UI.Forms.CapNuoc
             upd(this, EventArgs.Empty);
         }
 
-        /// <summary>
-        /// Loại người dùng chọn cho mọi họ đang hiện. Kind = Chưa phân loại nghĩa là trùng loại tự nhận: bỏ gán đã nhớ, không cần lưu.
-        /// </summary>
-        public IReadOnlyList<CnKindRule> KindChanges
-        {
-            get
-            {
-                var list = new List<CnKindRule>();
-                for (int i = 0; i < _rows.Count; i++)
-                {
-                    var kind = KindOf(_kinds.Rows[i].Cells[3].Value?.ToString());
-                    list.Add(new CnKindRule { Key = _rows[i].Key, Kind = kind == _rows[i].Guess ? CnPartKind.ChuaPhanLoai : kind });
-                }
-                return list;
-            }
-        }
+        /// <summary>Khóa của mọi họ đang hiện trong bảng.</summary>
+        public IReadOnlyList<string> KindKeys => _kinds.Rows.Cast<DataGridViewRow>().Select(r => ((KindRow)r.Tag!).Key).ToList();
+
+        /// <summary>Các họ có loại khác loại tự nhận.</summary>
+        public IReadOnlyList<CnKindRule> KindRules
+            => _kinds.Rows.Cast<DataGridViewRow>()
+                .Select(r => new { Row = (KindRow)r.Tag!, Kind = KindOf(r.Cells[3].Value?.ToString()) })
+                .Where(x => x.Kind != x.Row.Guess)
+                .Select(x => new CnKindRule { Key = x.Row.Key, Kind = x.Kind }).ToList();
 
         private static RadioButton Radio(string text, bool on) => new RadioButton { Text = text, Checked = on, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 4, 16, 2) };
 
@@ -146,7 +140,7 @@ namespace YFaster.UI.Forms.CapNuoc
             return CnPartKind.ChuaPhanLoai;
         }
 
-        private static DataGridView KindGrid(IReadOnlyList<CnPart> parts, IReadOnlyList<CnKindRule> saved, out List<KindRow> rows, out int unknown)
+        private static DataGridView KindGrid()
         {
             var g = new DataGridView
             {
@@ -163,19 +157,29 @@ namespace YFaster.UI.Forms.CapNuoc
             // Nhận giá trị ngay khi chọn, không đợi rời ô (bấm Thống kê liền sau khi chọn)
             g.CurrentCellDirtyStateChanged += (s, e) => { if (g.IsCurrentCellDirty) g.CommitEdit(DataGridViewDataErrorContexts.Commit); };
 
-            rows = new List<KindRow>();
-            unknown = 0;
+            // Mỗi dòng gắn với một họ qua Tag; không cho sắp xếp theo cột để giữ họ chưa phân loại ở trên cùng
+            foreach (DataGridViewColumn c in g.Columns) c.SortMode = DataGridViewColumnSortMode.NotSortable;
+            return g;
+        }
+
+        /// <summary>Nạp lại bảng loại theo phụ kiện đang có trong bản vẽ (gọi lúc mở và sau mỗi lần chạy).</summary>
+        public void SetParts(IEnumerable<CnPart> parts, IReadOnlyList<CnKindRule> savedRules)
+        {
+            if (IsDisposed) return;
+            int unknown = 0;
+            _kinds.Rows.Clear();
             var groups = parts.GroupBy(CnClassifier.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(x => new { Part = x.First(), Count = x.Count(), Kind = CnClassifier.Classify(x.First(), saved) })
+                .Select(x => new { Part = x.First(), Count = x.Count(), Kind = CnClassifier.Classify(x.First(), savedRules) })
                 .OrderBy(x => x.Kind == CnPartKind.ChuaPhanLoai ? 0 : 1).ThenBy(x => x.Part.IsAppurtenance).ThenBy(x => x.Part.Family, StringComparer.CurrentCultureIgnoreCase);
             foreach (var x in groups)
             {
-                rows.Add(new KindRow { Key = CnClassifier.Key(x.Part), Guess = CnClassifier.Guess(x.Part) });
-                g.Rows.Add(x.Part.IsAppurtenance ? "Thiết bị" : "Phụ kiện",
-                           string.IsNullOrWhiteSpace(x.Part.Family) ? x.Part.Description : x.Part.Family, x.Count, CnClassifier.KindText(x.Kind));
+                string name = string.IsNullOrWhiteSpace(x.Part.Family) ? x.Part.Description : x.Part.Family;
+                if (!string.IsNullOrWhiteSpace(x.Part.PartType)) name += " [" + x.Part.PartType + "]";
+                int i = _kinds.Rows.Add(x.Part.IsAppurtenance ? "Thiết bị" : "Phụ kiện", name, x.Count, CnClassifier.KindText(x.Kind));
+                _kinds.Rows[i].Tag = new KindRow { Key = CnClassifier.Key(x.Part), Guess = CnClassifier.Guess(x.Part) };
                 if (x.Kind == CnPartKind.ChuaPhanLoai) unknown++;
             }
-            return g;
+            _kindGroup.Text = "Loại phụ kiện, thiết bị" + (unknown > 0 ? " (" + unknown + " họ chưa phân loại, chọn loại ở cột cuối)" : string.Empty);
         }
 
         private void Accept()
@@ -194,7 +198,7 @@ namespace YFaster.UI.Forms.CapNuoc
                 {
                     Compute = _trench.Checked, ExtraWidthEachSide = (double)_b.Value, BeddingThickness = (double)_bed.Value, SideSlope = (double)_m.Value,
                 },
-                KindRules = KindChanges.Where(k => k.Kind != CnPartKind.ChuaPhanLoai).ToList(),
+                KindRules = KindRules.ToList(),
                 IncludeRawProperties = _raw.Checked,
             });
         }

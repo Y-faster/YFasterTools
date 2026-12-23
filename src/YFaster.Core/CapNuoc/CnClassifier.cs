@@ -13,10 +13,10 @@ namespace YFaster.Core.CapNuoc
         private static readonly (CnPartKind Kind, Regex Pattern)[] FittingPatterns =
         {
             (CnPartKind.Te, Rx("tee|wye|tê")),
-            (CnPartKind.Thap, Rx("cross|thập|chữ thập")),
+            (CnPartKind.Thap, Rx("cross(?![- ]?link)|thập")),
             (CnPartKind.Cut, Rx("elbow|bend|cút")),
             (CnPartKind.Con, Rx("reducer|côn")),
-            (CnPartKind.NutBit, Rx("cap|plug|blind flange|nút bịt|bịt")),
+            (CnPartKind.NutBit, Rx("cap(?! nuoc)|plug|blind flange|nút bịt|bịt")),
             (CnPartKind.MoiNoi, Rx("coupling|sleeve|union|măng sông|mối nối")),
         };
 
@@ -30,11 +30,11 @@ namespace YFaster.Core.CapNuoc
         private static Regex Rx(string words) => new Regex(@"(?<!\p{L})(?:" + words.Normalize(NormalizationForm.FormC) + @")s?(?!\p{L})",
                                                            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        /// <summary>Khóa nhớ loại: nhóm + họ phụ kiện; họ rỗng thì dùng mô tả.</summary>
+        /// <summary>Khóa nhớ loại: "F|PartType|họ" cho phụ kiện, "A|PartType|họ" cho thiết bị; họ rỗng thì dùng mô tả.</summary>
         public static string Key(CnPart p)
         {
             string name = !string.IsNullOrWhiteSpace(p.Family) ? p.Family : p.Description;
-            return (p.IsAppurtenance ? "A|" : "F|") + (name ?? string.Empty).Trim();
+            return (p.IsAppurtenance ? "A|" : "F|") + (p.PartType ?? string.Empty).Trim() + "|" + (name ?? string.Empty).Trim();
         }
 
         /// <summary>Loại tự nhận, chưa xét loại người dùng gán.</summary>
@@ -43,14 +43,16 @@ namespace YFaster.Core.CapNuoc
             // Họ của Fitting và Appurtenance khác nhau nhưng catalog tự dựng có thể đặt lẫn: xét nhóm đúng trước, nhóm kia sau
             var first = p.IsAppurtenance ? DevicePatterns : FittingPatterns;
             var second = p.IsAppurtenance ? FittingPatterns : DevicePatterns;
-            foreach (var text in new[] { SplitCamel(p.PartType), p.Family, p.Description })
-            {
-                if (string.IsNullOrWhiteSpace(text)) continue;
-                string t = text.Normalize(NormalizationForm.FormC).Replace('_', ' ');
+            var texts = new[] { SplitCamel(p.PartType), p.Family, p.Description }.Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(t => t.Normalize(NormalizationForm.FormC).Replace('_', ' ')).ToList();
+            // Thiết bị: PartType có thể chỉ ghi chung là Valve, nên tìm trụ và đồng hồ trên mọi chuỗi trước khi kết luận là van
+            if (p.IsAppurtenance)
+                foreach (var (kind, pattern) in DevicePatterns)
+                    if (texts.Any(pattern.IsMatch)) return kind;
+            foreach (string t in texts)
                 foreach (var set in new[] { first, second })
                     foreach (var (kind, pattern) in set)
                         if (pattern.IsMatch(t)) return kind;
-            }
             return CnPartKind.ChuaPhanLoai;
         }
 
@@ -59,7 +61,7 @@ namespace YFaster.Core.CapNuoc
         {
             string key = Key(p);
             var r = rules?.LastOrDefault(x => x != null && string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase));
-            return r != null && r.Kind != CnPartKind.ChuaPhanLoai ? r.Kind : Guess(p);
+            return r != null ? r.Kind : Guess(p);
         }
 
         /// <summary>Van, trụ, đồng hồ là thiết bị; chưa phân loại thì theo nhóm gốc trong Civil 3D.</summary>
@@ -83,7 +85,7 @@ namespace YFaster.Core.CapNuoc
             }
         }
 
-        private static readonly Regex AngleText = new Regex(@"(\d+(?:[.,]\d+)?)\s*(?:°|độ|deg(?:ree)?s?)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex AngleText = new Regex(@"(\d+(?:[.,]\d+)?)(?:\s*°|\s*độ(?!\p{L})(?!\s*(?:dày|cứng|bền|sâu|dốc))|[\s-]*deg(?:ree)?s?(?!\p{L}))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>Góc ghi trong mô tả catalog, ví dụ "110 mm x 90 deg"; không có → null.</summary>
         public static double? AngleFromText(string? text)

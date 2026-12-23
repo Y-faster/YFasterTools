@@ -72,6 +72,10 @@ namespace YFaster.Core.Tests
         [InlineData(true, "", "Water Meter", CnPartKind.DongHo)]
         [InlineData(true, "", "Diameter 110", CnPartKind.ChuaPhanLoai)]
         [InlineData(true, "", "butterfly_valves", CnPartKind.Van)]
+        [InlineData(true, "Valve", "Trụ cứu hỏa DN100", CnPartKind.TruCuuHoa)]
+        [InlineData(true, "Valve", "Đồng hồ DN50", CnPartKind.DongHo)]
+        [InlineData(false, "", "PHU KIEN CAP NUOC", CnPartKind.ChuaPhanLoai)]
+        [InlineData(false, "", "Cross-linked PE Elbow", CnPartKind.Cut)]
         public void NhanLoai(bool app, string type, string family, CnPartKind expected)
             => Assert.Equal(expected, CnClassifier.Guess(new CnPart { IsAppurtenance = app, PartType = type, Family = family }));
 
@@ -87,6 +91,9 @@ namespace YFaster.Core.Tests
             Assert.Equal(string.Empty, CnClassifier.SizeText(new[] { 0 }));
             Assert.Equal(22.5, CnClassifier.AngleFromText("100 mm x 22.5 deg elbow"));
             Assert.Equal(90, CnClassifier.AngleFromText("Cút 90°"));
+            Assert.Equal(90, CnClassifier.AngleFromText("90-degree elbow"));
+            Assert.Equal(45, CnClassifier.AngleFromText("Cút 45 độ"));
+            Assert.Null(CnClassifier.AngleFromText("Cút HDPE D110 PN10 độ dày 6.6mm"));
             Assert.Null(CnClassifier.AngleFromText("elbow 100 mm"));
             Assert.Equal(90, CnMath.CombinedAngleDeg(Math.PI / 2, 0)!.Value, 6);
             Assert.Null(CnMath.CombinedAngleDeg(0, 0));
@@ -156,6 +163,37 @@ namespace YFaster.Core.Tests
             var p = WithGround(1);
             p.C3dMinCover = 0.85;
             Assert.Equal(0.85, Build(new[] { p }).Pipes[0].MinCover);
+        }
+
+        [Fact]
+        public void OngRaNgoaiMatMotPhan_DeTrongVaGhiChu()
+        {
+            var p = WithGround(1);
+            p.CoverGround[1].Z = null;
+            var r = Build(new[] { p });
+            Assert.Null(r.Pipes[0].MinCover);
+            Assert.Contains(r.Notes, n => n.Contains("một phần"));
+        }
+
+        [Fact]
+        public void HaoTheoChieuDaiTamDenTam()
+        {
+            var p = WithGround(1);
+            p.Length2D = 11;
+            var t = new TrenchOptions { ExtraWidthEachSide = 0.2, BeddingThickness = 0.1 };
+            var row = Build(new[] { p }, i: new WaterScheduleInput { Trench = t }).Pipes[0];
+            Assert.Equal(7.8 * 1.1, row.CutVolume!.Value, 9);
+            Assert.Equal(0.66, row.BeddingVolume!.Value, 9);
+        }
+
+        [Fact]
+        public void GanChuaPhanLoai_DuocGiu_VaTraKhoa()
+        {
+            var p = Fit("Elbow", "Họ chung", 110);
+            var q = Fit("Tee", "Họ chung", 110);
+            var r = Build(f: new[] { p, q }, i: new WaterScheduleInput { KindRules = { new CnKindRule { Key = CnClassifier.Key(p) } } });
+            Assert.Equal(CnClassifier.Key(p), r.Fittings.Single(x => x.Kind == CnPartKind.ChuaPhanLoai).Key);
+            Assert.Single(r.Fittings, x => x.Kind == CnPartKind.Te);
         }
 
         [Fact]

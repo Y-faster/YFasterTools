@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using Autodesk.Civil.ApplicationServices;
 using YFaster.AutoCAD.Services;
 using YFaster.Civil3D.Common;
@@ -37,8 +36,9 @@ namespace YFaster.Civil3D.CapNuoc
 
         /// <summary>
         /// Đọc các mạng theo tên (rỗng = mọi mạng). <paramref name="ground"/> null = lấy cao độ đất tính hào trên mặt tham chiếu của từng ống.
+        /// <paramref name="step"/> null = không lấy mẫu cao độ (mở hộp thoại cho nhanh).
         /// </summary>
-        public static Snapshot Read(AcadServiceContext ctx, IList<string>? networkNames, CivilDb.Surface? ground, double step, bool raw)
+        public static Snapshot Read(AcadServiceContext ctx, IList<string>? networkNames, CivilDb.Surface? ground, double? step, bool raw)
         {
             var tr = ctx.Transaction;
             var snap = new Snapshot();
@@ -79,7 +79,7 @@ namespace YFaster.Civil3D.CapNuoc
                     if (tr.GetObject(id, AcDb.OpenMode.ForRead) is CivilDb.PressurePipe p)
                     {
                         var cp = Pipe(tr, p, net.Name, names);
-                        Sample(tr, p, cp, groundSampler, refs, step);
+                        if (step.HasValue) Sample(tr, p, cp, groundSampler, refs, step.Value);
                         snap.Pipes.Add(cp);
                         if (raw) AddRaw(snap, rawSeen, "Ống", p, cp.Family);
                     }
@@ -223,14 +223,12 @@ namespace YFaster.Civil3D.CapNuoc
             {
                 object? data = part.GetType().GetProperty("PartData")?.GetValue(part);
                 var ids = data?.GetType().GetMethod("GetAllPropertyIds", Type.EmptyTypes)?.Invoke(data, null) as System.Collections.IEnumerable;
-                var get = data?.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                    .FirstOrDefault(m => m.Name == "GetProperty" && m.GetParameters().Length == 1);
-                if (ids == null || get == null) return list;
+                if (ids == null || data == null) return list;
                 foreach (object id in ids)
                 {
                     try
                     {
-                        object? prop = get.Invoke(data, new[] { id });
+                        object? prop = data.GetType().GetMethod("GetProperty", new[] { id.GetType() })?.Invoke(data, new[] { id });
                         if (prop == null || Prop(prop, "HasValue") == bool.FalseString) continue;
                         list.Add(new CnRawProperty
                         {

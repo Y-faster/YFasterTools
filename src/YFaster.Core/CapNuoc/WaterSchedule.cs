@@ -50,6 +50,7 @@ namespace YFaster.Core.CapNuoc
         public double? AngleDeg { get; set; }
         public int Count { get; set; }
         [Description("Tên họ phụ kiện, chỉ ghi khi chưa phân loại.")] public string Note { get; set; } = string.Empty;
+        [Description("Khóa để gán loại qua KindRules, chỉ ghi khi chưa phân loại.")] public string Key { get; set; } = string.Empty;
     }
 
     [Description("Một thiết bị: van, trụ cứu hỏa, đồng hồ.")]
@@ -64,6 +65,7 @@ namespace YFaster.Core.CapNuoc
         [Description("Tọa độ bản vẽ y (Bắc).")] public double Y { get; set; }
         public double Z { get; set; }
         public string Note { get; set; } = string.Empty;
+        [Description("Khóa để gán loại qua KindRules, chỉ ghi khi chưa phân loại.")] public string Key { get; set; } = string.Empty;
     }
 
     [Description("Chiều dài ống theo DN và vật liệu.")]
@@ -146,6 +148,7 @@ namespace YFaster.Core.CapNuoc
                 {
                     Kind = kind, Network = p.Network, Name = p.Name, Handle = p.Handle, Size = CnClassifier.SizeText(p.PortDiametersMm),
                     X = p.X, Y = p.Y, Z = p.Z, Note = kind == CnPartKind.ChuaPhanLoai ? FamilyOf(p) : string.Empty,
+                    Key = kind == CnPartKind.ChuaPhanLoai ? CnClassifier.Key(p) : string.Empty,
                 });
             }
             res.Devices = res.Devices.OrderBy(d => Order(d.Kind)).ThenBy(d => d.Network, cmp).ThenBy(d => d.Name, NaturalComparer.Instance).ToList();
@@ -156,11 +159,12 @@ namespace YFaster.Core.CapNuoc
                     Size = CnClassifier.SizeText(f.Part.PortDiametersMm),
                     Angle = f.Part.AngleDeg.HasValue && (f.Kind == CnPartKind.Cut || f.Kind == CnPartKind.ChuaPhanLoai) ? Math.Round(f.Part.AngleDeg.Value, 1) : (double?)null,
                     Note = f.Kind == CnPartKind.ChuaPhanLoai ? FamilyOf(f.Part) : string.Empty,
+                    Key = f.Kind == CnPartKind.ChuaPhanLoai ? CnClassifier.Key(f.Part) : string.Empty,
                     Max = f.Part.PortDiametersMm.DefaultIfEmpty(0).Max(),
                 })
-                .GroupBy(f => (f.Kind, f.Size, f.Angle, f.Note))
+                .GroupBy(f => (f.Kind, f.Size, f.Angle, f.Note, f.Key))
                 .OrderBy(g => Order(g.Key.Kind)).ThenBy(g => g.First().Max).ThenBy(g => g.Key.Size, NaturalComparer.Instance).ThenBy(g => g.Key.Angle ?? 0).ThenBy(g => g.Key.Note, cmp)
-                .Select(g => new WaterFittingRow { Kind = g.Key.Kind, Size = g.Key.Size, AngleDeg = g.Key.Angle, Note = g.Key.Note, Count = g.Count() })
+                .Select(g => new WaterFittingRow { Kind = g.Key.Kind, Size = g.Key.Size, AngleDeg = g.Key.Angle, Note = g.Key.Note, Key = g.Key.Key, Count = g.Count() })
                 .ToList();
 
             res.KindSummary = res.Fittings.GroupBy(f => f.Kind).Select(g => new WaterKindSummary { Kind = g.Key, Count = g.Sum(x => x.Count) })
@@ -186,7 +190,8 @@ namespace YFaster.Core.CapNuoc
             if (!string.IsNullOrEmpty(p.ReferenceSurface))
             {
                 double r = p.OuterDiameter / 2;
-                var covers = p.CoverGround.Where(g => g.Z.HasValue).Select(g => g.Z!.Value - TnPipeMath.Lerp(p.StartZ, p.EndZ, g.Distance, plan) - r).ToList();
+                // Ống ra ngoài mặt một phần: để trống, vì chỗ nông nhất có thể nằm ở phần không có cao độ
+                var covers = p.CoverGround.Any(g => !g.Z.HasValue) ? new List<double>() : p.CoverGround.Select(g => g.Z!.Value - TnPipeMath.Lerp(p.StartZ, p.EndZ, g.Distance, plan) - r).ToList();
                 row.MinCover = p.C3dMinCover ?? (covers.Count > 0 ? covers.Min() : (double?)null);
                 row.MaxCover = p.C3dMaxCover ?? (covers.Count > 0 ? covers.Max() : (double?)null);
             }
@@ -196,8 +201,11 @@ namespace YFaster.Core.CapNuoc
             var ground = p.TrenchGround.OrderBy(g => g.Distance).ToList();
             row.CutVolume = TrenchMath.CutVolume(ground, d => TnPipeMath.Lerp(p.StartZ, p.EndZ, d, plan) - (p.OuterDiameter / 2) - t.BeddingThickness, B, t.SideSlope, out negative);
             if (!row.CutVolume.HasValue) return row; // thiếu mặt đất: để trống cả nhóm, tránh tổng đệm/đắp không khớp tổng đào
-            row.BeddingVolume = B * t.BeddingThickness * plan;
-            row.PipeVolume = Math.PI * p.OuterDiameter * p.OuterDiameter / 4 * plan;
+            // Hào đào suốt qua phụ kiện: quy về chiều dài bằng giữa tâm hai phụ kiện, để khớp với chiều dài ống trong bảng
+            double length = p.Length2D > 0 ? p.Length2D : plan;
+            if (plan > 1e-9) row.CutVolume *= length / plan;
+            row.BeddingVolume = B * t.BeddingThickness * length;
+            row.PipeVolume = Math.PI * p.OuterDiameter * p.OuterDiameter / 4 * length;
             row.BackfillVolume = Math.Max(0, row.CutVolume.Value - row.BeddingVolume.Value - row.PipeVolume.Value);
             return row;
         }
@@ -214,7 +222,7 @@ namespace YFaster.Core.CapNuoc
             int noRef = pipes.Count(p => string.IsNullOrEmpty(p.ReferenceSurface));
             if (noRef > 0) res.Notes.Add(noRef + " ống chưa gán mặt tham chiếu (Reference Surface): để trống độ sâu chôn.");
             int noCover = res.Pipes.Count(r => !r.MinCover.HasValue) - noRef;
-            if (noCover > 0) res.Notes.Add(noCover + " ống có mặt tham chiếu nhưng nằm ngoài phạm vi mặt: để trống độ sâu chôn.");
+            if (noCover > 0) res.Notes.Add(noCover + " ống có mặt tham chiếu nhưng nằm ngoài mặt (cả ống hoặc một phần): để trống độ sâu chôn.");
             if (!t.Compute) return;
 
             var ok = res.Pipes.Where(r => r.CutVolume.HasValue).ToList();
@@ -283,7 +291,6 @@ namespace YFaster.Core.CapNuoc
             s.Headers.AddRange(SummaryHeaders);
             foreach (var row in SummaryRows(r)) s.AddRow(row);
             foreach (var n in r.Notes) s.AddRow("Ghi chú: " + n);
-            s.ColumnFormats[4] = "#,##0.##";
             Page(s);
 
             if (r.RawProperties.Count > 0)

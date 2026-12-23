@@ -54,39 +54,45 @@ namespace YFaster.Civil3D.CapNuoc
     {
         public static string FilePath => Path.Combine(Path.GetDirectoryName(StandardsProvider.OverridePath) ?? string.Empty, "cn-phan-loai.json");
 
-        public static List<CnKindRule> Load()
+        public static List<CnKindRule> Load() => TryLoad(out var rules) ? rules : new List<CnKindRule>();
+
+        /// <summary>false = tệp có nhưng không đọc được (khác với chưa có tệp).</summary>
+        private static bool TryLoad(out List<CnKindRule> rules)
         {
+            rules = new List<CnKindRule>();
             try
             {
-                if (!File.Exists(FilePath)) return new List<CnKindRule>();
-                return JsonDto.Deserialize<RuleFile>(File.ReadAllText(FilePath)).Items.Where(r => r != null && !string.IsNullOrEmpty(r.Key)).ToList();
+                if (File.Exists(FilePath))
+                    rules = JsonDto.Deserialize<RuleFile>(File.ReadAllText(FilePath)).Items.Where(r => r != null && !string.IsNullOrEmpty(r.Key)).ToList();
+                return true;
             }
             catch (Exception ex)
             {
                 Log.Error("Không đọc được " + FilePath, ex);
-                return new List<CnKindRule>();
+                return false;
             }
         }
 
-        /// <summary>Cập nhật loại theo hộp thoại: Kind = Chưa phân loại nghĩa là bỏ gán, quay về loại tự nhận.</summary>
-        public static void Update(IEnumerable<CnKindRule> rules)
+        /// <summary>
+        /// Thay loại của các họ <paramref name="shownKeys"/> bằng <paramref name="rules"/> (họ không có trong rules = bỏ gán).
+        /// Tệp cũ không đọc được thì không ghi đè, để không mất các loại đã gán; trả false.
+        /// </summary>
+        public static bool Update(IEnumerable<string> shownKeys, IReadOnlyList<CnKindRule> rules)
         {
-            var changes = rules.ToList();
-            if (changes.Count == 0) return;
+            if (!TryLoad(out var all)) return false;
             try
             {
-                var all = Load();
-                foreach (var c in changes)
-                {
-                    all.RemoveAll(x => string.Equals(x.Key, c.Key, StringComparison.OrdinalIgnoreCase));
-                    if (c.Kind != CnPartKind.ChuaPhanLoai) all.Add(c);
-                }
+                var shown = new HashSet<string>(shownKeys, StringComparer.OrdinalIgnoreCase);
+                if (all.RemoveAll(x => shown.Contains(x.Key)) == 0 && rules.Count == 0) return true;
+                all.AddRange(rules);
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
                 File.WriteAllText(FilePath, JsonDto.Serialize(new RuleFile { Items = all }), new UTF8Encoding(false));
+                return true;
             }
             catch (Exception ex)
             {
                 Log.Error("Không lưu được " + FilePath, ex);
+                return false;
             }
         }
 

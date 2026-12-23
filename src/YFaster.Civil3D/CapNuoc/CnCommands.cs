@@ -53,11 +53,15 @@ namespace YFaster.Civil3D.CapNuoc
             {
                 if (!host.EnsureActive()) { form.SetStatus("Chuyển về bản vẽ " + host.Name + " rồi bấm lại."); return; }
                 _last = input;
-                CnKindStore.Update(form.KindChanges);
+                if (!CnKindStore.Update(form.KindKeys, form.KindRules))
+                    ed.WriteMessage("\n[YFaster] Không lưu được loại phụ kiện đã gán vào " + CnKindStore.FilePath + " (tệp hỏng hoặc đang bị khóa); lần chạy này vẫn dùng loại vừa chọn.");
                 var res = TnCommands.RunSafe(ed, "YT_CN_THONGKE", () => ServiceRunner.Run(new WaterScheduleService(), input));
                 if (res == null) { form.SetStatus("Không chạy được, xem thông báo trên dòng lệnh."); return; }
                 foreach (var n in res.Notes) ed.WriteMessage("\n[YFaster] " + n);
                 ShowResult(host, res);
+                // Bản vẽ có thể đã thêm phụ kiện từ lúc mở hộp thoại: nạp lại bảng loại
+                var now = TnCommands.RunSafe(ed, "YT_CN_THONGKE", () => ReadLists(doc!));
+                if (now != null) form.SetParts(now.Parts, CnKindStore.Load().Concat(input.KindRules).ToList());
                 form.SetStatus(res.Pipes.Count + " ống, " + res.Fittings.Sum(f => f.Count) + " phụ kiện, " + res.Devices.Count + " thiết bị. Bảng kết quả đã mở.");
             };
             TnCommands.Track(ref _form, form);
@@ -76,8 +80,7 @@ namespace YFaster.Civil3D.CapNuoc
             using (var tr = doc.TransactionManager.StartTransaction())
             {
                 var ctx = new AcadServiceContext(doc, tr, true);
-                // Bước mẫu 0: mở hộp thoại chỉ cần tên mạng và phụ kiện, không cần cao độ dọc ống
-                var snap = CnReader.Read(ctx, null, null, 0, false);
+                var snap = CnReader.Read(ctx, null, null, null, false);
                 var r = new Lists
                 {
                     Networks = snap.Networks.OrderBy(n => n, NaturalComparer.Instance).ToList(),

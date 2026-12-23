@@ -69,7 +69,7 @@ namespace YFaster.Core.CapNuoc
     [Description("Loại do người dùng gán cho một họ phụ kiện/thiết bị.")]
     public sealed class CnKindRule
     {
-        [Description("Khóa họ phụ kiện (CnClassifier.Key).")] public string Key { get; set; } = string.Empty;
+        [Description("Khóa họ phụ kiện: \"F|PartType|họ\" (phụ kiện) hoặc \"A|PartType|họ\" (thiết bị); lấy từ trường Key của dòng chưa phân loại.")] public string Key { get; set; } = string.Empty;
         public CnPartKind Kind { get; set; }
     }
 
