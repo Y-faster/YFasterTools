@@ -34,11 +34,13 @@ namespace YFaster.Core.ThoatNuoc
         public const string MaxSpacingPrefix = "tn.kc_gieng_tham_toi_da_d";
         public const string CoverRoadId = "tn.do_sau_chon_duoi_duong";
         public const string CoverSidewalkId = "tn.do_sau_chon_via_he";
+        public const string DropMaxId = "tn.chenh_cao_giat_cap_toi_da";
 
         [Description("Độ dốc tối thiểu (‰) theo đường kính.")] public List<TnDiameterValue> MinSlope { get; set; } = new List<TnDiameterValue>();
         [Description("Khoảng cách giếng tối đa (m) theo đường kính.")] public List<TnDiameterValue> MaxSpacing { get; set; } = new List<TnDiameterValue>();
         [Description("Độ sâu chôn tối thiểu dưới đường (m).")] public double? CoverRoad { get; set; }
         [Description("Độ sâu chôn tối thiểu dưới vỉa hè (m).")] public double? CoverSidewalk { get; set; }
+        [Description("Chênh cao giật cấp tối đa tại giếng thường (m); vượt thì cảnh báo cần giếng chuyển bậc.")] public double? DropMax { get; set; }
         [Description("Ghi chú khi đọc cấu hình (ngưỡng chưa nhập, chưa đối chiếu).")] public List<string> Notes { get; set; } = new List<string>();
 
         /// <summary>
@@ -79,6 +81,11 @@ namespace YFaster.Core.ThoatNuoc
                 {
                     used = true;
                     t.CoverSidewalk = item.Value;
+                }
+                else if (id.Equals(DropMaxId, StringComparison.OrdinalIgnoreCase))
+                {
+                    used = true;
+                    t.DropMax = item.Value;
                 }
                 if (!used) continue;
                 if (!item.Value.HasValue) missing.Add(id);

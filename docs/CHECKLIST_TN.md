@@ -26,7 +26,7 @@ chạy lại trong hộp thoại. Bảng kết quả cũng không modal. Xuất 
 | 5 | Đối chiếu độ dốc (‰) 3 cống với Pipe Properties. Độ sâu chôn: gán **Reference Surface** của cống = mặt chọn trong tool, lấy mẫu 1 m | Độ dốc khớp. Độ sâu chôn: dòng lỗi có thêm "Civil 3D Minimum Cover: x m"; `YT_TN_THONGKE` có cột **Chôn min / Chôn min C3D / Lệch**, lệch thường vài mm–vài cm (tool lấy mẫu theo bước, Civil 3D dọc toàn ống). Cả hai tính tới **đỉnh ngoài ống**. Mặt khác nhau thì chân bảng có ghi chú | | |
 | 6 | Nhấp đúp 1 dòng lỗi | Màn hình phóng tới cống/giếng tương ứng | | |
 | 7 | Sửa 1 cống: kéo đáy đầu hạ lưu cao hơn thượng lưu, đặt Flow Direction = Start to End | Chạy lại: báo "Dốc ngược chiều chảy" (Lỗi) cho cống đó | | |
-| 8 | Ở giếng nhận 2 cống: hạ đáy cống nhỏ thấp hơn đáy cống lớn 5 cm; nâng đáy cống ra cao hơn đáy cống vào | Báo "Đáy cống nhỏ thấp hơn cống lớn" (Cảnh báo) và "Đáy cống ra cao hơn cống vào" (Lỗi) tại giếng đó | | |
+| 8 | Mạng mưa (Nối đỉnh): ở giếng có cống vào nhỏ và cống ra lớn, nâng cống ra cho đỉnh trong cống ra cao hơn đỉnh cống vào; rồi thử giếng như M26 (hai cống vào khác cỡ, cống ra thấp hơn) | Báo lỗi "Nối đỉnh: đỉnh trong cống ra … cao hơn đỉnh cống vào …" ở ca thứ nhất; M26 KHÔNG còn cảnh báo (hai cống vào không so với nhau). Mạng nước thải chọn "Nối đáy" thì so theo đáy. Chân bảng ghi cách nối từng mạng và giật cấp lớn nhất | | |
 | 9 | Kéo 1 giếng xa ra để đoạn cống dài hơn ngưỡng khoảng cách giếng | Báo "Khoảng cách giếng vượt" kèm chiều dài tâm–tâm | | |
 | 10 | Chạy lại với "Dưới vỉa hè" và với ô "Nhập tay" = 0,5 | Ngưỡng độ sâu chôn đổi theo; ghi chú "nhập tay" khi dùng ô nhập | | |
 | 11 | Chạy với mặt đất = "(Cao độ nắp giếng hai đầu)" | Độ sâu chôn tính theo cao độ nắp giếng; ghi chú nói rõ nguồn cao độ | | |
@@ -49,7 +49,7 @@ chạy lại trong hộp thoại. Bảng kết quả cũng không modal. Xuất 
 | 28 | Máy có chữ hiển thị to (Settings > Accessibility > Text size, hoặc màn hình 125–150 %) | Nhãn, ô nhập không chồng nhau, không bị cắt; thiếu chỗ thì có thanh cuộn | | |
 
 **Câu hỏi cho bộ môn (trả lời kèm checklist):**
-1. Đơn vị nối cống tại giếng theo đỉnh cống hay theo mực nước? Có cần bật mặc định cảnh báo "nối theo đỉnh"?
+1. ĐÃ CHỐT (Yan 23/12): chọn cách nối theo mạng: mưa nối đỉnh (giật cấp đạt), nước thải nối đáy; nối mực nước chờ lệnh thủy lực. Cần tra `tn.chenh_cao_giat_cap_toi_da` (giật cấp tối đa, vượt thì giếng chuyển bậc).
 2. Cách tra ngưỡng theo đường kính "mục D lớn nhất ≤ D thực" (ví dụ D350 dùng ngưỡng D300) có phù hợp?
 3. Mẫu tên giếng, tên cống của đơn vị? Bảng thống kê cần thêm cột nào (gối cống, mối nối, móng)?
 4. Có cần tự nhận cống dưới đường / vỉa hè theo ranh đường (P2) không?

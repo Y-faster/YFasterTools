@@ -105,7 +105,7 @@ namespace YFaster.Core.Tests
             var p = new List<TnPipe>
             {
                 TnSample.P("C1", "G1", "G2", 0.5, 39.5, 8.2, 8.08),   // 3.04‰
-                TnSample.P("C2", "G2", "G3", 40.5, 79.5, 8.0, 7.8, d: 0.4),
+                TnSample.P("C2", "G2", "G3", 40.5, 79.5, 7.98, 7.78, d: 0.4), // nối đỉnh: 8.38 = 8.38
             };
             var r = Run(p, s);
             Assert.Empty(r.Issues);
@@ -242,14 +242,31 @@ namespace YFaster.Core.Tests
                 TnSample.P("C2", "G2", "G3", 40, 80, 7.85, 7.7, d: 0.6),
             };
             p[1].StartY = 40;
-            var r = Run(p, s, input: new PipeCheckInput { CheckSlope = false, CheckSpacing = false, CheckCover = false });
-            Assert.Contains(r.Issues, i => i.Kind == TnIssueKind.DayCongNhoThapHon && i.Message.Contains("C3"));
-            Assert.Contains(r.Issues, i => i.Kind == TnIssueKind.DayCongNhoThapHon && i.Message.StartsWith("Cống vào ") && i.Message.Contains(" mm)"));
-            Assert.DoesNotContain(r.Issues, i => i.Kind == TnIssueKind.NoiDinhSai);
+            // Hai cống cùng chảy vào (C1 D600, C3 D300) không so với nhau
+            var noCheck = new PipeCheckInput { CheckSlope = false, CheckSpacing = false, CheckCover = false };
+            noCheck.JoinMethods.Add(new TnNetworkJoin { NetworkName = "TN1", Method = TnJoinMethod.KhongKiem });
+            var r = Run(p, s, input: noCheck);
+            Assert.DoesNotContain(r.Issues, i => i.Kind == TnIssueKind.DayCongNhoThapHon || i.Kind == TnIssueKind.NoiDinhSai);
 
-            var r2 = Run(p, s, input: new PipeCheckInput { CheckSlope = false, CheckSpacing = false, CheckCover = false, CheckCrownJoin = true });
-            // đỉnh vào thấp nhất: C3 7.90 + 0.3 = 8.20; đỉnh ra C2 7.85 + 0.6 = 8.45 → cảnh báo
-            Assert.Contains(r2.Issues, i => i.Kind == TnIssueKind.NoiDinhSai);
+            // Nối đỉnh (mặc định theo tên): đỉnh vào thấp nhất C3 7.90 + 0.3 = 8.20; đỉnh ra C2 7.85 + 0.6 = 8.45 → lỗi
+            var r2 = Run(p, s, input: new PipeCheckInput { CheckSlope = false, CheckSpacing = false, CheckCover = false });
+            var e = Assert.Single(r2.Issues, i => i.Kind == TnIssueKind.NoiDinhSai);
+            Assert.Equal(TnSeverity.Loi, e.Severity);
+            Assert.Contains("C3", e.Message);
+            Assert.Contains(r2.Notes, n => n.Contains("nối đỉnh"));
+
+            // Nối đáy: đáy ra 7.85 < đáy vào thấp nhất 7.90 → đạt, giật cấp 0,05 m
+            var inv = new PipeCheckInput { CheckSlope = false, CheckSpacing = false, CheckCover = false };
+            inv.JoinMethods.Add(new TnNetworkJoin { NetworkName = "tn1", Method = TnJoinMethod.NoiDay });
+            var r3 = Run(p, s, input: inv);
+            Assert.DoesNotContain(r3.Issues, i => i.Kind == TnIssueKind.NoiDinhSai || i.Kind == TnIssueKind.DayCongRaCaoHon);
+            Assert.Contains(r3.Notes, n => n.Contains("giật cấp") && n.Contains("tn.chenh_cao_giat_cap_toi_da"));
+
+            // Ngưỡng giật cấp 0,03 m → cảnh báo
+            var th = TnSample.Thresholds();
+            th.DropMax = 0.03;
+            var r4 = Run(p, s, th, inv);
+            Assert.Contains(r4.Issues, i => i.Kind == TnIssueKind.GiatCapVuot && i.Severity == TnSeverity.CanhBao);
         }
 
         [Fact]
@@ -536,6 +553,17 @@ namespace YFaster.Core.Tests
             Assert.Null(TnPipeMath.CoverSourceNote(new[] { p }, "eg"));
             Assert.Contains("khác", TnPipeMath.CoverSourceNote(new[] { p }, "FG")!);
             Assert.Contains("chưa gán", TnPipeMath.CoverSourceNote(new[] { new TnPipe() }, "EG")!);
+        }
+
+        [Theory]
+        [InlineData("TN mua tuyen 1", TnJoinMethod.NoiDinh)]
+        [InlineData("Nước thải khu A", TnJoinMethod.NoiDay)]
+        [InlineData("XLNT-01", TnJoinMethod.NoiDay)]
+        [InlineData("Sewer main", TnJoinMethod.NoiDay)]
+        [InlineData("", TnJoinMethod.NoiDinh)]
+        public void GuessJoin_ByNetworkName(string name, TnJoinMethod expected)
+        {
+            Assert.Equal(expected, PipeCheckInput.GuessJoin(name));
         }
     }
 }

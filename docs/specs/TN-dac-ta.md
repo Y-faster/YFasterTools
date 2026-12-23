@@ -88,3 +88,10 @@ Dung sai đáy mặc định 5 mm (`InvertTolerance`). Bảng kết quả có c�
 3. Vị trí cống (dưới đường / vỉa hè) chọn chung cho cả lần kiểm tra là đủ cho P1? (P2 có thể tự nhận theo polyline ranh đường)
 4. Mẫu tên giếng, tên cống của đơn vị (ví dụ `G1`, `HG01`, `C G1-G2`)?
 5. Bảng thống kê cống cần thêm cột nào theo mẫu đơn vị (gối cống, mối nối, móng cống)?
+
+## Cập nhật 23/12 (Yan duyệt): kiểm tra nối cống theo cách nối từng mạng
+- `PipeCheckInput.JoinMethods`: mỗi mạng một cách nối `NoiDinh` / `NoiDay` / `KhongKiem`; mạng không có trong danh sách đoán theo tên ("thải", "XLNT", "sewer" → nối đáy, còn lại nối đỉnh). Form nhớ lựa chọn theo tên mạng (`%LOCALAPPDATA%\YFaster\tn-noi-cong.json`).
+- Nối đỉnh: LỖI khi đỉnh trong cống ra > đỉnh trong cống vào thấp nhất + dung sai. Nối đáy: so theo đáy. Cống ra thấp hơn = giật cấp (đạt); cảnh báo khi chênh > `tn.chenh_cao_giat_cap_toi_da` (null = chỉ ghi chú giật cấp lớn nhất).
+- Bỏ quy tắc "đáy cống nhỏ thấp hơn cống lớn" (so cả hai cống cùng chảy vào, gây hiểu lầm ở mạng mưa nối đỉnh) và ô "cảnh báo nối đỉnh".
+- Luôn kiểm: đáy cống ra cao hơn đáy cống vào thấp nhất (lỗi dòng chảy), đáy giếng cao hơn đáy cống.
+- Nối ngang mực nước: chờ YT_TN_THUYLUC (cần chiều sâu dòng chảy).

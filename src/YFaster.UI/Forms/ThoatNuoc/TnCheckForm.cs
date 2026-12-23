@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using YFaster.Core.ThoatNuoc;
 
@@ -13,7 +14,9 @@ namespace YFaster.UI.Forms.ThoatNuoc
         private readonly CheckedListBox _netList;
         private readonly ComboBox _ground;
         private readonly NumericUpDown _step, _tol;
-        private readonly CheckBox _slope, _cover, _spacing, _junction, _crown;
+        private readonly CheckBox _slope, _cover, _spacing, _junction;
+        private readonly List<ComboBox> _joins = new List<ComboBox>();
+        private static readonly string[] JoinNames = { "Nối đỉnh", "Nối đáy", "Không kiểm" };
         private readonly RadioButton _road, _walk;
         private readonly TextBox _coverManual;
         private readonly Label _status;
@@ -102,16 +105,35 @@ namespace YFaster.UI.Forms.ThoatNuoc
             t.Controls.Add(_coverManual, 2, 3);
             _spacing = TnFormKit.Check("Khoảng cách giếng tối đa theo D", last.CheckSpacing);
             t.Controls.Add(_spacing, 0, 4); t.SetColumnSpan(_spacing, 3);
-            _junction = TnFormKit.Check("Nối cống tại giếng: đáy cống ra, đáy giếng, cống nhỏ/lớn", last.CheckJunction);
+            _junction = TnFormKit.Check("Nối cống tại giếng: đáy cống ra, đáy giếng, cách nối theo mạng, giật cấp", last.CheckJunction);
             t.Controls.Add(_junction, 0, 5); t.SetColumnSpan(_junction, 3);
-            _crown = TnFormKit.Check("Cảnh báo khi không nối theo đỉnh cống", last.CheckCrownJoin);
-            t.Controls.Add(_crown, 0, 6); t.SetColumnSpan(_crown, 3);
-            t.Controls.Add(TnFormKit.Label("Dung sai cao độ đáy (mm):"), 0, 7);
+            t.Controls.Add(TnFormKit.Label("Dung sai cao độ đáy (mm):"), 0, 6);
             _tol = TnFormKit.Number((decimal)(last.InvertTolerance * 1000), 0, 100, 0, 1);
-            t.Controls.Add(_tol, 1, 7);
+            t.Controls.Add(_tol, 1, 6);
             _cover.CheckedChanged += (s, e) => { loc.Enabled = _coverManual.Enabled = _cover.Checked; };
             loc.Enabled = _coverManual.Enabled = _cover.Checked;
             var gChk = TnFormKit.Group("Kiểm tra", t);
+
+            // Cách nối cống theo mạng (mưa: nối đỉnh, nước thải: nối đáy); đoán theo tên, người dùng sửa
+            var tj = TnFormKit.Grid(2);
+            int row = 0;
+            foreach (var n in _networks)
+            {
+                var lbl = TnFormKit.Label(n);
+                lbl.AutoEllipsis = true;
+                tj.Controls.Add(lbl, 0, row);
+                var cb = TnFormKit.Combo(JoinNames, JoinNames[(int)last.JoinFor(n)], 140);
+                cb.Tag = n;
+                tj.Controls.Add(cb, 1, row++);
+                _joins.Add(cb);
+            }
+            var joinHint = TnFormKit.Label("Nối đỉnh: đỉnh trong cống ra không cao hơn đỉnh cống vào thấp nhất (giật cấp là đạt). Nối đáy: so theo đáy. "
+                                           + "Hai cống cùng chảy vào không so với nhau. Giật cấp cao: ngưỡng tn.chenh_cao_giat_cap_toi_da.", true);
+            joinHint.MaximumSize = new Size(540, 0);
+            tj.Controls.Add(joinHint, 0, row); tj.SetColumnSpan(joinHint, 2);
+            var gJoin = TnFormKit.Group("Cách nối cống tại giếng (theo mạng)", tj);
+            _junction.CheckedChanged += (s, e) => { foreach (var c in _joins) c.Enabled = _junction.Checked; };
+            foreach (var c in _joins) c.Enabled = _junction.Checked;
 
             // Mặt đất
             var tg = TnFormKit.Grid(4);
@@ -130,6 +152,8 @@ namespace YFaster.UI.Forms.ThoatNuoc
             var gNet = TnFormKit.Group("Mạng cống (" + _networks.Count + ")", TnFormKit.NetworkList(_networks, last.NetworkNames, out _netList), 90);
 
             root.Controls.Add(gTh);
+            root.Controls.Add(TnFormKit.Gap());
+            root.Controls.Add(gJoin);
             root.Controls.Add(TnFormKit.Gap());
             root.Controls.Add(gChk);
             root.Controls.Add(TnFormKit.Gap());
@@ -175,7 +199,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
                 CheckCover = _cover.Checked,
                 CheckSpacing = _spacing.Checked,
                 CheckJunction = _junction.Checked,
-                CheckCrownJoin = _crown.Checked,
+                JoinMethods = _joins.Select(c => new TnNetworkJoin { NetworkName = (string)c.Tag, Method = (TnJoinMethod)Math.Max(0, c.SelectedIndex) }).ToList(),
             };
             if (RunRequested != null)
             {

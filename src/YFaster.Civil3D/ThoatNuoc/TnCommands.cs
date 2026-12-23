@@ -60,13 +60,14 @@ namespace YFaster.Civil3D.ThoatNuoc
             if (!Lists(ed, out var nets, out var surfs, out _, out _)) return;
 
             HostInfo.ApplyThemeToUi();
-            var form = new TnCheckForm(nets, surfs, TnThresholds.Describe(TnStandards.Load()), _lastCheck);
+            var form = new TnCheckForm(nets, surfs, TnThresholds.Describe(TnStandards.Load()), TnStandards.WithSavedJoins(_lastCheck));
             var host = new TnHost(doc!, form);
             form.OpenThresholdFileRequested += () => TnStandards.OpenOverrideFile(ed);
             form.RunRequested += input =>
             {
                 if (!host.EnsureActive()) { form.SetStatus("Chuyển về bản vẽ " + host.Name + " rồi bấm lại."); return; }
                 _lastCheck = input;
+                TnStandards.SaveJoins(input.JoinMethods);
                 var res = RunSafe(ed, "YT_TN_QAQC", () => ServiceRunner.Run(new PipeCheckService(), input));
                 if (res == null) { form.SetStatus("Không chạy được, xem thông báo trên dòng lệnh."); return; }
                 foreach (var n in res.Notes) ed.WriteMessage("\n[YFaster] " + n);
@@ -499,6 +500,57 @@ namespace YFaster.Civil3D.ThoatNuoc
                 Log.Error("Không đọc được ngưỡng tiêu chuẩn", ex);
                 return null;
             }
+        }
+
+        /// <summary>Cách nối cống đã chọn theo tên mạng, nhớ giữa các phiên: %LOCALAPPDATA%\YFaster\tn-noi-cong.json.</summary>
+        public static string JoinPrefsPath => Path.Combine(Path.GetDirectoryName(StandardsProvider.OverridePath) ?? string.Empty, "tn-noi-cong.json");
+
+        private static List<TnNetworkJoin> LoadJoins()
+        {
+            try
+            {
+                if (!File.Exists(JoinPrefsPath)) return new List<TnNetworkJoin>();
+                return JsonDto.Deserialize<TnJoinPrefs>(File.ReadAllText(JoinPrefsPath)).Items ?? new List<TnNetworkJoin>();
+            }
+            catch (System.Exception ex)
+            {
+                Log.Error("Không đọc được " + JoinPrefsPath, ex);
+                return new List<TnNetworkJoin>();
+            }
+        }
+
+        /// <summary>Tham số lần trước + cách nối đã lưu cho các mạng chưa có trong tham số đó.</summary>
+        public static PipeCheckInput WithSavedJoins(PipeCheckInput? last)
+        {
+            var input = last ?? new PipeCheckInput();
+            foreach (var j in LoadJoins())
+                if (j != null && !input.JoinMethods.Any(x => string.Equals(x.NetworkName, j.NetworkName, StringComparison.OrdinalIgnoreCase)))
+                    input.JoinMethods.Add(j);
+            return input;
+        }
+
+        public static void SaveJoins(IEnumerable<TnNetworkJoin>? joins)
+        {
+            try
+            {
+                var all = LoadJoins();
+                foreach (var j in joins ?? Enumerable.Empty<TnNetworkJoin>())
+                {
+                    all.RemoveAll(x => string.Equals(x.NetworkName, j.NetworkName, StringComparison.OrdinalIgnoreCase));
+                    all.Add(j);
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(JoinPrefsPath)!);
+                File.WriteAllText(JoinPrefsPath, JsonDto.Serialize(new TnJoinPrefs { Items = all }), new UTF8Encoding(false));
+            }
+            catch (System.Exception ex)
+            {
+                Log.Error("Không lưu được " + JoinPrefsPath, ex);
+            }
+        }
+
+        internal sealed class TnJoinPrefs
+        {
+            public List<TnNetworkJoin> Items { get; set; } = new List<TnNetworkJoin>();
         }
 
         /// <summary>Mở tệp ghi đè; chưa có thì tạo từ các mục tn.* của tệp mặc định (giá trị giữ nguyên, thường là null).</summary>

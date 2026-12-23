@@ -23,6 +23,22 @@ namespace YFaster.Core.ThoatNuoc
         NhieuCongRa = 10,
         CongHo = 11,
         ThieuCaoDoDat = 12,
+        GiatCapVuot = 13,
+    }
+
+    /// <summary>Cách nối cống tại giếng của một mạng (quyết định phép kiểm nối cống).</summary>
+    public enum TnJoinMethod
+    {
+        [Description("Nối đỉnh: đỉnh trong cống ra không cao hơn đỉnh cống vào thấp nhất (mạng thoát nước mưa).")] NoiDinh = 0,
+        [Description("Nối đáy: đáy cống ra không cao hơn đáy cống vào thấp nhất (mạng nước thải).")] NoiDay = 1,
+        [Description("Không kiểm cách nối (vẫn kiểm đáy cống ra cao hơn cống vào, đáy giếng).")] KhongKiem = 2,
+    }
+
+    [Description("Cách nối cống của một mạng.")]
+    public sealed class TnNetworkJoin
+    {
+        public string NetworkName { get; set; } = string.Empty;
+        public TnJoinMethod Method { get; set; }
     }
 
     [Description("Tham số lệnh YT_TN_QAQC: soát mạng cống thoát nước theo ngưỡng TCVN 7957 trong standards.vi.json.")]
@@ -37,8 +53,33 @@ namespace YFaster.Core.ThoatNuoc
         [Description("Kiểm tra độ dốc tối thiểu và dốc ngược.")] public bool CheckSlope { get; set; } = true;
         [Description("Kiểm tra độ sâu chôn.")] public bool CheckCover { get; set; } = true;
         [Description("Kiểm tra khoảng cách giếng tối đa.")] public bool CheckSpacing { get; set; } = true;
-        [Description("Kiểm tra nối cống tại giếng (đáy cống ra, đáy giếng, cống nhỏ/lớn).")] public bool CheckJunction { get; set; } = true;
-        [Description("Cảnh báo khi không nối theo đỉnh cống (đỉnh trong cống ra cao hơn đỉnh cống vào).")] public bool CheckCrownJoin { get; set; }
+        [Description("Kiểm tra nối cống tại giếng (đáy cống ra, đáy giếng, cách nối, giật cấp).")] public bool CheckJunction { get; set; } = true;
+        [Description("Cách nối theo mạng; mạng không có trong danh sách: đoán theo tên (\"thải\", \"XLNT\", \"sewer\" = nối đáy, còn lại nối đỉnh).")]
+        public List<TnNetworkJoin> JoinMethods { get; set; } = new List<TnNetworkJoin>();
+
+        /// <summary>Cách nối áp cho mạng <paramref name="network"/>.</summary>
+        public TnJoinMethod JoinFor(string? network)
+        {
+            var hit = JoinMethods?.FirstOrDefault(j => j != null && string.Equals(j.NetworkName, network ?? string.Empty, StringComparison.OrdinalIgnoreCase));
+            return hit != null ? hit.Method : GuessJoin(network);
+        }
+
+        /// <summary>Đoán cách nối theo tên mạng: nước thải nối đáy, còn lại (mưa) nối đỉnh.</summary>
+        public static TnJoinMethod GuessJoin(string? network)
+        {
+            string n = RemoveMarks(network ?? string.Empty).ToLowerInvariant();
+            foreach (var k in new[] { "thai", "xlnt", "sewer", "sanitary", "waste" })
+                if (n.Contains(k)) return TnJoinMethod.NoiDay;
+            return TnJoinMethod.NoiDinh;
+        }
+
+        private static string RemoveMarks(string s)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in s.Normalize(System.Text.NormalizationForm.FormD))
+                if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(c == 'đ' ? 'd' : c == 'Đ' ? 'D' : c);
+            return sb.ToString();
+        }
     }
 
     [Description("Một lỗi/cảnh báo của YT_TN_QAQC.")]
@@ -75,6 +116,8 @@ namespace YFaster.Core.ThoatNuoc
     {
         private static readonly CultureInfo Iv = CultureInfo.InvariantCulture;
 
+        public static string JoinText(TnJoinMethod m) => m == TnJoinMethod.NoiDay ? "nối đáy" : m == TnJoinMethod.KhongKiem ? "không kiểm" : "nối đỉnh";
+
         public static string KindText(TnIssueKind k)
         {
             switch (k)
@@ -88,6 +131,7 @@ namespace YFaster.Core.ThoatNuoc
                 case TnIssueKind.DayGiengCaoHon: return "Đáy giếng cao hơn đáy cống";
                 case TnIssueKind.CongRaNhoHon: return "Cống ra nhỏ hơn cống vào";
                 case TnIssueKind.DayCongNhoThapHon: return "Đáy cống nhỏ thấp hơn cống lớn";
+                case TnIssueKind.GiatCapVuot: return "Giật cấp vượt ngưỡng";
                 case TnIssueKind.NoiDinhSai: return "Không nối theo đỉnh cống";
                 case TnIssueKind.NhieuCongRa: return "Giếng có nhiều cống ra";
                 case TnIssueKind.CongHo: return "Đầu cống không nối giếng";
@@ -135,16 +179,29 @@ namespace YFaster.Core.ThoatNuoc
                 doSpacing = false;
             }
             var approx = new SortedSet<string>(StringComparer.Ordinal);
+            var drops = new List<(string Structure, double Drop)>();
 
             foreach (var net in pl.GroupBy(p => p.Network ?? string.Empty, StringComparer.OrdinalIgnoreCase))
             {
                 var netStructs = TnPipeMath.StructureMap(sl.Where(s => string.Equals(s.Network ?? string.Empty, net.Key, StringComparison.OrdinalIgnoreCase)));
                 foreach (var p in net)
                     CheckPipe(p, netStructs, thresholds, input, doSlope, doCover, minCover, doSpacing, tol, res, approx);
-                if (input.CheckJunction || input.CheckCrownJoin)
-                    CheckJunctions(net.ToList(), netStructs, input, tol, res);
+                if (input.CheckJunction)
+                    CheckJunctions(net.ToList(), netStructs, input, thresholds, tol, res, drops);
             }
 
+            if (input.CheckJunction)
+            {
+                var methods = pl.Select(p => p.Network ?? string.Empty).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(n => n + ": " + JoinText(input.JoinFor(n))).ToList();
+                if (methods.Count > 0) res.Notes.Add("Cách nối cống: " + string.Join("; ", methods) + ".");
+                if (drops.Count > 0 && !thresholds.DropMax.HasValue)
+                {
+                    var top = drops.OrderByDescending(d => d.Drop).First();
+                    res.Notes.Add(drops.Count + " giếng giật cấp, chênh lớn nhất " + top.Drop.ToString("0.000", Iv) + " m tại " + top.Structure
+                                  + ". Chưa nhập " + TnThresholds.DropMaxId + " nên không cảnh báo giật cấp cao.");
+                }
+            }
             if (approx.Count > 0) res.Notes.Add("Tra ngưỡng theo mục gần nhất (D lớn nhất ≤ D thực): " + string.Join("; ", approx) + ".");
             res.Issues = res.Issues
                 .OrderByDescending(i => i.Severity)
@@ -245,7 +302,8 @@ namespace YFaster.Core.ThoatNuoc
             return " Civil 3D Minimum Cover: " + F(p.C3dMinCover.Value, 2) + " m (mặt " + p.C3dReferenceSurface + ").";
         }
 
-        private static void CheckJunctions(List<TnPipe> pipes, Dictionary<string, TnStructure> structs, PipeCheckInput input, double tol, PipeCheckResult res)
+        private static void CheckJunctions(List<TnPipe> pipes, Dictionary<string, TnStructure> structs, PipeCheckInput input, TnThresholds th, double tol,
+                                           PipeCheckResult res, List<(string Structure, double Drop)> drops)
         {
             foreach (var s in structs.Values)
             {
@@ -260,8 +318,6 @@ namespace YFaster.Core.ThoatNuoc
                     if (TnPipeMath.Same(down, s.Name)) incoming.Add(p);
                     else if (TnPipeMath.Same(up, s.Name)) outgoing.Add(p);
                 }
-
-                string Role(TnPipe p) => incoming.Contains(p) ? "Cống vào" : outgoing.Contains(p) ? "Cống ra" : "Cống";
 
                 void Add(TnSeverity sev, TnIssueKind kind, double? value, double? limit, string unit, string msg)
                     => res.Issues.Add(new PipeCheckIssue
@@ -297,31 +353,35 @@ namespace YFaster.Core.ThoatNuoc
                         }
                     }
 
-                    // Đáy cống nhỏ không thấp hơn đáy cống lớn (mọi cống nối vào giếng)
-                    var byD = connected.Select(p => new { P = p, Inv = TnPipeMath.InvertAt(p, s.Name)!.Value }).ToList();
-                    foreach (var small in byD)
-                    {
-                        var lower = byD.Where(b => b.P.DiameterMm > small.P.DiameterMm && small.Inv < b.Inv - tol).OrderBy(b => b.Inv).LastOrDefault();
-                        if (lower != null)
-                            Add(TnSeverity.CanhBao, TnIssueKind.DayCongNhoThapHon, small.Inv, lower.Inv, "m",
-                                Role(small.P) + " " + small.P.Name + " D" + small.P.DiameterMm + " đáy " + F(small.Inv, 3) + " thấp hơn "
-                                + Role(lower.P).ToLowerInvariant() + " " + lower.P.Name + " D" + lower.P.DiameterMm + " đáy " + F(lower.Inv, 3)
-                                + " (" + F((lower.Inv - small.Inv) * 1000, 0) + " mm). "
-                                + (incoming.Contains(small.P) && incoming.Contains(lower.P)
-                                    ? "Hai cống cùng chảy vào giếng: nước từ cống lớn có thể dâng ngược vào cống nhỏ; thường nối theo đỉnh cống hoặc mực nước."
-                                    : "Cống nhỏ đặt thấp hơn cống lớn nối cùng giếng; thường nối theo đỉnh cống hoặc mực nước."));
-                    }
                 }
 
-                if (input.CheckCrownJoin && incoming.Count > 0 && outgoing.Count > 0)
+                // Cách nối theo mạng: so cống ra với cống vào thấp nhất theo đỉnh trong (nối đỉnh) hoặc đáy (nối đáy).
+                // Hai cống cùng chảy vào KHÔNG so với nhau. Cống ra thấp hơn = giật cấp (đạt), chỉ cảnh báo khi vượt ngưỡng.
+                var method = input.JoinFor(s.Network);
+                if (method != TnJoinMethod.KhongKiem && incoming.Count > 0 && outgoing.Count > 0)
                 {
-                    double minCrownIn = incoming.Min(p => TnPipeMath.InvertAt(p, s.Name)!.Value + p.InnerHeight);
+                    bool crown = method == TnJoinMethod.NoiDinh;
+                    double Level(TnPipe p) => TnPipeMath.InvertAt(p, s.Name)!.Value + (crown ? p.InnerHeight : 0);
+                    string what = crown ? "Đỉnh trong" : "Đáy";
+                    var lowIn = incoming.OrderBy(Level).First();
+                    double minIn = Level(lowIn);
                     foreach (var o in outgoing)
                     {
-                        double crown = TnPipeMath.InvertAt(o, s.Name)!.Value + o.InnerHeight;
-                        if (crown > minCrownIn + tol)
-                            Add(TnSeverity.CanhBao, TnIssueKind.NoiDinhSai, crown, minCrownIn, "m",
-                                "Đỉnh trong cống ra " + o.Name + " " + F(crown, 3) + " cao hơn đỉnh cống vào thấp nhất " + F(minCrownIn, 3) + ".");
+                        double lv = Level(o);
+                        if (crown && lv > minIn + tol)
+                            Add(TnSeverity.Loi, TnIssueKind.NoiDinhSai, lv, minIn, "m",
+                                "Nối đỉnh: đỉnh trong cống ra " + o.Name + " D" + o.DiameterMm + " " + F(lv, 3) + " cao hơn đỉnh cống vào " + lowIn.Name
+                                + " D" + lowIn.DiameterMm + " " + F(minIn, 3) + " (" + F((lv - minIn) * 1000, 0) + " mm).");
+                        double drop = minIn - lv;
+                        if (drop > tol)
+                        {
+                            drops.Add((s.Name, drop));
+                            if (th.DropMax.HasValue && drop > th.DropMax.Value + 1e-6)
+                                Add(TnSeverity.CanhBao, TnIssueKind.GiatCapVuot, drop, th.DropMax.Value, "m",
+                                    "Giật cấp " + (crown ? "đỉnh" : "đáy") + " " + F(drop, 3) + " m (cống vào " + lowIn.Name + " → cống ra " + o.Name + ") > "
+                                    + F(th.DropMax.Value, 2) + " m (" + TnThresholds.DropMaxId + "): xem xét giếng chuyển bậc. " + what + " vào " + F(minIn, 3)
+                                    + ", ra " + F(lv, 3) + ".");
+                        }
                     }
                 }
             }

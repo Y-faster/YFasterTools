@@ -112,6 +112,16 @@
       "status": "ChuaDoiChieu"
     },
     {
+      "id": "tn.chenh_cao_giat_cap_toi_da",
+      "description": "Chênh cao giật cấp tối đa tại giếng thăm thường (vượt thì cần giếng chuyển bậc)",
+      "value": null,
+      "unit": "m",
+      "standard": "TCVN 7957:2023",
+      "clause": "Cần tra",
+      "status": "ChuaDoiChieu",
+      "note": "So theo đỉnh (mạng nối đỉnh) hoặc đáy (mạng nối đáy): cống vào thấp nhất − cống ra."
+    },
+    {
       "id": "tn.van_toc_toi_thieu",
       "description": "Vận tốc dòng chảy tối thiểu (tự làm sạch) trong cống tự chảy",
       "value": null,
