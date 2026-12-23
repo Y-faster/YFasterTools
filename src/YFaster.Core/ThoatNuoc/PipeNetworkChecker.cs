@@ -261,6 +261,8 @@ namespace YFaster.Core.ThoatNuoc
                     else if (TnPipeMath.Same(up, s.Name)) outgoing.Add(p);
                 }
 
+                string Role(TnPipe p) => incoming.Contains(p) ? "Cống vào" : outgoing.Contains(p) ? "Cống ra" : "Cống";
+
                 void Add(TnSeverity sev, TnIssueKind kind, double? value, double? limit, string unit, string msg)
                     => res.Issues.Add(new PipeCheckIssue
                     {
@@ -302,8 +304,12 @@ namespace YFaster.Core.ThoatNuoc
                         var lower = byD.Where(b => b.P.DiameterMm > small.P.DiameterMm && small.Inv < b.Inv - tol).OrderBy(b => b.Inv).LastOrDefault();
                         if (lower != null)
                             Add(TnSeverity.CanhBao, TnIssueKind.DayCongNhoThapHon, small.Inv, lower.Inv, "m",
-                                "Cống " + small.P.Name + " D" + small.P.DiameterMm + " đáy " + F(small.Inv, 3) + " thấp hơn cống " + lower.P.Name
-                                + " D" + lower.P.DiameterMm + " đáy " + F(lower.Inv, 3) + ".");
+                                Role(small.P) + " " + small.P.Name + " D" + small.P.DiameterMm + " đáy " + F(small.Inv, 3) + " thấp hơn "
+                                + Role(lower.P).ToLowerInvariant() + " " + lower.P.Name + " D" + lower.P.DiameterMm + " đáy " + F(lower.Inv, 3)
+                                + " (" + F((lower.Inv - small.Inv) * 1000, 0) + " mm). "
+                                + (incoming.Contains(small.P) && incoming.Contains(lower.P)
+                                    ? "Hai cống cùng chảy vào giếng: nước từ cống lớn có thể dâng ngược vào cống nhỏ; thường nối theo đỉnh cống hoặc mực nước."
+                                    : "Cống nhỏ đặt thấp hơn cống lớn nối cùng giếng; thường nối theo đỉnh cống hoặc mực nước."));
                     }
                 }
 

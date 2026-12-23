@@ -244,6 +244,7 @@ namespace YFaster.Core.Tests
             p[1].StartY = 40;
             var r = Run(p, s, input: new PipeCheckInput { CheckSlope = false, CheckSpacing = false, CheckCover = false });
             Assert.Contains(r.Issues, i => i.Kind == TnIssueKind.DayCongNhoThapHon && i.Message.Contains("C3"));
+            Assert.Contains(r.Issues, i => i.Kind == TnIssueKind.DayCongNhoThapHon && i.Message.StartsWith("Cống vào ") && i.Message.Contains(" mm)"));
             Assert.DoesNotContain(r.Issues, i => i.Kind == TnIssueKind.NoiDinhSai);
 
             var r2 = Run(p, s, input: new PipeCheckInput { CheckSlope = false, CheckSpacing = false, CheckCover = false, CheckCrownJoin = true });
