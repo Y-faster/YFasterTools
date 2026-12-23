@@ -49,7 +49,7 @@ namespace YFaster.Civil3D.ThoatNuoc
             PipeScheduleResult res;
             try
             {
-                res = PipeSchedule.Build(snap.Pipes, snap.Structures, input.Trench);
+                res = PipeSchedule.Build(snap.Pipes, snap.Structures, input.Trench, input.SegmentRules);
             }
             catch (ArgumentException ex)
             {

@@ -60,6 +60,8 @@ namespace YFaster.Core.Export
             foreach (var s in _sheets)
                 foreach (var cell in s.FreeCells.Values)
                     RegisterStyle(cell.Style);
+            foreach (var s in _sheets)
+                if (s.FreeCells.Count == 0 && s.SubHeaders.Count > 0) { RegisterStyle(SubHeaderStyle); break; }
 
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true, Encoding.UTF8))
             {
@@ -100,6 +102,10 @@ namespace YFaster.Core.Export
             if (!_customBorders.Contains(st.BorderKey)) _customBorders.Add(st.BorderKey);
             if (!_customStyles.Contains(st.Key)) _customStyles.Add(st.Key);
         }
+
+        /// <summary>Kiểu hàng tiêu đề phụ (<see cref="XlsxSheet.SubHeaders"/>): nghiêng, cỡ 9, căn giữa, có viền.</summary>
+        private static readonly XlsxStyle SubHeaderStyle = XlsxStyle.Default.WithFont(9, false, true)
+            .WithAlign(XlsxHAlign.Center, true).WithBorder(XlsxBorderStyle.Thin);
 
         private int CustomStyleIndex(XlsxStyle st) => StyleNumberBase + (_numFormats.Count * 2) + _customStyles.IndexOf(st.Key);
 
@@ -207,7 +213,7 @@ namespace YFaster.Core.Export
 
             int rowNo = 0;
             int titleRows = s.TitleLines.Count + (s.TitleLines.Count > 0 ? 1 : 0);
-            int headerRow = titleRows + 1;
+            int headerRow = titleRows + 1 + (s.Headers.Count > 0 && s.SubHeaders.Count > 0 ? 1 : 0);
             if (s.Headers.Count > 0)
             {
                 sb.Append("<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"" + headerRow
@@ -243,6 +249,14 @@ namespace YFaster.Core.Export
                 sb.Append("<row r=\"" + rowNo + "\">");
                 for (int c = 0; c < s.Headers.Count; c++) AppendCell(sb, rowNo, c, s.Headers[c], StyleHeader, StyleHeader);
                 sb.Append("</row>");
+                if (s.SubHeaders.Count > 0)
+                {
+                    rowNo++;
+                    int st = CustomStyleIndex(SubHeaderStyle);
+                    sb.Append("<row r=\"" + rowNo + "\">");
+                    for (int c = 0; c < s.Headers.Count; c++) AppendCell(sb, rowNo, c, c < s.SubHeaders.Count ? s.SubHeaders[c] ?? string.Empty : string.Empty, st, st);
+                    sb.Append("</row>");
+                }
             }
             foreach (var r in s.Rows)
             {
@@ -456,6 +470,8 @@ namespace YFaster.Core.Export
         /// <summary>Dòng tiêu đề bảng in đậm phía trên (ví dụ "BẢNG TÍNH KHỐI LƯỢNG SAN NỀN").</summary>
         public List<string> TitleLines { get; } = new List<string>();
         public List<string> Headers { get; } = new List<string>();
+        /// <summary>Hàng tiêu đề phụ ngay dưới <see cref="Headers"/> (ví dụ tên thuộc tính gốc tiếng Anh); rỗng = không có. Ô rỗng để trống.</summary>
+        public List<string> SubHeaders { get; } = new List<string>();
         public List<XlsxRow> Rows { get; } = new List<XlsxRow>();
         /// <summary>Định dạng số theo cột (chỉ số 0), mã định dạng Excel, ví dụ "0.00", "#,##0.000".</summary>
         public Dictionary<int, string> ColumnFormats { get; } = new Dictionary<int, string>();

@@ -145,7 +145,7 @@ namespace YFaster.Civil3D.ThoatNuoc
             string N(double? v, string f = "N2") => v.HasValue ? v.Value.ToString(f, Cu) : string.Empty;
             var headers = new List<string> { "Mạng", "Tên cống", "Từ giếng", "Đến giếng", "Cỡ", "Vật liệu", "D (mm)", "L (m)", "i (‰)", "CĐ đáy đầu (m)", "CĐ đáy cuối (m)", "CĐ đất đầu (m)", "CĐ đất cuối (m)", "Sâu đào đầu (m)", "Sâu đào cuối (m)" };
             if (tr) headers.AddRange(new[] { "B hào (m)", "V đào (m³)", "V đệm (m³)", "V ống (m³)", "V đắp trả (m³)" });
-            headers.AddRange(new[] { "Chôn min (m)", "Chôn min C3D (m)", "Lệch (m)", "Mặt C3D" });
+            headers.AddRange(new[] { "Chôn min (m)", "Chôn min C3D (m)", "Lệch (m)", "Mặt C3D", "Đốt (m)", "Số đốt nguyên", "Đốt lẻ (m)", "Tổng số đốt", "Style cống" });
             var rows = res.Pipes.Select(p =>
             {
                 var r = new List<string>
@@ -156,14 +156,15 @@ namespace YFaster.Civil3D.ThoatNuoc
                 if (tr) r.AddRange(new[] { N(p.TrenchWidth), N(p.CutVolume), N(p.BeddingVolume), N(p.PipeVolume), N(p.BackfillVolume) });
                 r.AddRange(new[] { N(p.MinCover, "0.000"), N(p.C3dMinCover, "0.000"),
                     p.MinCoverOnRefSurface && p.MinCover.HasValue && p.C3dMinCover.HasValue ? (p.MinCover.Value - p.C3dMinCover.Value).ToString("0.000", Cu) : string.Empty,
-                    p.C3dReferenceSurface });
+                    p.C3dReferenceSurface, N(p.SegmentLength, "0.##"), p.SegmentWhole?.ToString(Cu) ?? string.Empty, N(p.SegmentRemainder),
+                    p.SegmentTotal?.ToString(Cu) ?? string.Empty, p.StyleName });
                 return (IReadOnlyList<string>)r;
             }).ToList();
             var sum = string.Join("; ", res.PipeSummary.Select(s => (s.SizeName.Length > 0 ? s.SizeName : "D" + s.DiameterMm) + " " + N(s.Length) + " m"));
             string footer = "Tổng " + N(res.TotalLength) + " m (" + sum + ") · " + res.Structures.Count + " giếng"
                             + (tr ? " · Đào " + N(res.TotalCut) + " m³, đệm " + N(res.TotalBedding) + " m³, đắp trả " + N(res.TotalBackfill) + " m³" : string.Empty);
             var form = new TableResultForm("Thống kê cống thoát nước",
-                res.Pipes.Count + " cống, " + res.Structures.Count + " giếng. \"Xuất Excel...\" ghi 3 sheet CONG, GIENG, TONG HOP. Nhấp đúp để phóng tới cống.",
+                res.Pipes.Count + " cống, " + res.Structures.Count + " giếng. Thẻ Cống / Giếng / Tổng hợp; \"Xuất Excel...\" ghi 3 sheet CONG, GIENG, TONG HOP. Nhấp đúp để phóng tới đối tượng.",
                 headers, rows, footer)
             {
                 ExcelWorkbookFactory = () => PipeSchedule.ToWorkbook(res),
@@ -177,6 +178,53 @@ namespace YFaster.Civil3D.ThoatNuoc
                 var s = res.Structures.FirstOrDefault(x => x.Network == res.Pipes[r].Network && x.Name == res.Pipes[r].From);
                 if (s != null) rh.ZoomTo(s.X, s.Y);
             };
+
+            // Thẻ Giếng
+            var gHeaders = new List<string> { "Mạng", "Tên giếng", "Loại", "X (Bắc)", "Y (Đông)", "CĐ nắp (m)", "CĐ đáy (m)", "CĐ tự nhiên (m)", "Chiều sâu (m)",
+                "Số cống nối", "Cống ra D (mm)", "Cống ra CĐ đáy (m)", "Vào 1 D (mm)", "Vào 1 CĐ đáy (m)", "Vào 2 D (mm)", "Vào 2 CĐ đáy (m)",
+                "Vào 3 D (mm)", "Vào 3 CĐ đáy (m)", "Style giếng", "Ghi chú" };
+            var gRows = res.Structures.Select(s =>
+            {
+                var r = new List<string> { s.Network, s.Name, s.SizeName, N(s.Y, "N3"), N(s.X, "N3"), N(s.Rim, "0.000"), N(s.Sump, "0.000"), N(s.Ground, "0.000"),
+                    N(s.Depth), s.PipeCount.ToString(Cu), s.Outlet?.DiameterMm.ToString(Cu) ?? string.Empty, N(s.Outlet?.Invert, "0.000") };
+                for (int k = 0; k < 3; k++)
+                {
+                    var l = k < s.Inlets.Count ? s.Inlets[k] : null;
+                    r.Add(l?.DiameterMm.ToString(Cu) ?? string.Empty);
+                    r.Add(N(l?.Invert, "0.000"));
+                }
+                r.Add(s.StyleName);
+                r.Add(s.Note);
+                return (IReadOnlyList<string>)r;
+            }).ToList();
+            var gGrid = form.AddTab("Cống", "Giếng / hố ga", gHeaders, gRows);
+            gGrid.FitColumn(1);
+            gGrid.RowActivated += r =>
+            {
+                if (r >= 0 && r < res.Structures.Count) rh.ZoomTo(res.Structures[r].X, res.Structures[r].Y);
+            };
+
+            // Thẻ Tổng hợp (giống sheet TONG HOP)
+            var tRows = new List<IReadOnlyList<string>>();
+            foreach (var s in res.PipeSummary)
+                tRows.Add(new[] { "Cống", s.SizeName, s.Material, "m", s.Count.ToString(Cu), N(s.Length) });
+            foreach (var s in res.PipeSummary.Where(x => x.SegmentWhole > 0 || x.SegmentCut > 0))
+            {
+                tRows.Add(new[] { "Đốt cống nguyên" + (s.SegmentLength.HasValue ? " (đốt " + N(s.SegmentLength, "0.##") + " m)" : string.Empty),
+                    s.SizeName, s.Material, "đốt", string.Empty, s.SegmentWhole.ToString(Cu) });
+                if (s.SegmentCut > 0) tRows.Add(new[] { "Đốt cống lẻ (cắt tại công trình)", s.SizeName, s.Material, "đốt", string.Empty, s.SegmentCut.ToString(Cu) });
+            }
+            foreach (var s in res.StructureSummary)
+                tRows.Add(new[] { "Giếng / hố ga", s.SizeName, string.Empty, "cái", s.Count.ToString(Cu), s.Count.ToString(Cu) });
+            if (tr)
+            {
+                tRows.Add(new[] { "Đào hào", string.Empty, string.Empty, "m³", string.Empty, N(res.TotalCut) });
+                tRows.Add(new[] { "Đệm đáy ống", string.Empty, string.Empty, "m³", string.Empty, N(res.TotalBedding) });
+                tRows.Add(new[] { "Đắp trả hào", string.Empty, string.Empty, "m³", string.Empty, N(res.TotalBackfill) });
+            }
+            foreach (var n in res.Notes) tRows.Add(new[] { "Ghi chú: " + n, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty });
+            form.AddTab("Cống", "Tổng hợp", new[] { "Hạng mục", "Cỡ / loại", "Vật liệu", "Đơn vị", "Số lượng", "Khối lượng" }, tRows).FitColumn(0);
+
             ShowResult(ref _scheduleResult, form);
         }
 

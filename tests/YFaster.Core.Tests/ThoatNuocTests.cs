@@ -578,5 +578,48 @@ namespace YFaster.Core.Tests
             var all = StructureNumbering.Plan(p, s, new StructureNumberingInput { NetworkName = "TN1", MaxOffset = null }, Pos);
             Assert.Contains(all.Items, i => i.OldName == "Far");
         }
+
+        [Fact]
+        public void Segmentation_HdpeFixed_BtctBySize_RealRemainder()
+        {
+            var h = PipeSegmentation.Split(null, "HDPE", "D300 HDPE", 300, 20.5)!.Value;
+            Assert.Equal(("HDPE", 6.0, 3, 2.5, 4), (h.Rule, h.UnitLength, h.WholeCount, h.Remainder, h.TotalCount));
+            var b = PipeSegmentation.Split(null, "Bê tông cốt thép", "", 600, 32.15)!.Value;
+            Assert.Equal(("BTCT", 4.0, 8, 0.15, 9), (b.Rule, b.UnitLength, b.WholeCount, b.Remainder, b.TotalCount));
+            Assert.Equal(3.0, PipeSegmentation.Split(null, "", "D1200 BTCT", 1200, 9)!.Value.UnitLength);
+            Assert.Equal(0, PipeSegmentation.Split(null, "", "D1200 BTCT", 1200, 9)!.Value.Remainder);
+            Assert.Equal(2.0, PipeSegmentation.Split(null, "Reinforced Concrete", "", 200, 5)!.Value.UnitLength);
+            Assert.Null(PipeSegmentation.Split(null, "Ductile Iron", "Pipe D300", 300, 10)); // "pe" trong "Pipe" không khớp
+        }
+
+        [Fact]
+        public void Structure_OutletAndInlets_SortedByDiameter()
+        {
+            var s = new List<TnStructure> { TnSample.S("A", 0), TnSample.S("C", 0), TnSample.S("B", 40), TnSample.S("D", 80) };
+            s[2].GroundElevation = 10.5;
+            s[2].StyleName = "Ga VN";
+            var pipes = new[]
+            {
+                TnSample.P("C1", "A", "B", 0, 40, 8.3, 8.1, d: 0.4),
+                TnSample.P("C2", "C", "B", 0, 40, 8.4, 8.2, d: 0.6),
+                TnSample.P("C3", "B", "D", 40, 80, 7.9, 7.7, d: 0.6),
+            };
+            var r = PipeSchedule.Build(pipes, s, new TrenchOptions { Compute = false });
+            var b = r.Structures.Single(x => x.Name == "B");
+            Assert.Equal(("C3", 600, 7.9), (b.Outlet!.Pipe, b.Outlet.DiameterMm, Math.Round(b.Outlet.Invert, 3)));
+            Assert.Equal(new[] { "C2", "C1" }, b.Inlets.Select(l => l.Pipe).ToArray());
+            Assert.Equal(10.5, b.Ground);
+            Assert.Equal("Ga VN", b.StyleName);
+            Assert.Equal(3, b.PipeCount);
+            Assert.Equal(new[] { 10, 10, 10 }, r.Pipes.Select(x => x.SegmentTotal ?? -1).ToArray()); // BTCT D400/600 đốt 4 m, L = 40
+
+            var wb = PipeSchedule.ToWorkbook(r);
+            foreach (var sh in wb.Sheets.Take(2)) Assert.Equal(sh.Headers.Count, sh.SubHeaders.Count);
+            Assert.Equal("Style", wb.Sheets[0].SubHeaders.Last());
+            Assert.Equal("Style cống", wb.Sheets[0].Headers.Last());
+            using var ms = new System.IO.MemoryStream();
+            wb.Save(ms);
+            Assert.True(ms.Length > 0);
+        }
     }
 }

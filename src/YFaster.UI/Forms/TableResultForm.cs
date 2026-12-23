@@ -38,8 +38,46 @@ namespace YFaster.UI.Forms
             resultGrid.SetData(headers, rows);
         }
 
-        /// <summary>Bảng kết quả bên trong (để đăng ký <see cref="ResultGrid.RowActivated"/>...).</summary>
+        /// <summary>Bảng kết quả bên trong (để đăng ký <see cref="ResultGrid.RowActivated"/>...). Có nhiều thẻ thì đây là bảng của thẻ đầu.</summary>
         public ResultGrid Grid => resultGrid;
+
+        private TabControl? _tabs;
+
+        /// <summary>Bảng của thẻ đang chọn (không có thẻ = <see cref="Grid"/>): nút Sao chép và xuất CSV dùng bảng này.</summary>
+        public ResultGrid ActiveGrid => _tabs?.SelectedTab?.Controls.Count > 0 && _tabs.SelectedTab.Controls[0] is ResultGrid g ? g : resultGrid;
+
+        /// <summary>
+        /// Thêm một thẻ bảng (ví dụ "Giếng", "Tổng hợp"). Lần gọi đầu chuyển bảng chính vào thẻ <paramref name="firstTabTitle"/>.
+        /// Xuất Excel không đổi (dùng <see cref="ExcelWorkbookFactory"/> nếu có).
+        /// </summary>
+        public ResultGrid AddTab(string firstTabTitle, string title, IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<string>> rows)
+        {
+            if (_tabs == null)
+            {
+                var parent = resultGrid.Parent as TableLayoutPanel;
+                _tabs = new TabControl { Dock = DockStyle.Fill, Margin = resultGrid.Margin };
+                var first = new TabPage(string.IsNullOrWhiteSpace(firstTabTitle) ? "Bảng 1" : firstTabTitle);
+                if (parent != null)
+                {
+                    var pos = parent.GetCellPosition(resultGrid);
+                    parent.Controls.Remove(resultGrid);
+                    parent.Controls.Add(_tabs, pos.Column, pos.Row);
+                }
+                else
+                {
+                    Controls.Add(_tabs);
+                }
+                resultGrid.Dock = DockStyle.Fill;
+                first.Controls.Add(resultGrid);
+                _tabs.TabPages.Add(first);
+            }
+            var grid = new ResultGrid { Dock = DockStyle.Fill };
+            grid.SetData(headers, rows);
+            var page = new TabPage(string.IsNullOrWhiteSpace(title) ? "Bảng " + (_tabs.TabPages.Count + 1) : title);
+            page.Controls.Add(grid);
+            _tabs.TabPages.Add(page);
+            return grid;
+        }
 
         /// <summary>
         /// Tạo workbook riêng khi xuất .xlsx (bảng có định dạng số, nhiều sheet, tiêu đề theo mẫu).
@@ -120,8 +158,9 @@ namespace YFaster.UI.Forms
         {
             try
             {
-                resultGrid.CopyToClipboard();
-                lblStatus.Text = "Đã sao chép " + resultGrid.RowCount + " dòng. Dán (Ctrl+V) vào Excel.";
+                var g = ActiveGrid;
+                g.CopyToClipboard();
+                lblStatus.Text = "Đã sao chép " + g.RowCount + " dòng. Dán (Ctrl+V) vào Excel.";
             }
             catch (Exception ex)
             {
@@ -145,7 +184,7 @@ namespace YFaster.UI.Forms
                 try
                 {
                     if (string.Equals(Path.GetExtension(dlg.FileName), ".csv", StringComparison.OrdinalIgnoreCase))
-                        resultGrid.ExportCsv(dlg.FileName);
+                        ActiveGrid.ExportCsv(dlg.FileName);
                     else if (ExportWithProgress)
                     {
                         if (GtExcelExport.SaveWithProgress(this, dlg.FileName, () => ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook(),

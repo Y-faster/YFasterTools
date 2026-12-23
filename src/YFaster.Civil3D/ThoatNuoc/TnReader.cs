@@ -89,6 +89,8 @@ namespace YFaster.Civil3D.ThoatNuoc
                         SumpElevation = SafeD(() => s.SumpElevation),
                         IsNullStructure = size.IndexOf("null", StringComparison.OrdinalIgnoreCase) >= 0
                                           || Prop(s, "PartFamilyName").IndexOf("null", StringComparison.OrdinalIgnoreCase) >= 0,
+                        StyleName = Prop(s, "StyleName"),
+                        GroundElevation = sampler?.Invoke(s.Position.X, s.Position.Y),
                     });
                 }
 
@@ -118,6 +120,7 @@ namespace YFaster.Civil3D.ThoatNuoc
                         StartStructure = NameOf(tr, structNames, p.StartStructureId),
                         EndStructure = NameOf(tr, structNames, p.EndStructureId),
                         FlowMethod = FlowMethod(p),
+                        StyleName = Prop(p, "StyleName"),
                     };
                     ReadC3dCover(tr, p, tp, refSamplers);
                     if (sampler != null)

@@ -95,3 +95,14 @@ Dung sai đáy mặc định 5 mm (`InvertTolerance`). Bảng kết quả có c�
 - Bỏ quy tắc "đáy cống nhỏ thấp hơn cống lớn" (so cả hai cống cùng chảy vào, gây hiểu lầm ở mạng mưa nối đỉnh) và ô "cảnh báo nối đỉnh".
 - Luôn kiểm: đáy cống ra cao hơn đáy cống vào thấp nhất (lỗi dòng chảy), đáy giếng cao hơn đáy cống.
 - Nối ngang mực nước: chờ YT_TN_THUYLUC (cần chiều sâu dòng chảy).
+
+### Cập nhật 23/12 (chiều): bảng thống kê theo mẫu Yan duyệt
+
+- YT_TN_THONGKE: bảng kết quả có 3 thẻ Cống / Giếng / Tổng hợp (như 3 sheet Excel).
+- Sheet CONG và GIENG có hàng tiêu đề thứ 2 = tên thuộc tính gốc Civil 3D (trống = tool tự tính).
+- CONG thêm cột phân đốt (chiều dài đốt, số đốt nguyên, đốt lẻ, tổng số đốt) và Style cống ở cột cuối.
+  - Quy tắc (`PipeScheduleInput.SegmentRules`, null = mặc định): HDPE đốt 6 m; BTCT theo D (catalogue nhà sản xuất: D200 2 m; D300–D1000 4 m; D1200–D2000 3 m); đốt lẻ = chiều dài thật, cắt tại công trình.
+  - L = chiều dài thân cống theo rule "Set pipe end location" của Civil 3D (thường Structure inner wall).
+  - Vật liệu nhận theo từ khóa trong Vật liệu rồi Tên cỡ (HDPE/PVC/nhựa; BTCT/bê tông/concrete/RCP); không nhận ra thì để trống và ghi chú.
+- GIENG thêm CĐ tự nhiên (mặt chọn cho độ sâu đào, tại tâm giếng), cống ra và cống vào 1–3 (D, CĐ đáy; vào xếp D giảm dần), Style giếng, Ghi chú (cống vào thứ 4 trở đi, cống ra thêm).
+- YT_TN_GIENG: MaxOffset mặc định 1 m (chỉ giếng nằm trên tuyến).

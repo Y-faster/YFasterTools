@@ -41,6 +41,7 @@ namespace YFaster.Core.ThoatNuoc
         [Description("Tên Reference Surface của cống trong Civil 3D; rỗng = chưa gán.")] public string C3dReferenceSurface { get; set; } = string.Empty;
         [Description("Độ sâu chôn nhỏ nhất do tool tính trên chính Reference Surface của cống (lấy mẫu 1 m), để so cùng mặt với Civil 3D (m).")]
         public double? RefMinCover { get; set; }
+        [Description("Tên Style của cống trong Civil 3D.")] public string StyleName { get; set; } = string.Empty;
         [Description("Cao độ mặt đất dọc cống (nếu đã lấy mẫu trên mặt).")] public List<TnGroundSample> Ground { get; set; } = new List<TnGroundSample>();
 
         /// <summary>Chiều dài bằng của thân cống (giữa hai đầu Start/End).</summary>
@@ -66,6 +67,9 @@ namespace YFaster.Core.ThoatNuoc
         [Description("Cao độ nắp (m); null = không có.")] public double? RimElevation { get; set; }
         [Description("Cao độ đáy giếng (m); null = không có.")] public double? SumpElevation { get; set; }
         [Description("Null Structure (điểm nối không có giếng thật).")] public bool IsNullStructure { get; set; }
+        [Description("Tên Style của giếng trong Civil 3D.")] public string StyleName { get; set; } = string.Empty;
+        [Description("Cao độ mặt đất chọn cho lần chạy (mặt tự nhiên) tại tâm giếng (m); null = không chọn mặt hoặc ngoài mặt.")]
+        public double? GroundElevation { get; set; }
     }
 
     /// <summary>Chiều dòng chảy của cống theo dữ liệu Civil 3D.</summary>
