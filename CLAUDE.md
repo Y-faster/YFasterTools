@@ -59,10 +59,10 @@ dotnet test tests/YFaster.Core.Tests    # test lõi, chạy được trên Linux
 5. Yan hoặc bộ môn thử theo checklist, sửa lỗi, Yan đồng ý thì merge.
 6. Cập nhật bảng lệnh trong `README.md` và mục Tiến độ bên dưới.
 
-## Tiến độ (23/12/2026)
+## Tiến độ (24/12/2026)
 
-- **Đã vào `main`:** nền tảng, Khảo sát, San nền v2, Giao thông đợt 1, Thoát nước P1, bộ cài đặt.
-- **PR đang chờ thử:** Cấp nước (`YT_CN_THONGKE`), CAD trình bày và in ấn (#7), giao diện chung (#9).
+- **Đã vào `main`:** nền tảng, Khảo sát, San nền v2, Giao thông đợt 1, Thoát nước P1, Cấp nước P1 (`YT_CN_THONGKE`), bộ cài đặt.
+- **PR đang chờ thử:** CAD trình bày và in ấn (#7), giao diện chung (#9).
 - **Lệnh ưu tiên P1 chưa làm:** `YT_CD_COT`, `YT_CD_CAP`, `YT_CD_THONGKE`. `YT_SN_CAOTK` chuyển xuống P2 (Yan chốt 22/12). Đặc tả: `docs/specs/GD3-5-lenh-P1-dac-ta.md`, Yan đã duyệt 22/12, Cấp điện chờ #7 merge.
 - **Còn nợ:** bảng kết quả Khảo sát, San nền, thống kê chiều dài/diện tích chưa theo quy ước không modal và tiến trình Excel; chưa có bản mẫu MCP, template Civil 3D Việt Nam, bản phát hành.
 
