@@ -119,8 +119,9 @@ namespace YFaster.Civil3D.CapDien
                 }
                 list.Add(it);
             }
-            var slots = new HashSet<string>(list.Where(i => !i.Moved).Select(Slot));
-            foreach (var i in list.Where(i => i.Moved)) i.Copy = !slots.Add(Slot(i));
+            // Cột chép ra mang handle của cột gốc. Cột gốc đã bị xóa thì một bản sao thay chỗ nó.
+            var originals = new HashSet<string>(list.Where(i => i.Tag.Self == i.Ref!.Handle.ToString()).Select(i => i.Tag.Self));
+            foreach (var i in list.Where(i => !i.Carried && i.Tag.Self != i.Ref!.Handle.ToString())) i.Copy = !originals.Add(i.Tag.Self);
             return list;
         }
 
@@ -189,7 +190,7 @@ namespace YFaster.Civil3D.CapDien
                     }
                 }
                 res.KeptMoved += here.Count(i => i.Moved);
-                int skip = PolePlanner.SkipOccupied(plan, here.Select(i => (i.Row.Station, i.Row.Offset, i.Row.Side, i.Moved)), input.Spacing);
+                int skip = PolePlanner.SkipOccupied(plan, here.Select(i => (i.Row.Station, i.Row.Offset, i.Row.Side, i.Moved || i.Tag.Placed)), input.Spacing);
                 if (skip > 0) res.Notes.Add("Tuyến " + al.Name + ": bỏ " + skip + " vị trí mới vì đã có cột được giữ (cột dời tay, cột thêm tay hoặc cột cũ).");
 
                 foreach (var s in plan.Spots) items.Add(NewItem(al, s.Station, s.Offset, s.Side, At(al, s.Station, s.Offset), input, false));
@@ -277,6 +278,7 @@ namespace YFaster.Civil3D.CapDien
             var touched = items.Where(i => only.Count == 0 || (i.Alignment != null && only.Contains(i.Route))).ToList();
             if (touched.Count == 0) throw new ServiceException("Không có cột nào do YT_CD_COT rải trên tuyến đã chọn.");
 
+            var slots = new HashSet<string>(touched.Where(i => !i.Moved && !i.Copy).Select(Slot));
             int copies = 0;
             foreach (var i in touched)
             {
@@ -299,7 +301,7 @@ namespace YFaster.Civil3D.CapDien
                     i.Tag.Station = sta;
                     i.Tag.Offset = off;
                     i.Tag.Side = SideOf(off);
-                    i.Tag.Manual = true; // vị trí do người dùng chọn: rải lại không xóa
+                    i.Tag.Manual = i.Tag.Placed = true; // vị trí do người dùng chọn: rải lại không xóa
                     if (i.Copy) { i.Copy = false; i.Row.Name = string.Empty; } // cột riêng, đặt tên mới
                     Settle(i, new Core.Geometry.Pt2(pos.X, pos.Y), res);
                     i.Row.Status = PoleStatus.CapNhat;
@@ -312,6 +314,12 @@ namespace YFaster.Civil3D.CapDien
                     copies++;
                     res.KeptMoved++;
                     i.Row.Note = "Bản sao của cột tại " + StationFormatter.Format(i.Tag.Station) + ", giữ nguyên";
+                    continue;
+                }
+                if (i.Moved && !slots.Add(Slot(i)))
+                {
+                    res.KeptMoved++;
+                    i.Row.Note = "Chỗ cũ tại " + StationFormatter.Format(i.Tag.Station) + " đã có cột khác, giữ nguyên";
                     continue;
                 }
                 if (i.Tag.Station < i.Alignment.StartingStation - SamePlace || i.Tag.Station > i.Alignment.EndingStation + SamePlace)

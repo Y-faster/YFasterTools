@@ -28,6 +28,10 @@ namespace YFaster.AutoCAD.CapDien
         public bool RotateToRoad { get; set; }
         /// <summary>Cột thêm bằng nút Thêm cột: rải lại không xóa.</summary>
         public bool Manual { get; set; }
+        /// <summary>Cột đã dời tay và được nhận vị trí mới: thay cho vị trí chuẩn gần nhất khi rải lại.</summary>
+        public bool Placed { get; set; }
+        /// <summary>Handle của chính block lúc ghi. Khác handle hiện tại = block được chép từ cột khác.</summary>
+        public string Self { get; set; } = string.Empty;
     }
 
     /// <summary>XData "YT_CD" trên block cột ("COT") và trên đường cáp ("CAP").</summary>
@@ -49,12 +53,12 @@ namespace YFaster.AutoCAD.CapDien
                          .Select(x => Convert.ToString(x.Value) ?? string.Empty).ToList();
                 var d = v.Where(x => x.TypeCode == (short)DxfCode.ExtendedDataReal).Select(x => Convert.ToDouble(x.Value)).ToList();
                 var n = v.Where(x => x.TypeCode == (short)DxfCode.ExtendedDataInteger16).Select(x => Convert.ToInt32(x.Value)).ToList();
-                if (s.Count < 4 || d.Count < 6 || n.Count < 3) return null;
+                if (s.Count < 5 || d.Count < 6 || n.Count < 4) return null;
                 return new PoleTag
                 {
-                    AlignmentHandle = s[1], AlignmentName = s[2], PoleName = s[3],
+                    AlignmentHandle = s[1], AlignmentName = s[2], PoleName = s[3], Self = s[4],
                     Station = d[0], Offset = d[1], X = d[2], Y = d[3], Rotation = d[4], ExtraRotation = d[5],
-                    Side = (PoleSide)n[0], RotateToRoad = n[1] != 0, Manual = n[2] != 0,
+                    Side = (PoleSide)n[0], RotateToRoad = n[1] != 0, Manual = n[2] != 0, Placed = n[3] != 0,
                 };
             }
             catch (Exception ex) when (ex is InvalidCastException || ex is FormatException || ex is OverflowException)
@@ -73,8 +77,9 @@ namespace YFaster.AutoCAD.CapDien
                 // Mã 1005: AutoCAD tự đổi handle khi chép cả cột và tuyến sang bản vẽ khác
                 new TypedValue((int)DxfCode.ExtendedDataHandle, t.AlignmentHandle.Length > 0 ? t.AlignmentHandle : "0"),
                 Text(t.AlignmentName), Text(t.PoleName),
+                Text(o.Handle.ToString()), // ghi dạng chuỗi để AutoCAD không tự đổi khi chép
                 Real(t.Station), Real(t.Offset), Real(t.X), Real(t.Y), Real(t.Rotation), Real(t.ExtraRotation),
-                Int((int)t.Side), Int(t.RotateToRoad ? 1 : 0), Int(t.Manual ? 1 : 0)))
+                Int((int)t.Side), Int(t.RotateToRoad ? 1 : 0), Int(t.Manual ? 1 : 0), Int(t.Placed ? 1 : 0)))
                 o.XData = rb;
         }
 

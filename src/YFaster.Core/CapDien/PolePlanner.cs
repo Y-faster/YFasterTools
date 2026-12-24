@@ -94,6 +94,14 @@ namespace YFaster.Core.CapDien
             bool foldBack = false;
             foreach (var (a, b) in Split(s0, s1, o.BreakAtJunctions ? junctions : null, o.JunctionGap))
                 PlanInterval(track, a, b, o, plan, ref foldBack);
+            // Tuyến khép kín: cột cuối trùng chỗ cột đầu, từng hàng
+            foreach (var row in plan.Spots.GroupBy(s => s.Side).ToList())
+            {
+                PoleSpot first = row.First(), last = row.Last();
+                if (ReferenceEquals(first, last) || Dist(track.PointAt(first.Station, first.Offset), track.PointAt(last.Station, last.Offset)) >= MinSpacing) continue;
+                plan.Spots.Remove(last);
+                plan.Intervals[plan.Intervals.Count - 1].Count--;
+            }
             if (plan.Intervals.Count == 0) plan.Notes.Add("Tuyến " + track.Name + ": khoảng ngắt nút giao phủ hết đoạn rải, không có cột nào.");
             if (foldBack) plan.Notes.Add("Tuyến " + track.Name + ": có chỗ khoảng cách tới tim lớn hơn bán kính cong hoặc tuyến gãy góc, hàng cột bị gập. Kiểm tra các cột tại đó.");
             return plan;
@@ -157,6 +165,9 @@ namespace YFaster.Core.CapDien
                 // Đoạn quá ngắn (giữa hai nút giao sát nhau): một cột, không đặt hai cột sát nhau
                 int n = rowLength < MinSpacing ? 0 : Math.Max(1, (int)Math.Ceiling(total - CountTolerance));
                 for (int k = 0; k <= n; k++) targets.Add(n == 0 ? 0 : total * k / n);
+                if (n == 1 && total < 0.5)
+                    plan.Notes.Add("Tuyến " + track.Name + ": đoạn từ " + StationFormatter.Format(a) + " đến " + StationFormatter.Format(b) + " ngắn, hai cột đầu và cuối chỉ cách nhau "
+                                   + rowLength.ToString("0.0", CultureInfo.CurrentCulture) + " m. Bỏ bớt cột nếu cần.");
             }
             else
             {
@@ -167,11 +178,8 @@ namespace YFaster.Core.CapDien
             var stations = targets.Select(t => Interpolate(count, grid, t)).ToList();
             double lastLength = Interpolate(count, length, targets[targets.Count - 1]);
             int before = plan.Spots.Count;
-            // Tuyến khép kín: cột cuối trùng chỗ cột đầu
-            bool closed = stations.Count > 1 && Dist(track.PointAt(stations[0], rows[0]), track.PointAt(stations[stations.Count - 1], rows[0])) < MinSpacing;
             for (int k = 0; k < stations.Count; k++)
             {
-                if (closed && k == stations.Count - 1) break;
                 double s = stations[k];
                 switch (o.Arrangement)
                 {

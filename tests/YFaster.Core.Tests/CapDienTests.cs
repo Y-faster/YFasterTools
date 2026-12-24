@@ -176,6 +176,14 @@ namespace YFaster.Core.Tests
         }
 
         [Fact]
+        public void CotNhanViTriMoiVanThayViTriChuanGanNhat()
+        {
+            var p = PolePlanner.Plan(Straight(200), null, null, null, Input());
+            Assert.Equal(1, PolePlanner.SkipOccupied(p, new[] { (63.0, -10.0, PoleSide.Trai, true) }, 30));
+            Assert.DoesNotContain(p.Spots, s => Math.Abs(s.Station - 60) < 0.01);
+        }
+
+        [Fact]
         public void ChiaDeu_DoanRatNganChiMotCot_TuyenKinBoCotCuoi()
         {
             var i = Input(m: PoleSpacingMode.ChiaDeu);
@@ -185,6 +193,11 @@ namespace YFaster.Core.Tests
             Assert.Single(p.Spots, s => s.Station > 100 && s.Station < 130);
             var ring = PolePlanner.Plan(RightArc(50, 2 * Math.PI * 50), null, null, null, Input(m: PoleSpacingMode.ChiaDeu));
             Assert.Equal((int)Math.Ceiling(2 * Math.PI * 58 / 30), ring.Spots.Count);
+            var cut = PolePlanner.Plan(RightArc(50, 2 * Math.PI * 50), null, null, new[] { 100.0, 200.0 }, i);
+            Assert.DoesNotContain(cut.Spots, s => s.Station > 314);
+            Assert.Equal(cut.Spots.Count, cut.Intervals.Sum(x => x.Count));
+            var near = PolePlanner.Plan(Straight(231.5), null, null, new[] { 100.0, 131.5 }, i);
+            Assert.Contains(near.Notes, n => n.Contains("1" + System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator + "5 m"));
         }
 
         [Fact]
@@ -301,6 +314,17 @@ namespace YFaster.Core.Tests
             var r = Calc(new[] { Path(0, 100) }, new[] { Pole(0), Pole(0, CdKind.Tu), Pole(50), Pole(50), Pole(100) }, i);
             Assert.Equal(117.5, r.TotalLength, 6);
             Assert.Contains(r.Notes, n => n.StartsWith("2 chỗ", StringComparison.Ordinal));
+        }
+
+        [Theory]
+        [InlineData(0.5, 0.8)]
+        [InlineData(1, 1)]
+        [InlineData(1, 1.5)]
+        public void TuCanhCotLaHaiThietBi(double tolerance, double gap)
+        {
+            var i = CableIn(0);
+            i.Tolerance = tolerance;
+            Assert.Equal(110, Calc(new[] { Path(0, 100) }, new[] { Pole(50), Pole(50 + gap) }, i).TotalLength, 6);
         }
 
         [Fact]

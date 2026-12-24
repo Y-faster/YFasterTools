@@ -116,10 +116,13 @@ namespace YFaster.Core.CapDien
             if (res.OpenEnds > 0) res.Warnings.Add(res.OpenEnds + " đầu cáp hở (cách cột, tủ quá " + N(o.Tolerance) + " m hoặc cột, tủ chưa khai báo): không cộng chiều dài lên, xuống tại đó.");
             if (res.Excluded.Count > 0) res.Warnings.Add(res.Excluded.Count + " đường không cộng vào tổng (chồng khít, chưa gán loại hoặc sai dữ liệu), xem danh sách riêng.");
             if (crossSpec > 0) res.Notes.Add(crossSpec + " đường chồng khít với cáp khác loại: vẫn cộng, vì có thể là nhiều loại cáp đi chung tuyến.");
-            if (crowded > 0) res.Notes.Add(crowded + " chỗ có nhiều cột, tủ sát nhau trong dung sai: chỉ tính một cột, tủ gần nhất (bằng nhau thì lấy tủ).");
+            if (crowded > 0) res.Notes.Add(crowded + " chỗ có nhiều cột, tủ chèn trùng nhau hoặc cùng nằm trong dung sai của một đầu cáp: chỉ tính một cột, tủ gần nhất (bằng nhau thì lấy tủ).");
             if (res.ConduitSummary.Count > 0) res.Notes.Add("Ống luồn tính theo chiều dài đường vẽ, không nhân số sợi, chưa có dự phòng.");
             return res;
         }
+
+        /// <summary>Hai cột, tủ cách nhau không quá mức này (m) coi là chèn trùng chỗ.</summary>
+        private const double SameNode = 0.1;
 
         private static void Connect(CablePath p, IReadOnlyList<CableNode> nodes, CableInput o, CableRow row, ref bool touchedPole, ref bool touchedCabinet, ref int crowded)
         {
@@ -132,13 +135,13 @@ namespace YFaster.Core.CapDien
             if (start != null) { row.StartNode = Label(start); row.Drop += Drop(start); Touch(start, ref touchedPole, ref touchedCabinet); }
             if (end != null) { row.EndNode = Label(end); row.Drop += Drop(end); Touch(end, ref touchedPole, ref touchedCabinet); }
             // Mỗi lần đường đi vào vòng tròn dung sai rồi ra là một lần qua cột; lần chạm hai đầu đã tính ở trên.
-            // Cột, tủ sát nhau (hai quãng chồng nhau) chỉ tính cái gần đường nhất.
-            var used = new List<(double From, double To)>();
+            // Hai block chèn trùng chỗ chỉ tính một. Tủ đặt cạnh cột là hai thiết bị thật, vẫn tính đủ.
+            var used = new List<(CableNode Node, double From, double To)>();
             foreach (var x in near.SelectMany(n => Passes(p.Points, new Pt2(n.X, n.Y), tol).Where(v => !v.Start && !v.End).Select(v => (Node: n, Pass: v)))
                                   .OrderBy(x => Math.Round(Distance(new Pt2(x.Node.X, x.Node.Y), p.Points), 3)).ThenBy(x => x.Node.Kind == CdKind.Tu ? 0 : 1).ToList())
             {
-                if (used.Any(u => x.Pass.From < u.To && u.From < x.Pass.To)) { crowded++; continue; }
-                used.Add((x.Pass.From, x.Pass.To));
+                if (used.Any(u => x.Pass.From < u.To && u.From < x.Pass.To && Dist(new Pt2(u.Node.X, u.Node.Y), new Pt2(x.Node.X, x.Node.Y)) <= SameNode)) { crowded++; continue; }
+                used.Add((x.Node, x.Pass.From, x.Pass.To));
                 row.PassCount++;
                 row.Drop += 2 * Drop(x.Node);
                 Touch(x.Node, ref touchedPole, ref touchedCabinet);
