@@ -78,7 +78,12 @@ namespace YFaster.AutoCAD.CapDien
                 _lastSchedule = new DeviceScheduleInput { MaxRouteDistance = input.MaxRouteDistance, IncludeCables = input.IncludeCables };
                 if (input.IncludeCables)
                 {
-                    input.Cable = CurrentCable();
+                    // Hộp thoại cáp đang mở thì lấy số đang nhập ở đó, kể cả khi chưa bấm Tính
+                    var open = _cableForm is CdCableForm c && !c.IsDisposed && c.Tag is CdHost h && h.Document == doc ? c : null;
+                    var cable = open == null ? CurrentCable() : open.ReadInput();
+                    if (cable == null) { form.SetStatus("Số liệu ở hộp thoại Chiều dài cáp chưa hợp lệ, sửa rồi thống kê lại."); return; }
+                    cable.Handles.Clear();
+                    input.Cable = cable;
                     if (!ConfirmAllowance(ed, doc, form, input.Cable))
                     {
                         OpenCable();

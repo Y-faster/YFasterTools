@@ -76,9 +76,16 @@ namespace YFaster.Core.CapDien
                 Connect(p, nodes, o, row, ref touchedPole, ref touchedCabinet, ref crowded);
                 row.Total = spec.Strands * ((p.Length * (1 + (o.AllowancePercent / 100))) + row.Drop);
                 var open = new List<string>();
-                if (row.StartNode.Length == 0) open.Add("hở đầu");
-                if (row.EndNode.Length == 0) open.Add("hở cuối");
-                res.OpenEnds += open.Count;
+                if (IsClosed(p) && row.StartNode.Length == 0)
+                {
+                    open.Add("đường khép kín"); // không có đầu cáp
+                }
+                else
+                {
+                    if (row.StartNode.Length == 0) open.Add("hở đầu");
+                    if (row.EndNode.Length == 0) open.Add("hở cuối");
+                    res.OpenEnds += open.Count;
+                }
                 row.Note = string.Join(", ", open);
                 res.Cables.Add(row);
             }
@@ -109,7 +116,7 @@ namespace YFaster.Core.CapDien
             if (res.OpenEnds > 0) res.Warnings.Add(res.OpenEnds + " đầu cáp hở (cách cột, tủ quá " + N(o.Tolerance) + " m hoặc cột, tủ chưa khai báo): không cộng chiều dài lên, xuống tại đó.");
             if (res.Excluded.Count > 0) res.Warnings.Add(res.Excluded.Count + " đường không cộng vào tổng (chồng khít, chưa gán loại hoặc sai dữ liệu), xem danh sách riêng.");
             if (crossSpec > 0) res.Notes.Add(crossSpec + " đường chồng khít với cáp khác loại: vẫn cộng, vì có thể là nhiều loại cáp đi chung tuyến.");
-            if (crowded > 0) res.Notes.Add(crowded + " đầu cáp có nhiều cột, tủ trong dung sai: chỉ tính cột, tủ gần nhất.");
+            if (crowded > 0) res.Notes.Add(crowded + " chỗ có nhiều cột, tủ sát nhau trong dung sai: chỉ tính một cột, tủ gần nhất (bằng nhau thì lấy tủ).");
             if (res.ConduitSummary.Count > 0) res.Notes.Add("Ống luồn tính theo chiều dài đường vẽ, không nhân số sợi, chưa có dự phòng.");
             return res;
         }
@@ -124,14 +131,17 @@ namespace YFaster.Core.CapDien
 
             if (start != null) { row.StartNode = Label(start); row.Drop += Drop(start); Touch(start, ref touchedPole, ref touchedCabinet); }
             if (end != null) { row.EndNode = Label(end); row.Drop += Drop(end); Touch(end, ref touchedPole, ref touchedCabinet); }
-            foreach (var n in near)
+            // Mỗi lần đường đi vào vòng tròn dung sai rồi ra là một lần qua cột; lần chạm hai đầu đã tính ở trên.
+            // Cột, tủ sát nhau (hai quãng chồng nhau) chỉ tính cái gần đường nhất.
+            var used = new List<(double From, double To)>();
+            foreach (var x in near.SelectMany(n => Passes(p.Points, new Pt2(n.X, n.Y), tol).Where(v => !v.Start && !v.End).Select(v => (Node: n, Pass: v)))
+                                  .OrderBy(x => Math.Round(Distance(new Pt2(x.Node.X, x.Node.Y), p.Points), 3)).ThenBy(x => x.Node.Kind == CdKind.Tu ? 0 : 1).ToList())
             {
-                // Mỗi lần đường đi vào vòng tròn dung sai rồi ra là một lần qua cột; lần chạm hai đầu đã tính ở trên
-                int mid = Passes(p.Points, new Pt2(n.X, n.Y), tol).Count(v => !v.Start && !v.End);
-                if (mid == 0) continue;
-                row.PassCount += mid;
-                row.Drop += 2 * mid * Drop(n);
-                Touch(n, ref touchedPole, ref touchedCabinet);
+                if (used.Any(u => x.Pass.From < u.To && u.From < x.Pass.To)) { crowded++; continue; }
+                used.Add((x.Pass.From, x.Pass.To));
+                row.PassCount++;
+                row.Drop += 2 * Drop(x.Node);
+                Touch(x.Node, ref touchedPole, ref touchedCabinet);
             }
         }
 
@@ -144,21 +154,26 @@ namespace YFaster.Core.CapDien
 
         private static CableNode? Nearest(List<CableNode> nodes, Pt2 p, double tol, ref int crowded)
         {
-            var hit = nodes.Select(n => (Node: n, D: Dist(new Pt2(n.X, n.Y), p))).Where(x => x.D <= tol).OrderBy(x => x.D).ToList();
+            var hit = nodes.Select(n => (Node: n, D: Dist(new Pt2(n.X, n.Y), p))).Where(x => x.D <= tol).OrderBy(x => Math.Round(x.D, 3)).ThenBy(x => x.Node.Kind == CdKind.Tu ? 0 : 1).ToList();
             if (hit.Count > 1) crowded++;
             return hit.Count > 0 ? hit[0].Node : null;
         }
 
         /// <summary>Các quãng liên tục của đường nằm trong vòng tròn tâm <paramref name="c"/> bán kính <paramref name="r"/>.</summary>
-        internal static List<(bool Start, bool End)> Passes(IReadOnlyList<Pt2> pts, Pt2 c, double r)
+        internal static List<(bool Start, bool End, double From, double To)> Passes(IReadOnlyList<Pt2> pts, Pt2 c, double r)
         {
-            var list = new List<(bool, bool)>();
-            bool inside = false, fromStart = false;
+            var list = new List<(bool, bool, double, double)>();
+            bool inside = false, fromStart = false, first = true;
+            double at = 0, from = 0;
             for (int i = 0; i + 1 < pts.Count; i++)
             {
                 double dx = pts[i + 1].X - pts[i].X, dy = pts[i + 1].Y - pts[i].Y, fx = pts[i].X - c.X, fy = pts[i].Y - c.Y;
                 double a = (dx * dx) + (dy * dy);
                 if (a < 1e-18) continue;
+                double seg = Math.Sqrt(a), begin = at;
+                bool isFirst = first; // đoạn khác 0 đầu tiên: đỉnh đầu có thể bị vẽ trùng
+                first = false;
+                at += seg;
                 double b = 2 * ((fx * dx) + (fy * dy)), q = (fx * fx) + (fy * fy) - (r * r), disc = (b * b) - (4 * a * q);
                 double t0 = 2, t1 = -1;
                 if (disc >= 0)
@@ -168,12 +183,12 @@ namespace YFaster.Core.CapDien
                     t1 = Math.Min(1, (-b + root) / (2 * a));
                 }
                 bool hit = t0 <= t1;
-                if (inside && (!hit || t0 > 1e-9)) { list.Add((fromStart, false)); inside = false; }
+                if (inside && (!hit || t0 > 1e-9)) { list.Add((fromStart, false, from, begin)); inside = false; }
                 if (!hit) continue;
-                if (!inside) { inside = true; fromStart = i == 0 && t0 <= 1e-9; }
-                if (t1 < 1 - 1e-9) { list.Add((fromStart, false)); inside = false; }
+                if (!inside) { inside = true; from = begin + (t0 * seg); fromStart = isFirst && t0 <= 1e-9; }
+                if (t1 < 1 - 1e-9) { list.Add((fromStart, false, from, begin + (t1 * seg))); inside = false; }
             }
-            if (inside) list.Add((fromStart, true));
+            if (inside) list.Add((fromStart, true, from, at));
             return list;
         }
 
@@ -183,9 +198,12 @@ namespace YFaster.Core.CapDien
             const double tol = DuplicateTolerance;
             if (Math.Abs(a.Length - b.Length) > tol) return false;
             Pt2 a0 = a.Points[0], a1 = a.Points[a.Points.Count - 1], b0 = b.Points[0], b1 = b.Points[b.Points.Count - 1];
-            if (!((Dist(a0, b0) <= tol && Dist(a1, b1) <= tol) || (Dist(a0, b1) <= tol && Dist(a1, b0) <= tol))) return false;
+            bool loops = IsClosed(a) && IsClosed(b); // đường kín: đỉnh đầu có thể khác nhau
+            if (!loops && !((Dist(a0, b0) <= tol && Dist(a1, b1) <= tol) || (Dist(a0, b1) <= tol && Dist(a1, b0) <= tol))) return false;
             return a.Points.All(p => Distance(p, b.Points) <= tol) && b.Points.All(p => Distance(p, a.Points) <= tol);
         }
+
+        private static bool IsClosed(CablePath p) => p.Points.Count > 2 && Dist(p.Points[0], p.Points[p.Points.Count - 1]) <= DuplicateTolerance;
 
         private static double Distance(Pt2 p, IReadOnlyList<Pt2> line)
         {

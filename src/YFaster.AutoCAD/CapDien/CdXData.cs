@@ -46,7 +46,7 @@ namespace YFaster.AutoCAD.CapDien
             try
             {
                 var s = v.Where(x => x.TypeCode == (short)DxfCode.ExtendedDataAsciiString || x.TypeCode == (short)DxfCode.ExtendedDataHandle)
-                         .Select(x => x.Value as string ?? string.Empty).ToList();
+                         .Select(x => Convert.ToString(x.Value) ?? string.Empty).ToList();
                 var d = v.Where(x => x.TypeCode == (short)DxfCode.ExtendedDataReal).Select(x => Convert.ToDouble(x.Value)).ToList();
                 var n = v.Where(x => x.TypeCode == (short)DxfCode.ExtendedDataInteger16).Select(x => Convert.ToInt32(x.Value)).ToList();
                 if (s.Count < 4 || d.Count < 6 || n.Count < 3) return null;

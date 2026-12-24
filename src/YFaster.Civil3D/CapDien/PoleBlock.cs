@@ -73,6 +73,13 @@ namespace YFaster.Civil3D.CapDien
             return d;
         }
 
+        /// <summary>Thêm giá trị mặc định của các thuộc tính khác trong block (chiều cao, công suất...) để cột mới không bị trống các ô đó.</summary>
+        public static void AddDefaults(Transaction tr, ObjectId block, IDictionary<string, string> values)
+        {
+            foreach (ObjectId id in (BlockTableRecord)tr.GetObject(block, OpenMode.ForRead))
+                if (tr.GetObject(id, OpenMode.ForRead) is AttributeDefinition ad && !values.ContainsKey(ad.Tag)) values[ad.Tag] = ad.TextString;
+        }
+
         /// <summary>Ghi các thuộc tính có trong <paramref name="values"/>; thuộc tính khác của block giữ nguyên.</summary>
         public static void Write(Transaction tr, BlockReference br, IReadOnlyDictionary<string, string> values)
         {

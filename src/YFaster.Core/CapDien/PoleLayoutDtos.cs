@@ -68,7 +68,7 @@ namespace YFaster.Core.CapDien
         [Description("Mẫu tên cột: {tuyen}, {ben} (T, P, G), {so} hoặc {so:00}.")] public string NamePattern { get; set; } = "{tuyen}-{ben}{so:00}";
         [Description("Số bắt đầu, riêng cho từng hàng cột của từng tuyến.")] public int StartNumber { get; set; } = 1;
         [Description("Đánh số lại mọi cột của tuyến theo lý trình. False = giữ tên cột đang có, cột mới lấy số còn trống.")] public bool Renumber { get; set; } = true;
-        [Description("RaiCot: xóa cột lệnh đã rải trước đó trên cùng hàng, cùng đoạn. Cột dời tay và cột thêm tay luôn được giữ.")] public bool ReplaceOld { get; set; } = true;
+        [Description("RaiCot: xóa cột lệnh đã rải trước đó cùng bên (trái, phải, giữa), cùng đoạn, kể cả khi cách tim khác. Rải thêm hàng thứ hai cùng bên thì để false. Cột dời tay và cột thêm tay luôn được giữ.")] public bool ReplaceOld { get; set; } = true;
         [Description("CapNhat: cách xử lý cột đã dời tay.")] public MovedPoleChoice MovedPoles { get; set; }
         [Description("ThemCot: các điểm đặt cột.")] public List<PolePoint> Points { get; set; } = new List<PolePoint>();
         [Description("Đường dẫn .xlsx để ghi bảng tọa độ cột. Rỗng = không ghi.")] public string? ExcelPath { get; set; }

@@ -154,8 +154,9 @@ namespace YFaster.Core.CapDien
             var targets = new List<double>();
             if (o.Mode == PoleSpacingMode.ChiaDeu)
             {
-                int n = Math.Max(1, (int)Math.Ceiling(total - CountTolerance));
-                for (int k = 0; k <= n; k++) targets.Add(total * k / n);
+                // Đoạn quá ngắn (giữa hai nút giao sát nhau): một cột, không đặt hai cột sát nhau
+                int n = rowLength < MinSpacing ? 0 : Math.Max(1, (int)Math.Ceiling(total - CountTolerance));
+                for (int k = 0; k <= n; k++) targets.Add(n == 0 ? 0 : total * k / n);
             }
             else
             {
@@ -166,8 +167,11 @@ namespace YFaster.Core.CapDien
             var stations = targets.Select(t => Interpolate(count, grid, t)).ToList();
             double lastLength = Interpolate(count, length, targets[targets.Count - 1]);
             int before = plan.Spots.Count;
+            // Tuyến khép kín: cột cuối trùng chỗ cột đầu
+            bool closed = stations.Count > 1 && Dist(track.PointAt(stations[0], rows[0]), track.PointAt(stations[stations.Count - 1], rows[0])) < MinSpacing;
             for (int k = 0; k < stations.Count; k++)
             {
+                if (closed && k == stations.Count - 1) break;
                 double s = stations[k];
                 switch (o.Arrangement)
                 {
@@ -252,15 +256,16 @@ namespace YFaster.Core.CapDien
 
         /// <summary>
         /// Bỏ các vị trí mới trùng chỗ với cột được giữ: cột dời tay thay cho vị trí mới gần nhất cùng hàng trong nửa bước;
-        /// cột khác chỉ thay khi cách không quá 1 m. Trả số vị trí đã bỏ.
+        /// cột khác chỉ thay khi cách không quá 1 m. Khoảng cách xét cả theo lý trình và theo phương ngang tuyến, để cột đã đưa đi xa
+        /// hoặc hàng cột khác cùng bên không chiếm chỗ. Trả số vị trí đã bỏ.
         /// </summary>
-        public static int SkipOccupied(PolePlan plan, IEnumerable<(double Station, PoleSide Side, bool Moved)> kept, double spacing)
+        public static int SkipOccupied(PolePlan plan, IEnumerable<(double Station, double Offset, PoleSide Side, bool Moved)> kept, double spacing)
         {
             int n = 0;
             foreach (var k in kept.OrderBy(x => x.Station))
             {
                 double limit = k.Moved ? spacing / 2 : 1.0;
-                var near = plan.Spots.Where(s => s.Side == k.Side && Math.Abs(s.Station - k.Station) <= limit).OrderBy(s => Math.Abs(s.Station - k.Station)).FirstOrDefault();
+                var near = plan.Spots.Where(s => s.Side == k.Side && Math.Abs(s.Station - k.Station) <= limit && Math.Abs(s.Offset - k.Offset) <= limit).OrderBy(s => Math.Abs(s.Station - k.Station)).FirstOrDefault();
                 if (near == null) continue;
                 plan.Spots.Remove(near);
                 n++;

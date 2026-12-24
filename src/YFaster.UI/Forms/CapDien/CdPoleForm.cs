@@ -85,7 +85,7 @@ namespace YFaster.UI.Forms.CapDien
             _pattern = new TextBox { Text = last.NamePattern, Width = 220, Anchor = AnchorStyles.Left, Margin = new Padding(0, 3, 12, 3) };
             _start = TnFormKit.Number(last.StartNumber, 0, 100000, 0, 1);
             _renumber = TnFormKit.Check("Đánh số lại mọi cột của tuyến theo lý trình", last.Renumber);
-            _replace = TnFormKit.Check("Xóa cột cũ cùng hàng, cùng đoạn (trừ cột dời tay, cột thêm tay)", last.ReplaceOld);
+            _replace = TnFormKit.Check("Xóa cột cũ cùng bên, cùng đoạn (trừ cột dời tay, thêm tay). Rải thêm hàng thứ hai thì bỏ chọn", last.ReplaceOld);
             b.Controls.Add(TnFormKit.Label("Block cột:"), 0, 0);
             b.Controls.Add(_block, 1, 0);
             b.Controls.Add(TnFormKit.Label("Tỉ lệ:"), 2, 0);

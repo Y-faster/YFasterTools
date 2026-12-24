@@ -69,7 +69,7 @@ namespace YFaster.UI.Forms.CapDien
             r.Cells[CType].Value = d.TypeName;
             r.Cells[CLamps].Value = d.LampCount > 0 ? d.LampCount.ToString(CultureInfo.CurrentCulture) : string.Empty;
             r.Cells[CLampType].Value = d.LampType;
-            r.Cells[CPower].Value = d.LampPowerW > 0 ? d.LampPowerW.ToString("0.##", CultureInfo.CurrentCulture) : string.Empty;
+            r.Cells[CPower].Value = d.LampPowerW > 0 ? d.LampPowerW.ToString("0.######", CultureInfo.CurrentCulture) : string.Empty;
             r.Cells[CBase].Value = d.Foundation;
             r.Cells[CGround].Value = d.Grounding;
         }
@@ -88,8 +88,12 @@ namespace YFaster.UI.Forms.CapDien
             foreach (DataGridViewRow r in _grid.Rows)
             {
                 DeviceCatalog.TryKind(Cell(r, CKind), out var kind);
-                if (kind == CdKind.ChuaKhaiBao) continue;
                 string name = Cell(r, CName);
+                if (kind == CdKind.ChuaKhaiBao)
+                {
+                    if (Enumerable.Range(CType, CGround - CType + 1).Any(c => Cell(r, c).Length > 0)) return Bad(r, CKind, name + ": đã nhập số liệu nhưng chưa chọn Nhóm.");
+                    continue;
+                }
                 if (!int.TryParse(Cell(r, CLamps).Length == 0 ? "0" : Cell(r, CLamps), NumberStyles.None, CultureInfo.InvariantCulture, out int lamps) || lamps > 1000)
                     return Bad(r, CLamps, name + ": số đèn phải là số nguyên từ 0 đến 1000.");
                 if (!DeviceCatalog.TryNumber(Cell(r, CPower), out double power) || power < 0) return Bad(r, CPower, name + ": công suất đèn phải là số không âm.");

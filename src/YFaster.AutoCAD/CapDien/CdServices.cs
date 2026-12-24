@@ -114,6 +114,7 @@ namespace YFaster.AutoCAD.CapDien
             if (input.IncludeCables)
             {
                 res.Cables = CableLengthService.Compute(ctx, input.Cable ?? new CableInput());
+                if (input.Handles != null && input.Handles.Count > 0) res.Notes.Add("Bảng cáp tính trên cả bản vẽ, không theo các block đã chọn.");
                 res.Notes.AddRange(res.Cables.Warnings.Select(w => "Cáp: " + w));
             }
             res.ExcelPath = CdExcel.Write(context, input.ExcelPath, () => DeviceSchedule.ToWorkbook(res));

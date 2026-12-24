@@ -169,10 +169,22 @@ namespace YFaster.Core.Tests
         public void CotDoiTayThayViTriMoiGanNhat()
         {
             var p = PolePlanner.Plan(Straight(200), null, null, null, Input());
-            int n = PolePlanner.SkipOccupied(p, new[] { (63.0, PoleSide.Trai, true), (95.0, PoleSide.Trai, false), (120.0, PoleSide.Phai, true) }, 30);
+            int n = PolePlanner.SkipOccupied(p, new[] { (63.0, -9.0, PoleSide.Trai, true), (95.0, -8.0, PoleSide.Trai, false), (120.0, 8.0, PoleSide.Phai, true), (150.0, -200.0, PoleSide.Trai, true), (180.0, -12.0, PoleSide.Trai, false) }, 30);
             Assert.Equal(1, n);
             Assert.DoesNotContain(p.Spots, s => Math.Abs(s.Station - 60) < 0.01);
             Assert.Contains(p.Spots, s => Math.Abs(s.Station - 90) < 0.01);
+        }
+
+        [Fact]
+        public void ChiaDeu_DoanRatNganChiMotCot_TuyenKinBoCotCuoi()
+        {
+            var i = Input(m: PoleSpacingMode.ChiaDeu);
+            i.BreakAtJunctions = true;
+            i.JunctionGap = 15;
+            var p = PolePlanner.Plan(Straight(230), null, null, new[] { 100.0, 130.2 }, i);
+            Assert.Single(p.Spots, s => s.Station > 100 && s.Station < 130);
+            var ring = PolePlanner.Plan(RightArc(50, 2 * Math.PI * 50), null, null, null, Input(m: PoleSpacingMode.ChiaDeu));
+            Assert.Equal((int)Math.Ceiling(2 * Math.PI * 58 / 30), ring.Spots.Count);
         }
 
         [Fact]
@@ -272,6 +284,37 @@ namespace YFaster.Core.Tests
             var p = new CablePath { Handle = "A", Layer = "CAP", Length = 40, Points = { new Pt2(0, 0), new Pt2(10, 0), new Pt2(10, 10), new Pt2(0, 10), new Pt2(0, 0) } };
             var r = Calc(new[] { p }, new[] { Pole(0) }, CableIn(0, 2.5));
             Assert.Equal(45, r.TotalLength, 6);
+        }
+
+        [Fact]
+        public void DinhDauVeTrungKhongTinhThua()
+        {
+            var p = new CablePath { Handle = "A", Layer = "CAP", Length = 100, Points = { new Pt2(0, 0), new Pt2(0, 0), new Pt2(100, 0), new Pt2(100, 0) } };
+            Assert.Equal(105, Calc(new[] { p }, new[] { Pole(0), Pole(100) }, CableIn(0)).TotalLength, 6);
+        }
+
+        [Fact]
+        public void CotTuSatNhauChiTinhMot_BangNhauLayTu()
+        {
+            var i = CableIn(0);
+            i.DropAtCabinet = 10;
+            var r = Calc(new[] { Path(0, 100) }, new[] { Pole(0), Pole(0, CdKind.Tu), Pole(50), Pole(50), Pole(100) }, i);
+            Assert.Equal(117.5, r.TotalLength, 6);
+            Assert.Contains(r.Notes, n => n.StartsWith("2 chỗ", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void HaiDuongKinKhacDinhDauVanLaChongKhit()
+        {
+            CablePath Ring(string h, int first)
+            {
+                var c = new[] { new Pt2(0, 0), new Pt2(10, 0), new Pt2(10, 10), new Pt2(0, 10) };
+                return new CablePath { Handle = h, Layer = "CAP", Length = 40, Points = Enumerable.Range(0, 5).Select(k => c[(first + k) % 4]).ToList() };
+            }
+            var r = Calc(new[] { Ring("A", 0), Ring("B", 2) }, new CableNode[0], CableIn(0));
+            Assert.Single(r.Cables);
+            Assert.Single(r.Excluded);
+            Assert.Equal(0, r.OpenEnds);
         }
 
         [Fact]

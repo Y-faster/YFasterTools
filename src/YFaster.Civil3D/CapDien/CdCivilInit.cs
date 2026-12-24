@@ -46,7 +46,7 @@ namespace YFaster.Civil3D.CapDien
                     if (box is Extents3d b && (x < b.MinPoint.X - maxDistance || x > b.MaxPoint.X + maxDistance || y < b.MinPoint.Y - maxDistance || y > b.MaxPoint.Y + maxDistance)) continue;
                     double s = 0, o = 0;
                     try { al.StationOffset(x, y, ref s, ref o); }
-                    catch (System.Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is Autodesk.AutoCAD.Runtime.Exception) { continue; }
+                    catch (System.Exception) { continue; } // điểm không chiếu vuông góc được lên tuyến
                     if (Math.Abs(o) > bestOffset) continue;
                     bestOffset = Math.Abs(o);
                     best = new RoutePosition { AlignmentName = al.Name, Station = s };
