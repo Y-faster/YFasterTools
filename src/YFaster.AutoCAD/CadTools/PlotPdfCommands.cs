@@ -15,7 +15,6 @@ using YFaster.Core.Services;
 using YFaster.UI.Cad;
 using YFaster.UI.Forms;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
-using Document = Autodesk.AutoCAD.ApplicationServices.Document;
 
 [assembly: CommandClass(typeof(YFaster.AutoCAD.CadTools.PlotPdfCommands))]
 
@@ -70,9 +69,7 @@ namespace YFaster.AutoCAD.CadTools
             PlotPdfResult res;
             try
             {
-                var run = PlotPdfService.PlotInteractive(input);
-                foreach (var m in run.Messages) ed.WriteMessage("\n[YFaster] " + m.Text);
-                res = run.Result;
+                res = ServiceRunner.Run(new PlotPdfService(), input);
             }
             catch (ServiceException ex)
             {
@@ -163,119 +160,51 @@ namespace YFaster.AutoCAD.CadTools
             }
         }
 
-        /// <summary>Kế hoạch in: các tờ, tệp đích, gộp hay không.</summary>
-        internal sealed class Prepared
+        protected override PlotPdfResult Execute(PlotPdfInput input, ServiceContext context)
         {
-            public List<PlotJob> Jobs = new List<PlotJob>();
-            public List<string> Files = new List<string>();
-            public bool Combine;
-            public string DocName = string.Empty;
-            public string Device = string.Empty;
-            public string StyleSheet = string.Empty;
-        }
-
-        private static Prepared Prepare(Transaction tr, Document doc, PlotPdfInput input)
-        {
+            var ctx = context as AcadServiceContext ?? throw new ServiceException(CommandName + " cần chạy trong AutoCAD.");
             var settings = CadSettings.Load();
             Resolve(input, settings);
-            var p = new Prepared { Combine = input.CombineToOneFile ?? settings.CombineToOneFile, Device = input.Device, StyleSheet = input.StyleSheet };
+            bool combine = input.CombineToOneFile ?? settings.CombineToOneFile;
 
             var medias = PdfPlotter.MediaList(input.Device);
             string defMedia = DefaultMedia(medias, input.DefaultMedia);
-            p.Jobs = PdfPlotter.Plan(tr, doc.Database, input, medias, defMedia);
-            if (p.Jobs.Count == 0)
+            var jobs = PdfPlotter.Plan(ctx.Transaction, ctx.Database, input, medias, defMedia);
+            if (jobs.Count == 0)
                 throw new ServiceException(input.Source == PlotSource.Layouts ? "Bản vẽ không có layout giấy." : "Không tìm thấy khung tên nào (Model và layout).");
 
-            p.DocName = Path.GetFileNameWithoutExtension(doc.Name);
+            string docName = Path.GetFileNameWithoutExtension(ctx.Document.Name);
             string folder = input.OutputFolder;
             if (string.IsNullOrWhiteSpace(folder))
             {
                 string? dir = null;
-                try { dir = Path.GetDirectoryName(doc.Name); } catch (ArgumentException) { }
+                try { dir = Path.GetDirectoryName(ctx.Document.Name); } catch (ArgumentException) { }
                 folder = string.IsNullOrEmpty(dir) || !Directory.Exists(dir)
                     ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) : dir!;
             }
 
-            if (p.Combine)
+            List<string> files;
+            if (combine)
             {
-                p.Files = new List<string> { Path.Combine(folder, FileNamePattern.Sanitize(p.DocName) + ".pdf") };
+                files = new List<string> { Path.Combine(folder, FileNamePattern.Sanitize(docName) + ".pdf") };
             }
             else
             {
-                var jobs = p.Jobs;
-                var names = jobs.Select((j, i) => FileNamePattern.Format(input.FileNamePattern, p.DocName, j.LayoutName, i + 1, jobs.Count, j.Attributes));
-                p.Files = FileNamePattern.MakeUnique(names).Select(n => Path.Combine(folder, n + ".pdf")).ToList();
+                var names = jobs.Select((j, i) => FileNamePattern.Format(input.FileNamePattern, docName, j.LayoutName, i + 1, jobs.Count, j.Attributes));
+                files = FileNamePattern.MakeUnique(names).Select(n => Path.Combine(folder, n + ".pdf")).ToList();
             }
-            return p;
-        }
-
-        protected override PlotPdfResult Execute(PlotPdfInput input, ServiceContext context)
-        {
-            var ctx = context as AcadServiceContext ?? throw new ServiceException(CommandName + " cần chạy trong AutoCAD.");
-            var p = Prepare(ctx.Transaction, ctx.Document, input);
 
             if (context.DryRun)
             {
                 var dry = new PlotPdfResult();
-                for (int i = 0; i < p.Jobs.Count; i++)
-                    dry.Sheets.Add(new PlotSheetResult { Name = p.Jobs[i].Name, Media = p.Jobs[i].Media, MediaMatched = p.Jobs[i].MediaMatched, File = p.Combine ? p.Files[0] : p.Files[i], Message = "Chạy thử: chưa in." });
-                dry.Files = p.Files.Distinct().ToList();
+                for (int i = 0; i < jobs.Count; i++)
+                    dry.Sheets.Add(new PlotSheetResult { Name = jobs[i].Name, Media = jobs[i].Media, MediaMatched = jobs[i].MediaMatched, File = combine ? files[0] : files[i], Message = "Chạy thử: chưa in." });
+                dry.Files = files.Distinct().ToList();
                 return dry;
             }
 
-            foreach (var j in p.Jobs.Where(j => !string.IsNullOrEmpty(j.Note))) context.Info(j.Name + ": " + j.Note);
-            return PdfPlotter.Plot(ctx.Database, p.DocName, p.Jobs, p.Files, p.Combine, p.Device, p.StyleSheet, context);
-        }
-
-        /// <summary>
-        /// In từ lệnh YT_IN_PDF: lập kế hoạch trong một giao dịch rồi đóng nó, sau đó mới đổi layout và in
-        /// khi KHÔNG còn giao dịch nào mở. Đổi layout hiện hành trong lúc một giao dịch đang mở có thể làm viewport
-        /// mất trạng thái đóng băng layer riêng (VP Freeze) khi in. Ghi nhật ký như ServiceRunner.
-        /// </summary>
-        internal static ServiceRunResult<PlotPdfResult> PlotInteractive(PlotPdfInput input)
-        {
-            var doc = AcApp.DocumentManager.MdiActiveDocument ?? throw new ServiceException("Không có bản vẽ nào đang mở.");
-            var entry = new JournalEntry
-            {
-                Time = DateTime.Now,
-                CommandName = "YT_IN_PDF",
-                Access = CommandAccess.Write,
-                InputJson = SafeJson(input),
-            };
-            var context = new ServiceContext();
-            try
-            {
-                Prepared p;
-                using (doc.LockDocument())
-                {
-                    using (var tr = doc.TransactionManager.StartTransaction())
-                    {
-                        p = Prepare(tr, doc, input);
-                        tr.Abort();
-                    }
-                    foreach (var j in p.Jobs.Where(j => !string.IsNullOrEmpty(j.Note))) context.Info(j.Name + ": " + j.Note);
-                    var res = PdfPlotter.Plot(doc.Database, p.DocName, p.Jobs, p.Files, p.Combine, p.Device, p.StyleSheet, context);
-                    entry.Success = true;
-                    entry.MessageCount = context.Messages.Count;
-                    return new ServiceRunResult<PlotPdfResult>(res, context.Messages);
-                }
-            }
-            catch (System.Exception ex)
-            {
-                entry.Success = false;
-                entry.Error = ex.GetType().Name + ": " + ex.Message;
-                throw;
-            }
-            finally
-            {
-                OperationJournal.Add(entry);
-            }
-        }
-
-        private static string? SafeJson(object o)
-        {
-            try { return YFaster.Core.Json.JsonDto.Serialize(o, false); }
-            catch (System.Exception) { return null; }
+            foreach (var j in jobs.Where(j => !string.IsNullOrEmpty(j.Note))) context.Info(j.Name + ": " + j.Note);
+            return PdfPlotter.Plot(ctx.Transaction, ctx.Database, docName, jobs, files, combine, input.Device, input.StyleSheet, context);
         }
 
         /// <summary>Điền giá trị trống từ cài đặt.</summary>

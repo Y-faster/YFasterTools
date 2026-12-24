@@ -286,7 +286,7 @@ namespace YFaster.AutoCAD.CadTools
         /// Ghi ra tệp tạm, in xong trọn vẹn mới thay tệp đích (in lỗi không làm mất bản PDF cũ).
         /// Tạm đặt BACKGROUNDPLOT = 0, đổi layout hiện hành khi cần rồi trả lại như cũ.
         /// </summary>
-        public static PlotPdfResult Plot(Database db, string documentName, List<PlotJob> jobs, IList<string> files,
+        public static PlotPdfResult Plot(Transaction tr, Database db, string documentName, List<PlotJob> jobs, IList<string> files,
                                          bool combine, string device, string styleSheet, ServiceContext context)
         {
             var result = new PlotPdfResult();
@@ -314,7 +314,7 @@ namespace YFaster.AutoCAD.CadTools
                         foreach (var j in g.Value) Fail(result, j, "Đã hủy.");
                         continue;
                     }
-                    string error = PlotOneFile(db, documentName, g.Key, g.Value, device, styleSheet, ref styleWarned, ref cancelled,
+                    string error = PlotOneFile(tr, documentName, g.Key, g.Value, device, styleSheet, ref styleWarned, ref cancelled,
                                                done, jobs.Count, lm, context);
                     if (error == null)
                     {
@@ -351,7 +351,7 @@ namespace YFaster.AutoCAD.CadTools
         }
 
         /// <summary>In một tệp PDF (1 hoặc nhiều trang). Trả null nếu đạt, ngược lại là thông điệp lỗi.</summary>
-        private static string? PlotOneFile(Database db, string documentName, string file, List<PlotJob> pages, string device,
+        private static string? PlotOneFile(Transaction tr, string documentName, string file, List<PlotJob> pages, string device,
                                            string styleSheet, ref bool styleWarned, ref bool cancelled, int doneBefore, int total,
                                            LayoutManager lm, ServiceContext context)
         {
@@ -385,14 +385,9 @@ namespace YFaster.AutoCAD.CadTools
                             if (dlg.IsPlotCancelled) { cancelled = true; error = "Đã hủy."; break; }
                             var job = pages[i];
                             if (!string.Equals(lm.CurrentLayout, job.LayoutName, StringComparison.OrdinalIgnoreCase))
-                            {
                                 lm.CurrentLayout = job.LayoutName;
-                                // Tái tạo hình để viewport áp lại layer đóng băng riêng (VP Freeze) trước khi in
-                                try { AcApp.DocumentManager.MdiActiveDocument?.Editor.Regen(); }
-                                catch (Exception) { /* bỏ qua */ }
-                            }
 
-                            var ps = BuildSettings(db, job, device, styleSheet, ref styleWarned, context);
+                            var ps = BuildSettings(tr, job, device, styleSheet, ref styleWarned, context);
                             keep.Add(ps);
                             var pi = new PlotInfo { Layout = job.LayoutId, OverrideSettings = ps };
                             var piv = new PlotInfoValidator { MediaMatchingPolicy = MatchingPolicy.MatchEnabled };
@@ -481,18 +476,12 @@ namespace YFaster.AutoCAD.CadTools
             catch (Exception) { /* bỏ qua */ }
         }
 
-        private static PlotSettings BuildSettings(Database db, PlotJob job, string device, string styleSheet, ref bool styleWarned,
+        private static PlotSettings BuildSettings(Transaction tr, PlotJob job, string device, string styleSheet, ref bool styleWarned,
                                                   ServiceContext context)
         {
-            PlotSettings ps;
-            // Chỉ đọc layout trong một giao dịch ngắn: khi in không giữ giao dịch nào mở (xem PlotPdfService.PlotInteractive)
-            using (var t = db.TransactionManager.StartOpenCloseTransaction())
-            {
-                var lo = (Layout)t.GetObject(job.LayoutId, OpenMode.ForRead);
-                ps = new PlotSettings(lo.ModelType);
-                ps.CopyFrom(lo);
-                t.Commit();
-            }
+            var lo = (Layout)tr.GetObject(job.LayoutId, OpenMode.ForRead);
+            var ps = new PlotSettings(lo.ModelType);
+            ps.CopyFrom(lo);
             var psv = PlotSettingsValidator.Current;
             // Đổi sang máy in PDF TRƯỚC khi RefreshLists: RefreshLists trên máy in của layout (thường là máy in
             // mạng) làm AutoCAD hiện "Waiting for printer connection" cho từng tờ.
