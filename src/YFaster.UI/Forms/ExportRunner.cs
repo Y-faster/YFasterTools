@@ -69,11 +69,17 @@ namespace YFaster.UI.Forms
                 if (progressForm.IsDisposed || !progressForm.IsHandleCreated)
                 {
                     // Cửa sổ cha đóng khi đang ghi (không phải người dùng bấm Hủy): vẫn đưa tệp vào chỗ, không để sót tệp tạm
-                    try { if (t.Status == TaskStatus.RanToCompletion && !cts.IsCancellationRequested) File.Copy(temp, fullPath, overwrite: true); }
-                    catch (IOException) { }
-                    catch (UnauthorizedAccessException) { }
-                    TryDelete(temp);
+                    bool ok = t.Status == TaskStatus.RanToCompletion && !cts.IsCancellationRequested;
                     cts.Dispose();
+                    try
+                    {
+                        if (ok) File.Copy(temp, fullPath, overwrite: true);
+                        TryDelete(temp);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        MessageBox.Show("Không ghi được " + fullPath + ".\nBản vừa xuất còn ở " + temp + ".\n\n" + ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                     return;
                 }
                 progressForm.BeginInvoke((Action)(() => Complete(t, owner, title, temp, fullPath, sw, progressForm, cts, completed)));

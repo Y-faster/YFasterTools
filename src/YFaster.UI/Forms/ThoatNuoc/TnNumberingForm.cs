@@ -300,11 +300,9 @@ namespace YFaster.UI.Forms.ThoatNuoc
             base.OnLoad(e);
             var wa = Screen.FromControl(this).WorkingArea;
             int grow = TnFormKit.ScaleToFont(this, _left.Width) - _left.Width;
-            if (grow > 0)
-            {
-                _left.Width += grow;
-                Width = Math.Min(Width + grow, wa.Width);
-            }
+            if (grow > 0) _left.Width += grow;
+            if (SizeRestored) return; // cỡ của lần mở trước đã phóng theo chữ
+            if (grow > 0) Width = Math.Min(Width + grow, wa.Width);
             Height = Math.Min(TnFormKit.ScaleToFont(this, Height), wa.Height);
         }
 

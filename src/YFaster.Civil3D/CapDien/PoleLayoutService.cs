@@ -184,6 +184,7 @@ namespace YFaster.Civil3D.CapDien
                 double s0 = Math.Max(al.StartingStation, target.StartStation ?? al.StartingStation) - 0.01, s1 = Math.Min(al.EndingStation, target.EndStation ?? al.EndingStation) + 0.01;
                 var sides = Sides(input.Arrangement);
                 var here = items.Where(i => i.Route == al.ObjectId && !i.Copy && sides.Contains(i.Row.Side) && i.Row.Station >= s0 && i.Row.Station <= s1).ToList();
+                var erased = new List<PoleTag>();
                 if (input.ReplaceOld)
                 {
                     int other = here.Count(i => !i.Moved && !i.Tag.Manual && !plan.Spots.Any(s => s.Side == i.Row.Side && Math.Abs(s.Offset - i.Tag.Offset) < 0.01));
@@ -193,6 +194,7 @@ namespace YFaster.Civil3D.CapDien
                         Unlocked(ctx, i.Ref!).Erase();
                         items.Remove(i);
                         here.Remove(i);
+                        erased.Add(i.Tag);
                         res.Erased++;
                     }
                     // Block chép chồng đúng lên cột gốc: xóa, nếu không sẽ có hai cột tại một chỗ
@@ -206,9 +208,15 @@ namespace YFaster.Civil3D.CapDien
                     if (stacked.Count > 0) res.Notes.Add("Tuyến " + al.Name + ": xóa " + stacked.Count + " block chép chồng đúng lên cột gốc.");
                 }
                 res.KeptMoved += here.Count(i => i.Moved);
-                // Xét cả cột ngoài đoạn đang rải: cột dời qua đầu đoạn vẫn thay vị trí chuẩn gần nó
-                var kept = items.Where(i => i.Route == al.ObjectId && !i.Copy && sides.Contains(i.Row.Side) && !FarOff(i, input.Spacing / 2));
-                int skip = PolePlanner.SkipOccupied(plan, kept.Select(i => (i.Row.Station, i.Row.Offset, i.Row.Side, (i.Moved && !i.Tag.Manual) || i.Tag.Placed)), input.Spacing);
+                // Không xóa cột cũ = đang rải thêm hàng: cột dời tay của hàng cách tim khác không thay vị trí của hàng mới
+                var kept = items.Where(i => i.Ref != null && i.Route == al.ObjectId && !i.Copy && sides.Contains(i.Row.Side) && !FarOff(i, input.Spacing / 2)
+                                            && (input.ReplaceOld || !i.Moved || i.Tag.Placed || plan.Spots.Any(s => s.Side == i.Tag.Side && Math.Abs(s.Offset - i.Tag.Offset) < PolePlanner.MinSpacing))).ToList();
+                int skip = Occupy(plan, kept.Where(here.Contains), input);
+                // Cột ngoài đoạn đang rải vẫn thay vị trí chuẩn nó đã rời đi, nhưng không thay chỗ của cột vừa xóa để rải lại
+                var again = plan.Spots.Where(s => erased.Any(t => t.Side == s.Side && Math.Abs(t.Station - s.Station) < input.Spacing / 2 && Math.Abs(t.Offset - s.Offset) < input.Spacing / 2)).ToList();
+                plan.Spots.RemoveAll(again.Contains);
+                skip += Occupy(plan, kept.Where(i => !here.Contains(i)), input);
+                plan.Spots.AddRange(again);
                 if (skip > 0) res.Notes.Add("Tuyến " + al.Name + ": bỏ " + skip + " vị trí mới vì đã có cột được giữ (cột dời tay, cột thêm tay hoặc cột cũ).");
 
                 foreach (var s in plan.Spots) items.Add(NewItem(al, s.Station, s.Offset, s.Side, At(al, s.Station, s.Offset), input, false));
@@ -217,6 +225,9 @@ namespace YFaster.Civil3D.CapDien
             if (copies > 0) res.Notes.Add(copies + " cột là bản sao của cột khác: không tính vào hàng cột, không đánh số. Cập nhật với Nhận vị trí mới để biến thành cột riêng.");
             return items.Where(i => i.Alignment != null && !i.Copy && targets.Any(t => t.Al.ObjectId == i.Route)).ToList();
         }
+
+        private static int Occupy(PolePlan plan, IEnumerable<Item> kept, PoleLayoutInput input)
+            => PolePlanner.SkipOccupied(plan, kept.Select(i => (i.Row.Station, i.Row.Offset, i.Row.Side, (i.Moved && !i.Tag.Manual) || i.Tag.Placed)), input.Spacing);
 
         /// <summary>Cột dời ra ngoài đầu tuyến (không chiếu được, bảng còn giữ lý trình cũ) và cách chỗ cũ quá <paramref name="limit"/> m.</summary>
         private static bool FarOff(Item i, double limit)
