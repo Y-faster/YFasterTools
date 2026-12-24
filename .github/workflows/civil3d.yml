@@ -61,6 +61,30 @@ jobs:
       # File zip tải về giải nén ra: YFaster.bundle\ + install.ps1 + install.cmd + kiem-tra.cmd.
       # Gốc của zip là dist/ (thư mục cha chung của các path), nên thư mục YFaster.bundle giữ đúng tên
       # -> Autoloader nhận được (lỗi 14/12/2026: giải nén ra "YFaster.bundle-civil3d" thì không nạp).
+      - name: Danh sách tệp (SHA256) và quét Microsoft Defender
+        # Để đối chiếu khi trình duyệt cảnh báo tệp tải về: in mã SHA256 từng tệp trong bundle và kết quả quét
+        # Defender ngay trên máy build (không đổi gì trong bundle). Kết quả hiện ở mục Annotations của lần chạy.
+        run: |
+          $files = @(Get-ChildItem -Path dist/YFaster.bundle -Recurse -File) + @(Get-Item dist/install.ps1, dist/install.cmd, dist/kiem-tra.cmd)
+          $lines = foreach ($f in $files) {
+            $rel = [IO.Path]::GetRelativePath((Resolve-Path dist).Path, $f.FullName)
+            '{0}  {1}  {2}' -f (Get-FileHash -Algorithm SHA256 $f.FullName).Hash.ToLowerInvariant(), $f.Length, $rel
+          }
+          $lines | Set-Content -Encoding utf8 dist/SHA256SUMS.txt
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Bundle::{0} tệp, danh sách SHA256 ở bước này của log" -f $files.Count)
+          $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          if (Test-Path $mp) {
+            $out = & $mp -Scan -ScanType 3 -File (Resolve-Path dist).Path -DisableRemediation 2>&1 | Out-String
+            Write-Host $out
+            $code = $LASTEXITCODE
+            $msg = ($out -split "`r?`n" | Where-Object { $_ -match 'threat|found|Scan' } | Select-Object -First 3) -join ' / '
+            if ($code -eq 0) { Write-Host "::notice title=Defender::Quét dist/ không thấy mối đe dọa (exit 0). $msg" }
+            else { Write-Host "::warning title=Defender::Quét dist/ trả mã $code. $msg" }
+          } else {
+            Write-Host "::warning title=Defender::Không thấy MpCmdRun.exe trên máy build, bỏ qua quét."
+          }
+
       - name: Tải bundle lên artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24)
         with:
@@ -70,5 +94,6 @@ jobs:
             dist/install.ps1
             dist/install.cmd
             dist/kiem-tra.cmd
+            dist/SHA256SUMS.txt
           retention-days: 14
           if-no-files-found: error
