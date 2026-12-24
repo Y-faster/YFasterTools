@@ -21,7 +21,7 @@ namespace YFaster.UI.Forms
 
         public GlassGalleryForm()
         {
-            Text = "YFaster · Mẫu giao diện Glass Liquid";
+            Text = "YFaster · Mẫu giao diện Graphite";
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -44,7 +44,7 @@ namespace YFaster.UI.Forms
             {
                 "Cửa sổ này mở không khóa: vẫn pan, zoom, gõ lệnh trên Civil 3D.",
                 "Bấm \"Thử xuất Excel\" để xem hộp tiến trình và thông báo hỏi mở tệp.",
-                "Token theo design system app KCAD (than chì, kính mờ, cam đất), đã chỉnh cho AutoCAD.",
+                "Bản Graphite: than chì và cam đất KCAD trên nền đặc, viền rõ, bo 4. Theo COLORTHEME của AutoCAD (tối/sáng).",
             })
                 noteStack.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(200, 0), Text = para, Tag = "muted", Margin = new Padding(0, 0, 0, 10) });
             note.Controls.Add(noteStack);

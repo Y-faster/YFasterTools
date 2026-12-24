@@ -76,34 +76,42 @@ namespace YFaster.UI.Controls
             Color text;
             using (var path = GlassRenderer.RoundRect(r, radius))
             {
-                if (_kind == GlassButtonKind.Primary)
+                bool primary = _kind == GlassButtonKind.Primary && Enabled;
+                Color fill, border;
+                if (primary)
                 {
-                    // Màu đặc (bỏ gradient: nửa trên chỉ 4,28:1); rê chuột/nhấn thì tối đi, không nhạt đi.
-                    var fill = _pressed ? GlassTokens.AccentPressed : (_hover ? GlassTokens.AccentHover : GlassTokens.Accent);
-                    using (var br = new SolidBrush(fill))
-                        g.FillPath(br, path);
-                    using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255))) g.DrawPath(pen, path);
+                    // Graphite: cam sáng chữ tối (tối) / cam đậm chữ trắng (sáng); rê chuột/nhấn giữ chữ ≥ 4,5:1.
+                    fill = _pressed ? GlassTokens.AccentPressed : (_hover ? GlassTokens.AccentHover : GlassTokens.Accent);
+                    border = fill;
                     text = GlassTokens.AccentFore;
+                }
+                else if (_kind == GlassButtonKind.Subtle)
+                {
+                    fill = _pressed ? GlassTokens.SecondaryPressed : (_hover ? GlassTokens.SecondaryHover : Color.Transparent);
+                    border = Color.Transparent;
+                    text = GlassTokens.Fore;
                 }
                 else
                 {
-                    int alpha = _kind == GlassButtonKind.Subtle
-                        ? (_pressed ? 36 : _hover ? 22 : 0)
-                        : (_pressed ? 46 : _hover ? 34 : 20);
-                    if (alpha > 0)
-                        using (var br = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255))) g.FillPath(br, path);
-                    if (_kind == GlassButtonKind.Secondary)
-                        using (var pen = new Pen(_hover ? GlassTokens.Muted : GlassTokens.InputBorder)) g.DrawPath(pen, path); // viền ≥ 3:1
+                    fill = _pressed ? GlassTokens.SecondaryPressed : (_hover ? GlassTokens.SecondaryHover : GlassTokens.Secondary);
+                    border = GlassTokens.InputBorder; // viền ≥ 3:1 với thẻ
                     text = GlassTokens.Fore;
                 }
+                if (fill.A > 0) using (var br = new SolidBrush(fill)) g.FillPath(br, path);
 
                 if (Focused && ShowFocusCues)
                 {
-                    var fr = RectangleF.Inflate(r, -2F, -2F);
-                    using (var fp = GlassRenderer.RoundRect(fr, Math.Max(1, radius - 2)))
-                    using (var pen = new Pen(_kind == GlassButtonKind.Primary ? GlassTokens.AccentFore : GlassTokens.AccentText, 1.5F))
+                    // Vòng focus 2 px; nút chính có thêm đường 1 px màu thẻ bên trong để tách vòng khỏi nền cam.
+                    using (var pen = new Pen(GlassTokens.FocusRing, 2F))
+                    using (var fp = GlassRenderer.RoundRect(RectangleF.Inflate(r, -0.5F, -0.5F), radius))
                         g.DrawPath(pen, fp);
+                    if (primary)
+                        using (var pen = new Pen(GlassTokens.Layer1, 1F))
+                        using (var ip = GlassRenderer.RoundRect(RectangleF.Inflate(r, -2F, -2F), Math.Max(1, radius - 2)))
+                            g.DrawPath(pen, ip);
                 }
+                else if (border.A > 0)
+                    using (var pen = new Pen(border)) g.DrawPath(pen, path);
             }
 
             if (!Enabled) text = GlassTokens.Disabled;

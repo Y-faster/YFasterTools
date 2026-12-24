@@ -156,16 +156,16 @@ namespace YFaster.UI.Forms
         /// </summary>
         protected void BuildLayout(string title, string description, int minWidth, IEnumerable<Control> groups, params Button[] buttons)
         {
-            var titleLabel = new Label { Text = title, AutoSize = true, Font = new Font(Font.FontFamily, 11F, FontStyle.Bold), Margin = new Padding(0, 0, 0, 4) };
+            var titleLabel = new Label { Text = title, AutoSize = true, Font = Design.GlassRenderer.CreateTitleFont(Font.SizeInPoints * Design.GlassTokens.TitleSize / Design.GlassTokens.FontSize), Tag = "title", Margin = new Padding(0, 0, 0, 4) };
             var desc = new Label { Text = description, AutoSize = true, MaximumSize = new Size(minWidth, 0), Tag = "muted", Margin = new Padding(0, 0, 0, 8) };
 
             StatusLabel.AutoSize = true;
             StatusLabel.MaximumSize = new Size(Math.Max(200, minWidth - 260), 0);
             StatusLabel.Anchor = AnchorStyles.Left;
-            var bar = new TableLayoutPanel
+            var bar = new YFaster.UI.Controls.FooterBar
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1 + buttons.Length, RowCount = 1,
-                Margin = Padding.Empty, Padding = new Padding(12, 6, 12, 10), Dock = DockStyle.Bottom,
+                Margin = Padding.Empty, Padding = new Padding(12, 8, 12, 8), Dock = DockStyle.Bottom,
             };
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));

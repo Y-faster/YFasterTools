@@ -59,6 +59,36 @@ Mặc định `ThemeHelper.Style = UiStyle.Glass`, nên mọi form kế thừa `
 - Thay nút/thanh tiến trình gốc trong form bộ môn bằng `GlassButton`/`GlassProgressBar` để đồng bộ hẳn.
 - Chế độ sáng cho Glass: chưa làm (hiện luôn tối).
 
+## Bản Graphite (Yan chọn 24/12/2026 sau review giao diện)
+
+Review độc lập 24/12 chấm bản Glass 2,8/5 (báo cáo lưu ngoài repo). Lỗi chính: ô nhập chỉ 1,10:1 so với thẻ và không có focus, chữ trắng trên nút cam khi rê chuột 3,57:1, Windows 10 mất viền cửa sổ, màu viết thẳng trong form, kính giả lập tốn công vẽ. Yan chọn phương án 2 "Glass + Fluent (Graphite)": giữ than chì và cam đất KCAD, bỏ kính trang trí.
+
+| Token | Tối | Sáng (COLORTHEME = 1) |
+|---|---|---|
+| Tầng 0 nền cửa sổ / tầng 1 thẻ, bảng | #1B1D21 / #232629 (viền #3A3E45) | #F3F4F6 / #FFFFFF (viền #D6D9DE) |
+| Dải nút đáy | #202327, kẻ trên #33373D | #EEF0F2 |
+| Chữ / phụ / gợi ý | #F0F2F4 / #B4BCC6 / #8D96A1 | #1B1D21 / #5B636E / #646C78 |
+| Ô nhập / viền | #2A2D31 / #737B86 (3,55:1) | #FFFFFF / #868D97 |
+| Focus | viền cam + gạch đáy 2 px #E07A3A; nút: vòng 2 px | #A9481A |
+| Nút chính | #E07A3A chữ #141518 (6,1:1), rê #E8834A, nhấn #C96A2F | #A9481A chữ trắng, rê #96401A |
+| Nút phụ | #2E3236 viền #737B86 | #FFFFFF viền #868D97 |
+| Dòng chọn | #4A3426 + vạch trái 3 px #E07A3A | #F6E3D6 + vạch #A9481A |
+| Trạng thái Ok / Warn / Danger | #5BD68A / #F2C14E / #F47C7C | #1E7B45 / #8A5A00 / #B42318 |
+| Viền cửa sổ | #7A828D (DWM Win11; Win10 form tự vẽ) | #8A9099 |
+| Bo góc | cửa sổ, thẻ 8; control, nút, chip 4 | như tối |
+| Cỡ | control, nút cao 28; lưới 4 (4/8/12/16) | |
+| Chữ | Segoe UI Variable Text → Segoe UI 9 pt; tiêu đề 11 pt Semibold; chú thích 8,5 pt | |
+
+Cài đặt trong code:
+- `GlassTokens` giữ tên cũ, mỗi token là property đọc bộ tối hoặc sáng theo `ThemeHelper.IsDark` (AutoCAD gán từ COLORTHEME trước khi mở form). Tên cũ của kính (`GlassFill`, `BackdropTop`, `Glow*`...) ánh xạ sang tầng đặc.
+- `GlassRenderer`: nền đặc, thẻ đặc + viền 1 px, `CreateTitleFont` (Semibold).
+- Khung ô nhập (`GlassTheme.InputFrames`) vẽ trên control cha; vạch dòng chọn (`SelectionBar`); `FooterBar` cho dải nút đáy (`GtFormBase`).
+- Màu theo nghĩa cho form bộ môn: `ThemeHelper.Fore/Muted/Ok/Warn/Danger`. Test `UiSourceRulesTests` chặn `Color.Tên`/`SystemColors` trong `YFaster.UI/Forms` và `Controls` (trừ khung xem trước bản vẽ `*Preview.cs`).
+- Giới hạn còn lại: tiêu đề tab của `TabControl`, thanh cuộn và mũi tên ComboBox là control Windows, vẫn theo màu hệ thống. Màu vùng vẽ AutoCAD dùng để đo vẫn là ước lượng.
+
+![Graphite tối](img/5_graphite-toi.png)
+![Graphite sáng](img/6_graphite-sang.png)
+
 ## Đối chiếu design system KCAD với AutoCAD/Civil 3D (17/12/2026)
 
 Nguồn: "Design system cho app kiểm toán áo đường" (duyệt 10/12/2026): nền than chì #111316, kính rgba(30,33,38,.40) mờ 24 px, mực #eef1f4 / #aab3bd, cam đất #b9521a chỉ cho thao tác, Plus Jakarta Sans, bo 30/18/10–12/99, hàng 28–32 px.

@@ -20,9 +20,15 @@ namespace YFaster.UI.Design
             lock (TitleFonts)
             {
                 if (!TitleFonts.TryGetValue(size, out var f))
-                    TitleFonts[size] = f = new Font(baseFont.FontFamily, size, FontStyle.Bold, GraphicsUnit.Point);
+                    TitleFonts[size] = f = GlassRenderer.CreateTitleFont(size);
                 return f;
             }
+        }
+
+        private static bool IsTitleFont(Font f)
+        {
+            foreach (var n in GlassTokens.TitleFamilies) if (string.Equals(f.Name, n, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         public static void Apply(Control root)
@@ -57,7 +63,7 @@ namespace YFaster.UI.Design
                 case Label lbl:
                     SetTransparent(lbl);
                     lbl.ForeColor = tag == "muted" ? GlassTokens.Muted : GlassTokens.Fore;
-                    if (tag == "title" && !lbl.Font.Bold) lbl.Font = TitleFont(lbl.Font);
+                    if (tag == "title" && !lbl.Font.Bold && !IsTitleFont(lbl.Font)) lbl.Font = TitleFont(lbl.Font);
                     break;
                 case Button btn:
                     ApplyButton(btn, tag == "primary");
@@ -153,16 +159,16 @@ namespace YFaster.UI.Design
                 btn.BackColor = GlassTokens.Accent;
                 btn.ForeColor = GlassTokens.AccentFore;
                 btn.FlatAppearance.BorderColor = GlassTokens.Accent;
-                btn.FlatAppearance.MouseOverBackColor = GlassTokens.AccentTop;
-                btn.FlatAppearance.MouseDownBackColor = GlassTokens.AccentBottom;
+                btn.FlatAppearance.MouseOverBackColor = GlassTokens.AccentHover;
+                btn.FlatAppearance.MouseDownBackColor = GlassTokens.AccentPressed;
             }
             else
             {
-                btn.BackColor = GlassTokens.InputBack;
+                btn.BackColor = GlassTokens.Secondary;
                 btn.ForeColor = GlassTokens.Fore;
                 btn.FlatAppearance.BorderColor = GlassTokens.InputBorder;
-                btn.FlatAppearance.MouseOverBackColor = GlassTokens.InputHover;
-                btn.FlatAppearance.MouseDownBackColor = GlassTokens.GridSelection;
+                btn.FlatAppearance.MouseOverBackColor = GlassTokens.SecondaryHover;
+                btn.FlatAppearance.MouseDownBackColor = GlassTokens.SecondaryPressed;
             }
         }
 
@@ -289,9 +295,16 @@ namespace YFaster.UI.Design
                     var r = new RectangleF(c.Left - 3.5F, c.Top - 3.5F, c.Width + 6F, c.Height + 6F);
                     using (var path = GlassRenderer.RoundRect(r, GlassRenderer.Scale(g, GlassTokens.RadiusInput)))
                     {
-                        using (var br = new SolidBrush(c.Enabled ? GlassTokens.InputBack : GlassTokens.Plate)) g.FillPath(br, path);
-                        var color = !c.Enabled ? GlassTokens.Disabled : focus ? GlassTokens.FocusRing : GlassTokens.InputBorder;
-                        using (var pen = new Pen(color, focus ? 2F : 1F)) g.DrawPath(pen, path);
+                        using (var br = new SolidBrush(c.Enabled ? GlassTokens.InputBack : GlassTokens.Layer1)) g.FillPath(br, path);
+                        // Graphite (kiểu Fluent): viền 1 px ≥ 3:1; đang gõ thì viền cam và gạch đáy 2 px.
+                        var color = !c.Enabled ? GlassTokens.Layer1Border : focus ? GlassTokens.FocusRing : GlassTokens.InputBorder;
+                        using (var pen = new Pen(color, 1F)) g.DrawPath(pen, path);
+                    }
+                    if (focus && c.Enabled)
+                    {
+                        float rad = GlassRenderer.Scale(g, GlassTokens.RadiusInput);
+                        using (var pen = new Pen(GlassTokens.FocusRing, 2F))
+                            g.DrawLine(pen, r.Left + rad / 2F, r.Bottom - 0.5F, r.Right - rad / 2F, r.Bottom - 0.5F);
                     }
                 }
                 g.SmoothingMode = old;

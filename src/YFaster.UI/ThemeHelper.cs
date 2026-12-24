@@ -259,7 +259,7 @@ namespace YFaster.UI
             bool border = Style != UiStyle.Glass;
             try
             {
-                int on = (IsDark || Style == UiStyle.Glass) ? 1 : 0;
+                int on = IsDark ? 1 : 0;
                 // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (bản mới), 19 = giá trị cũ trước Windows 10 20H1.
                 if (DwmSetWindowAttribute(form.Handle, 20, ref on, sizeof(int)) != 0)
                     DwmSetWindowAttribute(form.Handle, 19, ref on, sizeof(int));

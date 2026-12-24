@@ -54,15 +54,19 @@ namespace YFaster.UI.Controls
             var r = new RectangleF(0, 0, Width - 1F, Height - 1F);
             float radius = r.Height / 2F;
             using (var track = GlassRenderer.RoundRect(r, radius))
-            using (var br = new SolidBrush(Color.FromArgb(26, 255, 255, 255)))
+            using (var br = new SolidBrush(GlassTokens.InputBack))
+            using (var pen = new Pen(GlassTokens.Layer1Border))
+            {
                 g.FillPath(br, track);
+                g.DrawPath(pen, track); // rãnh phải thấy được cả khi chưa chạy (nền sáng lẫn tối)
+            }
 
             float x = r.X, w = r.Width * _value / _maximum;
             if (_indeterminate) { w = r.Width * 0.35F; x = r.X + (r.Width - w) / 2F; }
             if (w < 1F) return;
             var fr = new RectangleF(x, r.Y, Math.Max(w, r.Height), r.Height);
             using (var fill = GlassRenderer.RoundRect(fr, radius))
-            using (var br = new LinearGradientBrush(fr, GlassTokens.AccentTop, GlassTokens.AccentBottom, LinearGradientMode.Horizontal))
+            using (var br = new SolidBrush(GlassTokens.Accent))
                 g.FillPath(br, fill);
         }
     }
