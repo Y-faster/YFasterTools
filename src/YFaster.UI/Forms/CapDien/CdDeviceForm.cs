@@ -24,7 +24,7 @@ namespace YFaster.UI.Forms.CapDien
         {
             _grid = NewGrid(false);
             _grid.Columns.Add(TextColumn("Tên block", 26, true));
-            _grid.Columns.Add(TextColumn("Trong bản vẽ", 11, true));
+            _grid.Columns.Add(TextColumn("Số block", 11, true));
             var kind = new DataGridViewComboBoxColumn { HeaderText = "Nhóm", FillWeight = 17, FlatStyle = FlatStyle.Flat, SortMode = DataGridViewColumnSortMode.NotSortable };
             foreach (var k in DeviceCatalog.Kinds) kind.Items.Add(DeviceCatalog.KindText(k));
             _grid.Columns.Add(kind);

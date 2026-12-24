@@ -67,7 +67,12 @@ namespace YFaster.UI.Forms.CapDien
             var f = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top, Margin = new Padding(0, 2, 0, 0) };
             foreach (var c in items)
             {
-                if (c is Button) c.Margin = new Padding(0, 2, 6, 2);
+                if (c is Button b)
+                {
+                    b.AutoSize = true;
+                    b.MinimumSize = new Size(80, 26);
+                    b.Margin = new Padding(0, 2, 6, 2);
+                }
                 f.Controls.Add(c);
             }
             return f;
@@ -120,7 +125,8 @@ namespace YFaster.UI.Forms.CapDien
                 AutoSize = true;
                 AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 Padding = new Padding(14);
-                var t = TnFormKit.Grid(1);
+                // Không dùng Dock = Top: form tự co theo nội dung nên nội dung phải có bề rộng riêng
+                var t = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Location = new Point(14, 14) };
                 t.Controls.Add(new Label
                 {
                     AutoSize = true, MaximumSize = new Size(420, 0), Margin = new Padding(0, 0, 0, 10),
@@ -129,7 +135,10 @@ namespace YFaster.UI.Forms.CapDien
                 }, 0, 0);
                 var enter = new Button { Text = "Nhập dự phòng", DialogResult = DialogResult.Cancel, Tag = "primary" };
                 var go = new Button { Text = "Tiếp tục với 0", DialogResult = DialogResult.OK };
-                t.Controls.Add(TnFormKit.ButtonBar(enter, go), 0, 1);
+                var buttons = Row(enter, go);
+                buttons.Dock = DockStyle.None;
+                buttons.Anchor = AnchorStyles.Right;
+                t.Controls.Add(buttons, 0, 1);
                 Controls.Add(t);
                 AcceptButton = enter;
                 CancelButton = enter;
