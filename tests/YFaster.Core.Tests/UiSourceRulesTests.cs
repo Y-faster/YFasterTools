@@ -30,7 +30,7 @@ namespace YFaster.Core.Tests
             var root = UiRoot();
             Assert.False(root == null || !Directory.Exists(root), "Không tìm thấy src/YFaster.UI từ " + AppContext.BaseDirectory);
 
-            var offenders = new[] { "Forms", "Controls" }
+            var offenders = new[] { "Forms", "Controls", "Cad" }
                 .SelectMany(d => Directory.EnumerateFiles(Path.Combine(root!, d), "*.cs", SearchOption.AllDirectories))
                 // Khung xem trước bản vẽ mô phỏng màu AutoCAD/ACI, không phải màu giao diện.
                 .Where(f => !f.EndsWith("Preview.cs", StringComparison.OrdinalIgnoreCase))

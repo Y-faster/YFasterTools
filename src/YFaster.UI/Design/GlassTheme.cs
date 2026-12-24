@@ -49,6 +49,25 @@ namespace YFaster.UI.Design
                 case GlassProgressBar _:
                 case GlassPanel _:
                     break; // tự vẽ theo token
+                case PropertyGrid pg:
+                    pg.BackColor = GlassTokens.Layer1;
+                    pg.ViewBackColor = GlassTokens.InputBack;
+                    pg.ViewForeColor = GlassTokens.Fore;
+                    pg.HelpBackColor = GlassTokens.Layer1;
+                    pg.HelpForeColor = GlassTokens.Muted;
+                    pg.LineColor = GlassTokens.GridHeader;
+                    pg.CategoryForeColor = GlassTokens.Fore;
+                    pg.CommandsBackColor = GlassTokens.Layer1;
+                    pg.CommandsForeColor = GlassTokens.Fore;
+#if !YT_MONO // các màu dưới có từ .NET Framework 4.7.2 (mọi target của plugin đều có); harness Mono trên cloud thì không
+                    pg.ViewBorderColor = GlassTokens.InputBorder;
+                    pg.HelpBorderColor = GlassTokens.Layer1Border;
+                    pg.CategorySplitterColor = GlassTokens.Layer1Border;
+                    pg.SelectedItemWithFocusBackColor = GlassTokens.GridSelection;
+                    pg.SelectedItemWithFocusForeColor = GlassTokens.Fore;
+                    pg.DisabledItemForeColor = GlassTokens.Disabled;
+#endif
+                    return; // không đi vào control con nội bộ của PropertyGrid
                 case DataGridView dgv:
                     ApplyGrid(dgv);
                     SelectionBar.Attach(dgv);
