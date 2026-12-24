@@ -55,7 +55,7 @@ namespace YFaster.UI.Forms
             if (_tabs == null)
             {
                 var parent = resultGrid.Parent as TableLayoutPanel;
-                _tabs = new TabControl { Dock = DockStyle.Fill, Margin = resultGrid.Margin };
+                _tabs = new YFaster.UI.Controls.GlassTabControl { Dock = DockStyle.Fill, Margin = resultGrid.Margin };
                 var first = new TabPage(string.IsNullOrWhiteSpace(firstTabTitle) ? "Bảng 1" : firstTabTitle);
                 if (parent != null)
                 {
@@ -88,8 +88,8 @@ namespace YFaster.UI.Forms
         public Func<XlsxWorkbook>? ExcelWorkbookFactory { get; set; }
 
         /// <summary>
-        /// true = "Xuất Excel" (.xlsx) chạy kèm thanh tiến trình, báo xong và hỏi mở tệp (GtExcelExport.SaveWithProgress).
-        /// Mặc định false để không đổi hành vi các lệnh đang dùng form này.
+        /// Giữ để tương thích: từ khi có giao diện chung, xuất .xlsx LUÔN có thanh tiến trình, báo xong và hỏi mở tệp
+        /// (<see cref="ExcelExport.SaveWithProgress"/>), giá trị này không còn tác dụng.
         /// </summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool ExportWithProgress { get; set; }
@@ -184,17 +184,16 @@ namespace YFaster.UI.Forms
                 try
                 {
                     if (string.Equals(Path.GetExtension(dlg.FileName), ".csv", StringComparison.OrdinalIgnoreCase))
-                        ActiveGrid.ExportCsv(dlg.FileName);
-                    else if (ExportWithProgress)
                     {
-                        if (GtExcelExport.SaveWithProgress(this, dlg.FileName, () => ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook(),
-                                                           resultGrid.RowCount + " dòng", "Xuất Excel"))
-                            lblStatus.Text = "Đã lưu: " + dlg.FileName;
+                        ActiveGrid.ExportCsv(dlg.FileName);
+                        lblStatus.Text = "Đã lưu: " + dlg.FileName;
                         return;
                     }
-                    else
-                        (ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook()).Save(dlg.FileName);
-                    lblStatus.Text = "Đã lưu: " + dlg.FileName;
+
+                    // Mọi lần xuất .xlsx đều có tiến trình, báo xong và hỏi mở tệp (quy tắc Yan 17/12/2026).
+                    // Workbook dựng ở luồng giao diện, chỉ phần ghi tệp chạy nền.
+                    ExcelExport.SaveWithProgress(this, dlg.FileName, () => ExcelWorkbookFactory?.Invoke() ?? DefaultWorkbook(),
+                        null, "Xuất Excel", path => { if (!IsDisposed) lblStatus.Text = "Đã lưu: " + path; });
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException
                                         || ex is System.Security.SecurityException)

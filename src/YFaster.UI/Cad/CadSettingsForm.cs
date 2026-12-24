@@ -28,7 +28,9 @@ namespace YFaster.UI.Cad
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            // PropertyGrid không theo ThemeHelper: tô màu riêng
+            // Kiểu Glass/Graphite: GlassTheme đã tô PropertyGrid theo token (nền form là trong suốt, không dùng làm màu được).
+            if (ThemeHelper.Style == UiStyle.Glass) return;
+            // Kiểu AutoCAD cũ: PropertyGrid không theo ThemeHelper, tô màu riêng
             var back = layoutRoot.BackColor;
             var fore = layoutRoot.ForeColor;
             propertyGrid.BackColor = back;

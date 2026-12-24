@@ -61,7 +61,7 @@ namespace YFaster.UI.Forms
             foreach (var r in rows)
             {
                 int i = grid.Rows.Add(r.Alignment, r.Status, r.Stakes, r.Created, r.Failed, r.Note);
-                if (r.Status != StatusOk) grid.Rows[i].Cells[1].Style.ForeColor = r.Status == StatusPartial ? Color.Orange : Color.Tomato;
+                if (r.Status != StatusOk) grid.Rows[i].Cells[1].Style.ForeColor = r.Status == StatusPartial ? ThemeHelper.Warn : ThemeHelper.Danger;
             }
             Controls.Add(grid);
             Shown += (s, e) => grid.ClearSelection();

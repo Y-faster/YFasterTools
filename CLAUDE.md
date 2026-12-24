@@ -27,7 +27,7 @@ Trả lời, viết tài liệu, chú thích code và mô tả PR bằng tiếng
 
 - Tên lệnh có tiền tố `YT_` + mã mảng (`KS`, `SN`, `GT`, `TN`, `CN`, `CD`); lệnh CAD không có mã mảng. Tên phải gõ được khi bật Telex/VNI: thêm vào `CommandNameRulesTests`.
 - **Hộp thoại không modal:** người dùng chuyển qua lại với bản vẽ được. Ghi bản vẽ từ hộp thoại qua `ExecuteInCommandContextAsync`. Mẫu: `GiaoThongCommands.cs`.
-- **Xuất Excel** phải có thanh tiến trình, báo xong và hỏi mở tệp. Mẫu: `GtExcelExport.SaveWithProgress`.
+- **Xuất Excel** phải có thanh tiến trình, báo xong và hỏi mở tệp. Dùng `ExcelExport.SaveWithProgress` (YFaster.UI, chạy nền qua `ExportRunner`); `GtExcelExport.SaveWithProgress` là tên cũ, gọi lại hàm này.
 - **Không đặt tọa độ cứng cho nhãn và ô nhập.** Dùng `TableLayoutPanel` tự giãn, phần giữa cuộn được, hàng nút luôn hiện ở đáy. Mẫu: `GtFormBase`.
 - Đối tượng Civil 3D phải là đối tượng thật (ví dụ cọc là Sample Line), style lấy từ template. Không thay bằng text hay line.
 - Quy ước số: X = Bắc, Y = Đông; chênh cao h = thiết kế − tự nhiên, dương là đắp.
