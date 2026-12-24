@@ -16,10 +16,11 @@ Lệnh: `YT_CD_COT` (rải cột theo tuyến), `YT_CD_CAP` (chiều dài cáp),
 | # | Bước | Kết quả mong đợi | Đạt/Không | Ghi chú |
 |---|---|---|---|---|
 | 1 | Mở tab **YT Civil 3D**, panel **Cấp điện** → rải cột. Bấm **Xem trước** | Hộp thoại không khóa bản vẽ. Có bảng cột, bản vẽ không đổi | | |
+| 1a | Bấm **Chọn tuyến trên mặt bằng**, quét vài tuyến lẫn đối tượng khác, Enter; thử lại rồi nhấn Esc | Các tuyến vừa chọn được tích thêm, đối tượng khác bị bỏ qua, có dòng báo số tuyến. Esc thì danh sách không đổi | | |
 | 2 | Tuyến thẳng, bên trái, cách tim 8 m, bước 30 m → **Rải cột**, rồi `U` một lần | Cột nằm bên trái theo chiều lý trình tăng, tên dạng N1-T01. Bảng ghi chiều dài đoạn lẻ cuối. Một lần `U` xóa hết cột vừa rải | | |
 | 3 | Hai bên đối xứng, hai bên so le, dải phân cách; sau đó Chia đều | Trái T01, T02; phải P01, P02 đánh số riêng; giữa dùng G. Chia đều thì không còn đoạn lẻ, bước không vượt số nhập | | |
 | 4 | Tuyến có đường cong: đo khoảng cách hai cột liền nhau dọc hàng cột; nhập thêm bước riêng trong cong | Khớp cột khoảng cách trong bảng | | |
-| 5 | Tích **Ngắt tại nút giao**, nhập khoảng ngắt | Không có cột trong khoảng ngắt mỗi phía của nút | | |
+| 5 | Tích **Ngắt tại nút giao**, nhập khoảng ngắt | Không có cột trong khoảng ngắt mỗi phía của nút, đo dọc tim tuyến từ điểm giao hai tim. Sau mỗi nút, bước cột tính lại từ đầu. Dòng ghi chú dưới bảng liệt kê lý trình các nút đã ngắt | | |
 | 6 | Dùng block của đơn vị có thuộc tính riêng (thử cả thuộc tính nhiều dòng nếu có) | Tên cột, tuyến, lý trình được điền; các thuộc tính khác giữ giá trị mặc định, đúng định dạng | | |
 | 7 | **Thêm cột...**, chọn điểm ở góc nút, rồi **Rải cột** lại | Cột thêm tay còn nguyên, số thứ tự theo lý trình | | |
 | 8 | Dời một cột 3 m → **Cập nhật theo tuyến** lần lượt với 3 lựa chọn **Cột đã dời tay** (`U` giữa các lần) | Giữ nguyên: có trong danh sách để quyết định. Nhận vị trí mới: lý trình, cách tim ghi theo chỗ mới. Đưa về tuyến: về chỗ cũ | | |
@@ -64,6 +65,7 @@ Bản mới gộp giao diện chung và sửa thêm phần rải lại cột. Ch
 - Muốn dời cột thì dùng lệnh Move. Cắt rồi dán sang chỗ khác tạo ra block mới nên lệnh coi là bản sao, và rải lại sẽ đặt thêm cột ở chỗ cũ.
 - Dời một cột quá nửa bước thì khi rải lại nó thay cho vị trí chuẩn gần nhất, có thể là cột kế bên. Xem cột khoảng cách trong bảng để phát hiện chỗ vượt bước.
 
+- Ngắt nút giao chỉ xét tim giao tim của các Alignment loại Centerline và Rail (cắt nhau, hoặc đầu tuyến cách tim kia không quá 1 m). Đường vẽ bằng polyline không được xét. Khoảng ngắt là một số chung cho mọi nút, không tự lấy theo bó vỉa hay góc giao. Cột thêm tay, cột dời tay nằm trong khoảng ngắt vẫn được giữ.
 - Lệnh không tính độ rọi, sụt áp và không kết luận bước cột đạt chuẩn.
 - Cáp khác loại vẽ chồng khít vẫn được cộng đủ, có ghi chú. Hai đường chỉ chồng nhau **một phần** thì không phát hiện được.
 - Hai cột, tủ cách nhau từ 0,1 m trở xuống được coi là chèn trùng chỗ và chỉ tính một lần.

@@ -182,6 +182,10 @@ namespace YFaster.Civil3D.CapDien
                 res.Intervals.AddRange(plan.Intervals);
 
                 double s0 = Math.Max(al.StartingStation, target.StartStation ?? al.StartingStation) - 0.01, s1 = Math.Min(al.EndingStation, target.EndStation ?? al.EndingStation) + 0.01;
+                var cut = junctions.Where(j => SameName(j.AlignmentName, al.Name) && j.Station + input.JunctionGap > s0 && j.Station - input.JunctionGap < s1).ToList();
+                if (cut.Count > 0)
+                    res.Notes.Add("Tuyến " + al.Name + ": ngắt tại " + cut.Count + " nút, " + string.Join(", ", cut.Take(10).Select(j => StationFormatter.Format(j.Station) + " (" + j.Note + ")"))
+                                  + (cut.Count > 10 ? "..." : string.Empty) + ".");
                 var sides = Sides(input.Arrangement);
                 var here = items.Where(i => i.Route == al.ObjectId && !i.Copy && sides.Contains(i.Row.Side) && i.Row.Station >= s0 && i.Row.Station <= s1).ToList();
                 var erased = new List<PoleTag>();

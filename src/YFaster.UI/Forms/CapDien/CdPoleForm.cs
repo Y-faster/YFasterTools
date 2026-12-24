@@ -38,6 +38,8 @@ namespace YFaster.UI.Forms.CapDien
         /// <summary>Thêm cột: lệnh hỏi điểm trên bản vẽ rồi điền Points.</summary>
         public event Action<PoleLayoutInput>? AddRequested;
         public event Action? DevicesRequested;
+        /// <summary>Chọn tuyến trên mặt bằng; xong lệnh gọi lại <see cref="CheckRoutes"/>.</summary>
+        public event Action? PickRoutesRequested;
 
         public CdPoleForm(IReadOnlyList<PoleRoute> routes, IReadOnlyList<string> blocks, PoleLayoutInput last) : base("Rải cột điện theo tuyến (YT_CD_COT)", 700, 700)
         {
@@ -76,6 +78,7 @@ namespace YFaster.UI.Forms.CapDien
             g.SetColumnSpan(mode, 4);
             g.Controls.Add(_junction, 0, 4);
             g.Controls.Add(_gap, 1, 4);
+            Wide(g, TnFormKit.Label("Đo dọc tim tuyến từ điểm giao hai tim, dùng chung cho mọi nút. Nút vuông góc: nhập ít nhất bằng nửa bề rộng đường giao + bán kính bó vỉa.", true), 5);
 
             var b = TnFormKit.Grid(4);
             _block = TnFormKit.Combo(new[] { DefaultBlock }.Concat(blocks), last.BlockName.Length == 0 ? DefaultBlock : last.BlockName, 220);
@@ -123,12 +126,47 @@ namespace YFaster.UI.Forms.CapDien
 
             Build(new Control[]
             {
-                TnFormKit.Group("Tuyến (sửa lý trình nếu chỉ rải một đoạn)", _routes, 130),
+                TnFormKit.Group("Tuyến (sửa lý trình nếu chỉ rải một đoạn)", RoutePanel(), 170),
                 TnFormKit.Group("Bố trí và bước cột", g),
                 TnFormKit.Group("Block và tên cột", b),
                 TnFormKit.Group("Chỉnh sửa cột đã rải (các tuyến được chọn, không chọn = mọi tuyến)", edit),
             }, Button("Rải cột", () => Run(PoleAction.RaiCot, false), true), Button("Xem trước", () => Run(PoleAction.RaiCot, true)),
                Button("Khai báo thiết bị...", () => DevicesRequested?.Invoke()));
+        }
+
+        /// <summary>Bảng tuyến, bên dưới là nút chọn tuyến trên bản vẽ.</summary>
+        private Control RoutePanel()
+        {
+            var t = new TableLayoutPanel { ColumnCount = 1, RowCount = 2, Dock = DockStyle.Fill, Margin = Padding.Empty };
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _routes.Dock = DockStyle.Fill;
+            _routes.Margin = Padding.Empty;
+            t.Controls.Add(_routes, 0, 0);
+            t.Controls.Add(Row(Button("Chọn tuyến trên mặt bằng", () => PickRoutesRequested?.Invoke()), Button("Bỏ chọn hết", UncheckRoutes)), 0, 1);
+            return t;
+        }
+
+        /// <summary>Tích thêm các tuyến theo tên, giữ các tuyến đã tích; trả số tuyến có trong bảng.</summary>
+        public int CheckRoutes(IReadOnlyCollection<string> names)
+        {
+            if (IsDisposed) return 0;
+            _routes.EndEdit();
+            int n = 0;
+            foreach (DataGridViewRow r in _routes.Rows)
+            {
+                if (!names.Contains(((PoleRoute)r.Tag!).Name, StringComparer.OrdinalIgnoreCase)) continue;
+                r.Cells[CCheck].Value = true;
+                if (n++ == 0) _routes.FirstDisplayedScrollingRowIndex = r.Index;
+            }
+            return n;
+        }
+
+        private void UncheckRoutes()
+        {
+            _routes.EndEdit();
+            foreach (DataGridViewRow r in _routes.Rows) r.Cells[CCheck].Value = false;
         }
 
         private static void Wide(TableLayoutPanel t, Control c, int row)

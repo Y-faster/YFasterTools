@@ -52,6 +52,11 @@ namespace YFaster.Civil3D.CapDien
             var form = new CdPoleForm(data.Routes, data.Blocks, _last ?? new PoleLayoutInput());
             var host = new CdHost(doc, form);
             form.DevicesRequested += () => { if (host.EnsureActive()) CdCommands.OpenDevices(); };
+            form.PickRoutesRequested += () =>
+            {
+                form.SetStatus("Chọn các tuyến trên mặt bằng, nhấn Enter để kết thúc.");
+                host.InCommandContext(() => CdHost.RunSafe(ed, "YT_CD_COT", () => PickRoutes(doc)), names => Picked(doc, form, names));
+            };
             form.RunRequested += (input, preview) =>
             {
                 _last = input;
@@ -68,6 +73,28 @@ namespace YFaster.Civil3D.CapDien
                 }, res => Done(doc, form, res, false, input.Action));
             };
             CdHost.Track(ref _form, form);
+        }
+
+        private static void Picked(Document doc, CdPoleForm form, List<string>? names)
+        {
+            if (names == null || form.IsDisposed) { form.SetStatus("Chưa chọn được tuyến nào."); return; }
+            // Đọc lại danh sách: tuyến có thể vừa được tạo sau khi mở hộp thoại
+            var now = names.Count == 0 ? null : CdHost.RunSafe(doc.Editor, "YT_CD_COT", () => CdCommands.ReadOnly(doc, Read));
+            if (now != null) form.SetRoutes(now.Routes);
+            int n = form.CheckRoutes(names);
+            form.SetStatus(n == 0 ? "Không có tuyến (Alignment) dùng được trong các đối tượng đã chọn." : "Đã tích " + n + " tuyến chọn trên mặt bằng.");
+            form.Activate();
+        }
+
+        /// <summary>Tên các Alignment người dùng chọn; null khi hủy.</summary>
+        private static List<string>? PickRoutes(Document doc)
+        {
+            Autodesk.AutoCAD.Internal.Utils.SetFocusToDwgView();
+            var r = doc.Editor.GetSelection(new PromptSelectionOptions { MessageForAdding = "\nChọn các tuyến (Alignment), Enter để xong: " });
+            if (r.Status != PromptStatus.OK || r.Value == null) return null;
+            using (var tr = doc.TransactionManager.StartOpenCloseTransaction())
+                return r.Value.GetObjectIds().Select(id => tr.GetObject(id, OpenMode.ForRead)).OfType<CivilDb.Alignment>()
+                    .Select(a => a.Name).Distinct(System.StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         private static void Done(Document doc, CdPoleForm form, PoleLayoutResult? res, bool preview, PoleAction action)
@@ -124,6 +151,7 @@ namespace YFaster.Civil3D.CapDien
         /// <summary>Hỏi các điểm (UCS → WCS) tới khi nhấn Enter; Esc hủy hết.</summary>
         private static List<PolePoint> PickPoints(Editor ed)
         {
+            Autodesk.AutoCAD.Internal.Utils.SetFocusToDwgView();
             var list = new List<PolePoint>();
             Point3d? prev = null;
             while (true)
