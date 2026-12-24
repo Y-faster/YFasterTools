@@ -66,7 +66,16 @@ namespace YFaster.UI.Forms
 
             Task.Run(() => work(temp, progress, cts.Token), cts.Token).ContinueWith(t =>
             {
-                if (progressForm.IsDisposed || !progressForm.IsHandleCreated) return;
+                if (progressForm.IsDisposed || !progressForm.IsHandleCreated)
+                {
+                    // Cửa sổ cha đóng khi đang ghi (không phải người dùng bấm Hủy): vẫn đưa tệp vào chỗ, không để sót tệp tạm
+                    try { if (t.Status == TaskStatus.RanToCompletion && !cts.IsCancellationRequested) File.Copy(temp, fullPath, overwrite: true); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    TryDelete(temp);
+                    cts.Dispose();
+                    return;
+                }
                 progressForm.BeginInvoke((Action)(() => Complete(t, owner, title, temp, fullPath, sw, progressForm, cts, completed)));
             }, TaskScheduler.Default);
         }

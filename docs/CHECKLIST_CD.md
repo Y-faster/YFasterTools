@@ -26,6 +26,8 @@ Lệnh: `YT_CD_COT` (rải cột theo tuyến), `YT_CD_CAP` (chiều dài cáp),
 | 9 | Sau khi **Nhận vị trí mới**, **Rải cột** lại hai lần | Cột đã nhận còn nguyên, không có cột mới sát bên, không trùng tên | | |
 | 10 | Copy một cột sang chỗ khác → **Rải cột** lại **hai lần** | Bản sao được giữ, có ghi chú, không bị đánh số, không làm thiếu cột trên hàng | | |
 | 10a | Copy một cột → **Cập nhật** với **Nhận vị trí mới** → **Rải cột** lại | Bản sao thành cột riêng, có tên mới; cột chuẩn bên cạnh vẫn còn | | |
+| 10b | Copy một cột **tại chỗ** (hai block chồng nhau) → **Rải cột** lại | Còn đúng một cột tại đó, có ghi chú đã xóa block chồng | | |
+| 10c | Dời cột cuối của đoạn 0–90 m thêm 5 m → rải lại chỉ đoạn đó (sửa ô Đến lý trình) | Không có cột mới sát cột đã dời; cột ngoài đoạn còn nguyên | | |
 | 11 | Dời hoặc sửa đỉnh Alignment → **Cập nhật theo tuyến** | Cột về đúng lý trình và cách tim; chữ thuộc tính đi theo cột | | |
 | 12 | Rải thêm hàng thứ hai cùng bên, cách tim khác, bỏ chọn **Xóa cột cũ** | Cả hai hàng còn đủ | | |
 | 13 | Khóa layer của cột rồi rải lại | Báo tên layer bị khóa, không ghi gì vào bản vẽ | | |
@@ -50,9 +52,17 @@ Lệnh: `YT_CD_COT` (rải cột theo tuyến), `YT_CD_CAP` (chiều dài cáp),
 | 22 | Để một block chưa khai báo nhóm | Có trong danh sách chưa khai báo, không bị bỏ âm thầm | | |
 | 23 | Chọn một phần bản vẽ; tích kèm bảng cáp; xuất Excel | Chỉ đếm block đã chọn, có ghi chú bảng cáp tính trên cả bản vẽ | | |
 | 24 | Mở hộp thoại ở bản vẽ A, chuyển sang bản vẽ B rồi bấm chạy | Báo hộp thoại đang làm việc với bản vẽ A, không chạy nhầm | | |
+| 24a | Mở cả bốn hộp thoại Cấp điện ở giao diện tối và sáng (`COLORTHEME` 0 và 1), đóng rồi mở lại vài lần | Cùng kiểu với các hộp thoại khác, chữ không bị cắt, cửa sổ không rộng dần | | |
 | 25 | Chạy `YT_CD_CAP`, `YT_CD_THONGKE` trên AutoCAD thuần (nếu có máy cài) | Chạy được bằng cách gõ tên lệnh | | |
 
+## Đã thử bản trước (lần build 51537658076)?
+
+Bản mới gộp giao diện chung và sửa thêm phần rải lại cột. Chỉ cần thử lại các bước **1, 8, 9, 10, 10a, 10b, 10c, 12, 14, 15, 16, 23, 24, 24a**. Kết quả các bước còn lại vẫn dùng được, vì phần tính toán không đổi.
+
 ## Giới hạn cần biết
+
+- Muốn dời cột thì dùng lệnh Move. Cắt rồi dán sang chỗ khác tạo ra block mới nên lệnh coi là bản sao, và rải lại sẽ đặt thêm cột ở chỗ cũ.
+- Dời một cột quá nửa bước thì khi rải lại nó thay cho vị trí chuẩn gần nhất, có thể là cột kế bên. Xem cột khoảng cách trong bảng để phát hiện chỗ vượt bước.
 
 - Lệnh không tính độ rọi, sụt áp và không kết luận bước cột đạt chuẩn.
 - Cáp khác loại vẽ chồng khít vẫn được cộng đủ, có ghi chú. Hai đường chỉ chồng nhau **một phần** thì không phát hiện được.
