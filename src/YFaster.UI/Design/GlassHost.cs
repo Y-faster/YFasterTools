@@ -44,7 +44,25 @@ namespace YFaster.UI.Design
         protected override void OnHandleCreated(System.EventArgs e)
         {
             base.OnHandleCreated(e);
+            ThemeHelper.ThemeChanged += OnThemeChanged;
             if (!_themed && Visible) OnVisibleChanged(System.EventArgs.Empty);
+        }
+
+        protected override void OnHandleDestroyed(System.EventArgs e)
+        {
+            ThemeHelper.ThemeChanged -= OnThemeChanged;
+            base.OnHandleDestroyed(e);
+        }
+
+        private void OnThemeChanged(object? sender, System.EventArgs e)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            BeginInvoke(new System.Action(() =>
+            {
+                BackColor = GlassTokens.BackdropTop;
+                ThemeHelper.Apply(this);
+                Invalidate(true);
+            }));
         }
 
         protected override void Dispose(bool disposing)

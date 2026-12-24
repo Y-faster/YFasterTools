@@ -19,7 +19,23 @@ namespace YFaster.UI
         public static UiStyle Style { get; set; } = UiStyle.Glass;
 
         /// <summary>Theme hiện tại; mặc định tối như AutoCAD.</summary>
-        public static bool IsDark { get; set; } = true;
+        public static bool IsDark
+        {
+            get => _isDark;
+            set
+            {
+                if (_isDark == value) return;
+                _isDark = value;
+                ThemeChanged?.Invoke(null, EventArgs.Empty);
+            }
+        }
+        private static bool _isDark = true;
+
+        /// <summary>
+        /// Báo khi theme sáng/tối đổi (COLORTHEME đổi lúc form/palette đang mở). <see cref="Forms.YTFormBase"/> và
+        /// <see cref="Design.GlassHost"/> tự đăng ký để áp lại màu; gọi trên luồng UI của AutoCAD.
+        /// </summary>
+        public static event EventHandler? ThemeChanged;
 
         /// <summary>Màu nhấn: cam đất KCAD khi Glass, xanh AutoCAD khi kiểu cũ. Dùng cho nút chính, icon.</summary>
         public static Color Accent => Style == UiStyle.Glass ? Design.GlassTokens.Accent : Color.FromArgb(0x1E, 0x88, 0xE5);

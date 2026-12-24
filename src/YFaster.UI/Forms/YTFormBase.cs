@@ -45,7 +45,29 @@ namespace YFaster.UI.Forms
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            if (!InDesigner) _dwmBorder = ThemeHelper.ApplyTitleBar(this);
+            if (!InDesigner)
+            {
+                _dwmBorder = ThemeHelper.ApplyTitleBar(this);
+                ThemeHelper.ThemeChanged += OnThemeChanged;
+            }
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            ThemeHelper.ThemeChanged -= OnThemeChanged;
+            base.OnHandleDestroyed(e);
+        }
+
+        /// <summary>COLORTHEME đổi khi form đang mở: áp lại màu và thanh tiêu đề.</summary>
+        private void OnThemeChanged(object? sender, EventArgs e)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            BeginInvoke(new Action(() =>
+            {
+                ThemeHelper.Apply(this);
+                _dwmBorder = ThemeHelper.ApplyTitleBar(this);
+                Invalidate(true);
+            }));
         }
 
         private Bitmap? _backdrop;
