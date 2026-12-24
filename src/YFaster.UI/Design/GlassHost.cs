@@ -25,6 +25,27 @@ namespace YFaster.UI.Design
         }
 
         private Bitmap? _backdrop;
+        private bool _themed;
+
+        /// <summary>
+        /// Áp lại theme khi palette hiện lần đầu (sau khi AutoCAD gắn control vào PaletteSet). Thử trên Civil 3D 24/12:
+        /// áp trong constructor không đủ, nội dung tab vẫn theo màu hệ thống (nền trắng, chữ đen),
+        /// trong khi nền tự vẽ của GlassHost vẫn tối.
+        /// </summary>
+        protected override void OnVisibleChanged(System.EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            // Áp lại mỗi lần palette hiện: AutoCAD có thể tô lại màu control con khi gắn/hiện PaletteSet.
+            if (!Visible || !IsHandleCreated) return;
+            _themed = true;
+            BeginInvoke(new System.Action(() => { ThemeHelper.Apply(this); Invalidate(true); }));
+        }
+
+        protected override void OnHandleCreated(System.EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (!_themed && Visible) OnVisibleChanged(System.EventArgs.Empty);
+        }
 
         protected override void Dispose(bool disposing)
         {

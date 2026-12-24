@@ -121,8 +121,10 @@ namespace YFaster.UI.Design
                     break;
                 default:
                     // Panel, TableLayoutPanel, FlowLayoutPanel, GroupBox, UserControl (palette), TabPage...
-                    if (c is TabPage)
+                    if (c is TabPage page)
                     {
+                        // Windows: TabPage.UseVisualStyleBackColor = true (mặc định) bỏ qua BackColor, luôn vẽ nền trắng của theme.
+                        page.UseVisualStyleBackColor = false;
                         // TabPage trong suốt sẽ lộ màu hệ thống (sáng) của TabControl gốc: dùng nền đặc tối.
                         c.BackColor = GlassTokens.Plate;
                     }
