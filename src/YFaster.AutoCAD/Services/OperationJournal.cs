@@ -19,6 +19,8 @@ namespace YFaster.AutoCAD.Services
         public int MessageCount { get; set; }
         /// <summary>Đầu vào dạng JSON một dòng (JsonDto.Serialize(input, false)).</summary>
         public string? InputJson { get; set; }
+        /// <summary>Thông báo của lệnh (gộp một dòng, cắt bớt), để soát lỗi từ file nhật ký.</summary>
+        public string? Messages { get; set; }
 
         /// <summary>Một dòng văn bản, phân tách bằng tab, để ghi file.</summary>
         public string ToLine()
@@ -33,6 +35,7 @@ namespace YFaster.AutoCAD.Services
                 "msg=" + MessageCount.ToString(CultureInfo.InvariantCulture),
                 OneLine(InputJson),
                 OneLine(Error),
+                OneLine(Messages),
             });
         }
 

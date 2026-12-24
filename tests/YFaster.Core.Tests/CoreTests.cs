@@ -94,6 +94,23 @@ namespace YFaster.Core.Tests
         [InlineData("YT_KS_BANGTOADO")]
         [InlineData("YT_SN_KHOILUONG")]
         [InlineData("YT_SN_DOCDOC")]
+        [InlineData("YT_SN_LO")]
+        [InlineData("YT_SN_LUOI")]
+        [InlineData("YT_SN_TINHLAI")]
+        [InlineData("YT_SN_KLNHANH")]
+        [InlineData("YT_SN_QUANLY")]
+        [InlineData("YT_SN_CHENBANG")]
+        [InlineData("YT_SN_PHANCACH")]
+        [InlineData("YT_SN_XOALO")]
+        [InlineData("YT_SN_GOPO")]
+        [InlineData("YT_SN_HIENTHI")]
+        [InlineData("YT_SN_NHANLO")]
+        [InlineData("YT_SN_CANBANG")]
+        [InlineData("YT_SN_TOMAU")]
+        [InlineData("YT_SN_BIENMAT")]
+        [InlineData("YT_GT_COC")]
+        [InlineData("YT_GT_CONG")]
+        [InlineData("YT_GT_BANGCOC")]
         public void ExistingCommands_AreSafeForVietnameseKeyboard(string name) =>
             Assert.True(CommandNameRules.IsValid(name), string.Join("; ", CommandNameRules.Check(name)));
 

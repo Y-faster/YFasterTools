@@ -30,7 +30,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
 $bundle = Join-Path $dist 'YFaster.bundle'
-$pluginsRoot = if ($AllUsers) { Join-Path $env:ProgramData 'Autodesk\ApplicationPlugins' } else { Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins' }
+$pluginsRoot = if ($AllUsers) { Join-Path $env:ProgramFiles 'Autodesk\ApplicationPlugins' } else { Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins' }
 $installed = Join-Path $pluginsRoot 'YFaster.bundle'
 
 # Chuẩn hóa -RequireCivil3D: tách theo dấu phẩy/khoảng trắng, viết hoa, kiểm tra hợp lệ

@@ -87,7 +87,7 @@ namespace YFaster.AutoCAD.Commands
                        res.ObjectCount + " đối tượng được tính. Đơn vị theo bản vẽ (INSUNITS).",
                        headers, rows, "Tổng cộng: " + F(res.Total)))
             {
-                AcApp.ShowModalDialog(form);
+                ResultDialogs.Show(form);
             }
         }
     }

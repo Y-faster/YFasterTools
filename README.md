@@ -45,10 +45,27 @@ YFaster.sln
 | `YT_KS_SOATDIEM` | YT Civil 3D / Khảo sát | Soát điểm: trùng tên/vị trí, cao độ trống, ngoài khoảng, đột biến |
 | `YT_KS_TAOMAT` | YT Civil 3D / Khảo sát | Dựng TinSurface từ tệp hoặc COGO point, bỏ điểm trống/trùng |
 | `YT_KS_BANGTOADO` | YT Civil 3D / Khảo sát | Bảng tọa độ X (Bắc) / Y (Đông) / Z, xuất Excel |
-| `YT_SN_KHOILUONG` | YT Civil 3D / San nền | Khối lượng đào đắp lưới ô vuông (đa giác theo mẫu bảng, ô vuông, chia tam giác; ghép ô lẻ), vẽ lưới, xuất bảng thống kê chi tiết Excel |
+| `YT_SN_QUANLY` | YT Civil 3D / San nền | Bảng điều khiển San nền neo cạnh màn hình: lô, lưới, tính khối lượng, bảng, Excel, chèn bảng CAD |
+| `YT_SN_LO` | YT Civil 3D / San nền | Thêm/sửa/xóa lô (ranh, mặt thiết kế chung/riêng hoặc cốt san phẳng), lưu trong bản vẽ |
+| `YT_SN_LUOI` | YT Civil 3D / San nền | Lưới chung: mặt TN/TK, cạnh ô, góc xoay (tự động theo lô, nhập tay, theo 2 điểm), gốc; vẽ lưới cắt theo ranh lô |
+| `YT_SN_KHOILUONG` | YT Civil 3D / San nền | Khối lượng nhiều lô trên lưới chung: block ô (khối lượng ròng, đào đỏ/đắp vàng), block nút, xóa kết quả cũ, bảng tổng hợp theo lô và theo cột lưới, Excel nhiều sheet |
+| `YT_SN_TINHLAI` | YT Civil 3D / San nền | Tính lại và vẽ lại các lô đã tính khi mặt TN/TK thay đổi |
+| `YT_SN_PHANCACH` | YT Civil 3D / San nền | Đường phân cách đào đắp (h = 0) theo từng lô, lưới mịn tùy chọn, layer YT_SN_PHANCACH |
+| `YT_SN_XOALO` | YT Civil 3D / San nền | Xóa kết quả tool đã vẽ theo lô và theo loại (lưới, block ô, block nút, viền ô ghép, đường phân cách) |
+| `YT_SN_GOPO` | YT Civil 3D / San nền | Gộp ô lẻ vào ô kề cạnh bằng cách chọn block trên bản vẽ (hoặc bỏ ghép), tính lại lô |
+| `YT_SN_HIENTHI` | YT Civil 3D / San nền | Đổi tỉ lệ block ô/nút, màu chữ ô đào/đắp, màu layer cao độ nút cho block đã vẽ, không cần tính lại |
+| `YT_SN_NHANLO` | YT Civil 3D / San nền | Nhãn cao độ điểm trên ranh lô bằng MLEADER kéo được (mặc định), block nút hoặc không ghi; vẽ lại giữ vị trí nhãn đã kéo |
+| `YT_SN_CANBANG` | YT Civil 3D / San nền | Cân bằng đào đắp: tìm cốt san phẳng hoặc độ nâng mặt TK, hệ số dùng lại và đầm nén do người dùng nhập, lưu cốt vào lô |
+| `YT_SN_TOMAU` | YT Civil 3D / San nền | Tô màu (hatch) ô theo chiều cao đào đắp trung bình, kèm chú giải |
+| `YT_SN_BIENMAT` | YT Civil 3D / San nền | Vẽ biên ngoài mặt thiết kế thành polyline, tùy chọn tạo lô theo biên |
+| `YT_SN_KLNHANH` | YT Civil 3D / San nền | Cách làm v1: một ranh, lưới thẳng, mặt thiết kế hoặc mặt phẳng nghiêng, không lưu lô |
 | `YT_SN_DOCDOC` | YT Civil 3D / San nền | Độ dốc mặt thiết kế theo ô, báo ô nhỏ hơn tối thiểu / lớn hơn tối đa |
 | `YT_DIENTICH` | YT CAD / Thống kê | Tổng diện tích đường khép kín, hatch, region theo layer |
 | `YT_C3D_TUYEN` | YT Civil 3D / Giao thông | Danh sách Alignment: lý trình đầu/cuối dạng `Km1+234.56`, chiều dài |
+| `YT_GT_COC` | YT Civil 3D / Giao thông | Rải cọc Km/H/TĐ-NĐ-P-NC-TC/chi tiết/bổ sung thành Sample Line Civil 3D (style, label style từ template) cho nhiều tuyến một lần; chọn tuyến trên màn hình, hiện tuyến chưa rải |
+| `YT_GT_BANGCOC` | YT Civil 3D / Giao thông | Xuất bảng tọa độ cọc + cao độ TN/TK từ Sample Line đã chốt của nhiều tuyến: Excel sheet TỔNG HỢP + mỗi tuyến một sheet |
+| `YT_GT_CONG` | YT Civil 3D / Giao thông | Bảng yếu tố cong: α, R, chuyển tiếp, T, P, K, lý trình TĐ/P/TC/đỉnh, tọa độ đỉnh, Excel |
+| `YT_CN_THONGKE` | YT Civil 3D / Cấp nước | Thống kê Pressure Network: ống theo DN và vật liệu, phụ kiện, van, trụ cứu hỏa, đồng hồ, khối lượng hào; Excel 4 sheet (chưa thử trên Civil 3D) |
 | `YT_TONGDAI` | YT CAD / Thống kê | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Xuất Excel |
 | `YT_ABOUT` | YT CAD / Hệ thống | Thông tin phiên bản và môi trường |
 | `YT_RIBBON` | YT CAD / Hệ thống | Dựng lại các tab (khi bị mất sau khi đổi workspace) |
@@ -74,8 +91,9 @@ Yêu cầu: .NET SDK 10 (build được cả 3 target), PowerShell 7 hoặc Wind
 `YFaster.bundle\` cùng `install.cmd`, `kiem-tra.cmd`; đóng AutoCAD/Civil 3D rồi bấm đúp `install.cmd` (gỡ: `install.cmd -Uninstall`).
 Không đổi tên thư mục `YFaster.bundle`: Autoloader chỉ nạp thư mục có đuôi `.bundle`.
 
-`install.cmd` mặc định chép vào `%ProgramData%\Autodesk\ApplicationPlugins\YFaster.bundle` (mọi người dùng; tự hỏi quyền Admin khi cần),
-vì `%APPDATA%\Autodesk\ApplicationPlugins` không được AutoCAD tin cậy sẵn (SECURELOAD): máy mới sẽ bỏ qua bundle ở đó mà không báo.
+`install.cmd` mặc định chép vào `%ProgramFiles%\Autodesk\ApplicationPlugins\YFaster.bundle` (mọi người dùng; tự hỏi quyền Admin).
+AutoCAD/Civil 3D 2026 trở đi **không nạp** bundle trong `%ProgramData%\Autodesk\ApplicationPlugins` (Autodesk bỏ vị trí này vì lý do bảo mật),
+còn `%APPDATA%\Autodesk\ApplicationPlugins` không được tin cậy sẵn (SECURELOAD): máy mới sẽ bỏ qua bundle ở đó mà không báo.
 Script còn thêm thư mục bundle vào TRUSTEDPATHS, gỡ chặn file tải từ Internet, xóa bản cài cũ ở vị trí khác và in bảng kiểm tra
 các bản AutoCAD/Civil 3D trên máy. Cài riêng cho người dùng hiện tại: `install.cmd -CurrentUser`.
 Máy vẫn không nhận: bấm đúp `kiem-tra.cmd` và gửi file `%LOCALAPPDATA%\YFaster\install.log`.
