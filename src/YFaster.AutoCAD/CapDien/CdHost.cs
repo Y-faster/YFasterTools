@@ -15,7 +15,7 @@ namespace YFaster.AutoCAD.CapDien
     /// <summary>
     /// Gắn hộp thoại không modal của nhóm Cấp điện với bản vẽ đã mở nó: đóng bản vẽ thì đóng hộp thoại; thao tác chỉ chạy khi bản vẽ đó đang
     /// hiện hành; thao tác ghi và thao tác chọn trên bản vẽ chạy trong ngữ cảnh lệnh để là một nhóm Undo.
-    /// Cùng cách làm với TnHost (Thoát nước), đặt ở đây vì YFaster.AutoCAD không tham chiếu YFaster.Civil3D. Gộp khi có UiHost chung (PR 9).
+    /// Mở cửa sổ qua <see cref="UiHost"/> chung; lớp này thêm phần gắn với một bản vẽ mà UiHost chưa có.
     /// </summary>
     public sealed class CdHost
     {
@@ -125,14 +125,13 @@ namespace YFaster.AutoCAD.CapDien
             return false;
         }
 
-        /// <summary>Mở hộp thoại không modal và nhớ vào <paramref name="slot"/>.</summary>
-        public static void Track(ref Form? slot, Form form)
-        {
-            slot = form;
-            AcApp.ShowModelessDialog(form);
-        }
+        /// <summary>Mở hộp thoại không modal qua <see cref="UiHost"/> và nhớ vào <paramref name="slot"/>. Gọi sau <see cref="Reuse"/>.</summary>
+        public static void Track<T>(ref Form? slot, T form) where T : Form => slot = UiHost.ShowModeless(() => form);
 
-        /// <summary>Hiện bảng kết quả không modal; bảng cũ của cùng lệnh đóng lại (tránh chồng nhiều cửa sổ).</summary>
+        /// <summary>
+        /// Hiện bảng kết quả không modal; bảng cũ của cùng lệnh đóng lại (tránh chồng nhiều cửa sổ).
+        /// Không qua UiHost: UiHost giữ mỗi lớp form một cửa sổ, còn TableResultForm dùng chung cho nhiều lệnh.
+        /// </summary>
         public static void ShowResult(ref Form? slot, TableResultForm form)
         {
             if (slot != null && !slot.IsDisposed) slot.Close();

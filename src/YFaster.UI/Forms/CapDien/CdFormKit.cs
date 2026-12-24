@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using YFaster.Core.Export;
+using YFaster.UI.Controls;
 using YFaster.UI.Forms.ThoatNuoc;
 
 namespace YFaster.UI.Forms.CapDien
@@ -15,8 +16,8 @@ namespace YFaster.UI.Forms.CapDien
     /// </summary>
     public abstract class CdFormBase : YTFormBase
     {
-        private readonly Panel _root = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
-        private readonly Label _status = new Label { Dock = DockStyle.Bottom, AutoSize = true, MinimumSize = new Size(0, 22), Padding = new Padding(0, 4, 0, 2), Tag = "muted" };
+        private readonly Panel _root = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12, 12, 12, 4) };
+        private readonly Label _status = new Label { Dock = DockStyle.Bottom, AutoSize = true, MinimumSize = new Size(0, 22), Padding = new Padding(12, 4, 12, 4), Tag = "muted" };
 
         protected CdFormBase(string title, int width, int height)
         {
@@ -26,10 +27,9 @@ namespace YFaster.UI.Forms.CapDien
             MinimizeBox = false;
             MaximizeBox = false;
             ClientSize = new Size(width, height);
-            Padding = new Padding(12);
         }
 
-        /// <summary>Xếp các nhóm từ trên xuống, rồi hàng nút (nút đầu nằm ngoài cùng bên phải).</summary>
+        /// <summary>Xếp các nhóm từ trên xuống, rồi hàng nút (nút đầu là nút chính, Đóng ngoài cùng bên phải).</summary>
         protected void Build(IEnumerable<Control> groups, params Button[] buttons)
         {
             // Dock = Top: thêm sau nằm trên
@@ -38,12 +38,32 @@ namespace YFaster.UI.Forms.CapDien
                 if (_root.Controls.Count > 0) _root.Controls.Add(TnFormKit.Gap());
                 _root.Controls.Add(c);
             }
-            var close = new Button { Text = "Đóng", DialogResult = DialogResult.Cancel };
+            var close = new GlassButton { Text = "Đóng", DialogResult = DialogResult.Cancel };
             close.Click += (s, e) => Close();
             CancelButton = close;
             Controls.Add(_root);
             Controls.Add(_status);
-            Controls.Add(TnFormKit.ButtonBar(buttons.Concat(new[] { close }).ToArray()));
+            Controls.Add(Footer(buttons.Concat(new[] { close }).ToArray()));
+        }
+
+        /// <summary>Dải nút đáy theo giao diện chung, nút dồn về bên phải.</summary>
+        private static FooterBar Footer(Button[] buttons)
+        {
+            var bar = new FooterBar
+            {
+                Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = buttons.Length + 1, RowCount = 1,
+                Padding = new Padding(12, 8, 12, 8),
+            };
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                buttons[i].Anchor = AnchorStyles.Right;
+                buttons[i].Margin = new Padding(6, 0, 0, 0);
+                bar.Controls.Add(buttons[i], i + 1, 0);
+            }
+            return bar;
         }
 
         /// <summary>Dòng trạng thái dưới form.</summary>
@@ -56,7 +76,7 @@ namespace YFaster.UI.Forms.CapDien
 
         protected static Button Button(string text, Action click, bool primary = false)
         {
-            var b = new Button { Text = text, Tag = primary ? "primary" : null };
+            var b = new GlassButton { Text = text, Kind = primary ? GlassButtonKind.Primary : GlassButtonKind.Secondary };
             b.Click += (s, e) => click();
             return b;
         }
@@ -67,12 +87,7 @@ namespace YFaster.UI.Forms.CapDien
             var f = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top, Margin = new Padding(0, 2, 0, 0) };
             foreach (var c in items)
             {
-                if (c is Button b)
-                {
-                    b.AutoSize = true;
-                    b.MinimumSize = new Size(80, 26);
-                    b.Margin = new Padding(0, 2, 6, 2);
-                }
+                if (c is Button) c.Margin = new Padding(0, 2, 6, 2);
                 f.Controls.Add(c);
             }
             return f;
@@ -133,8 +148,8 @@ namespace YFaster.UI.Forms.CapDien
                     Text = "Các mức sau đang bằng 0:\n  •  " + string.Join("\n  •  ", zero)
                            + "\n\nChiều dài cáp sẽ thiếu phần này. Bảng kết quả sẽ ghi rõ là chưa tính dự phòng.",
                 }, 0, 0);
-                var enter = new Button { Text = "Nhập dự phòng", DialogResult = DialogResult.Cancel, Tag = "primary" };
-                var go = new Button { Text = "Tiếp tục với 0", DialogResult = DialogResult.OK };
+                var enter = new GlassButton { Text = "Nhập dự phòng", DialogResult = DialogResult.Cancel, Kind = GlassButtonKind.Primary };
+                var go = new GlassButton { Text = "Tiếp tục với 0", DialogResult = DialogResult.OK };
                 var buttons = Row(enter, go);
                 buttons.Dock = DockStyle.None;
                 buttons.Anchor = AnchorStyles.Right;
@@ -152,7 +167,7 @@ namespace YFaster.UI.Forms.CapDien
         public static bool Save(IWin32Window owner, string fileName, Func<XlsxWorkbook> build, string summary)
         {
             using (var dlg = new SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", DefaultExt = "xlsx", AddExtension = true, OverwritePrompt = true, FileName = fileName })
-                return dlg.ShowDialog(owner) == DialogResult.OK && GtExcelExport.SaveWithProgress(owner, dlg.FileName, build, summary);
+                return dlg.ShowDialog(owner) == DialogResult.OK && ExcelExport.SaveWithProgress(owner, dlg.FileName, build, summary);
         }
 
         /// <summary>Chọn và đọc sheet đầu của tệp Excel; null khi hủy hoặc lỗi (đã báo).</summary>

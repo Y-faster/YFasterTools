@@ -179,7 +179,6 @@ namespace YFaster.AutoCAD.CapDien
             var form = new TableResultForm("Chiều dài cáp", CableCalculator.FormulaNote(res) + " Nhấp đúp để phóng tới đường cáp.", CableCalculator.Headers, CableRows(res), footer)
             {
                 ExcelWorkbookFactory = () => CableCalculator.ToWorkbook(res),
-                ExportWithProgress = true,
             };
             form.Grid.FitColumn(0);
             var rh = new CdHost(doc, form);
@@ -212,7 +211,6 @@ namespace YFaster.AutoCAD.CapDien
             var form = new TableResultForm("Thống kê thiết bị điện", "Nhấp đúp để phóng tới thiết bị; \"Xuất Excel...\" ghi đủ các bảng.", DeviceSchedule.Headers, rows, footer)
             {
                 ExcelWorkbookFactory = () => DeviceSchedule.ToWorkbook(res),
-                ExportWithProgress = true,
             };
             form.Grid.FitColumn(1);
             var rh = new CdHost(doc, form);

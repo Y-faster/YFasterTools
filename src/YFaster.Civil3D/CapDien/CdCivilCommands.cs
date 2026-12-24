@@ -148,7 +148,6 @@ namespace YFaster.Civil3D.CapDien
                                            PoleTable.Headers, PoleTable.Rows(res, cu), footer)
             {
                 ExcelWorkbookFactory = () => PoleTable.ToWorkbook(res),
-                ExportWithProgress = true,
             };
             form.Grid.FitColumn(2);
             var rh = new CdHost(doc, form);
