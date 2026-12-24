@@ -191,7 +191,7 @@ namespace YFaster.UI.Forms
             // Tuyến chưa rải: chữ tình trạng nổi bật để dễ thấy tuyến còn thiếu cọc
             if (e.RowIndex >= 0 && e.ColumnIndex == ColStatus
                 && string.Equals(e.Value as string, StakeoutFormChoices.NotStaked, StringComparison.Ordinal) && e.CellStyle != null)
-                e.CellStyle.ForeColor = Color.DarkOrange;
+                e.CellStyle.ForeColor = ThemeHelper.Warn;
         }
     }
 

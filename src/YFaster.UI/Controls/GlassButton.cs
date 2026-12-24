@@ -78,9 +78,9 @@ namespace YFaster.UI.Controls
             {
                 if (_kind == GlassButtonKind.Primary)
                 {
-                    var top = _pressed ? GlassTokens.AccentBottom : (_hover ? Lighten(GlassTokens.AccentTop, 0.12F) : GlassTokens.AccentTop);
-                    var bottom = _pressed ? GlassTokens.AccentBottom : GlassTokens.AccentBottom;
-                    using (var br = new LinearGradientBrush(Rectangle.Round(r), top, bottom, LinearGradientMode.Vertical))
+                    // Màu đặc (bỏ gradient: nửa trên chỉ 4,28:1); rê chuột/nhấn thì tối đi, không nhạt đi.
+                    var fill = _pressed ? GlassTokens.AccentPressed : (_hover ? GlassTokens.AccentHover : GlassTokens.Accent);
+                    using (var br = new SolidBrush(fill))
                         g.FillPath(br, path);
                     using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255))) g.DrawPath(pen, path);
                     text = GlassTokens.AccentFore;
@@ -93,7 +93,7 @@ namespace YFaster.UI.Controls
                     if (alpha > 0)
                         using (var br = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255))) g.FillPath(br, path);
                     if (_kind == GlassButtonKind.Secondary)
-                        using (var pen = new Pen(Color.FromArgb(_hover ? 70 : 46, 255, 255, 255))) g.DrawPath(pen, path);
+                        using (var pen = new Pen(_hover ? GlassTokens.Muted : GlassTokens.InputBorder)) g.DrawPath(pen, path); // viền ≥ 3:1
                     text = GlassTokens.Fore;
                 }
 
@@ -122,11 +122,24 @@ namespace YFaster.UI.Controls
                 content = new Rectangle(x + Image.Width + gap, 0, Math.Max(0, content.Right - x - Image.Width - gap), Height);
                 flags = (flags & ~TextFormatFlags.HorizontalCenter) | TextFormatFlags.Left;
             }
-            using (var bold = new Font(Font, FontStyle.Bold))
-                TextRenderer.DrawText(g, Text, _kind == GlassButtonKind.Primary ? bold : Font, content, text, flags);
+            TextRenderer.DrawText(g, Text, _kind == GlassButtonKind.Primary ? BoldFont : Font, content, text, flags);
         }
 
-        private static Color Lighten(Color c, float amount) => Color.FromArgb(c.A,
-            (int)(c.R + (255 - c.R) * amount), (int)(c.G + (255 - c.G) * amount), (int)(c.B + (255 - c.B) * amount));
+        // Font đậm tạo một lần theo Font hiện tại (không tạo mới mỗi lần vẽ).
+        private Font? _bold;
+        private Font BoldFont => _bold ?? (_bold = new Font(Font, FontStyle.Bold));
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            _bold?.Dispose();
+            _bold = null;
+            base.OnFontChanged(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { _bold?.Dispose(); _bold = null; }
+            base.Dispose(disposing);
+        }
     }
 }

@@ -40,6 +40,23 @@ namespace YFaster.UI.Design
             g.SmoothingMode = old;
         }
 
+        /// <summary>
+        /// Vẽ backdrop từ bitmap đệm theo kích thước client (review 24/12, K1a): mỗi control con trong suốt
+        /// đều gọi lại nền của cha, vẽ gradient + vầng sáng mỗi lần rất tốn; bitmap chỉ dựng lại khi đổi cỡ.
+        /// </summary>
+        public static void PaintBackdrop(Graphics g, Rectangle client, ref Bitmap? cache)
+        {
+            if (client.Width <= 0 || client.Height <= 0) return;
+            if (cache == null || cache.Width != client.Width || cache.Height != client.Height)
+            {
+                cache?.Dispose();
+                cache = new Bitmap(client.Width, client.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (var bg = Graphics.FromImage(cache))
+                    PaintBackdrop(bg, new Rectangle(0, 0, client.Width, client.Height));
+            }
+            g.DrawImageUnscaled(cache, client.Location);
+        }
+
         private static void PaintGlow(Graphics g, Rectangle r, Color c)
         {
             using (var path = new GraphicsPath())

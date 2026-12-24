@@ -21,7 +21,15 @@ namespace YFaster.UI.Design
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            GlassRenderer.PaintBackdrop(e.Graphics, ClientRectangle);
+            GlassRenderer.PaintBackdrop(e.Graphics, ClientRectangle, ref _backdrop);
+        }
+
+        private Bitmap? _backdrop;
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { _backdrop?.Dispose(); _backdrop = null; }
+            base.Dispose(disposing);
         }
     }
 }

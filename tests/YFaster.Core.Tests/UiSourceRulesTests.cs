@@ -1,0 +1,46 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace YFaster.Core.Tests
+{
+    /// <summary>
+    /// Quy tắc mã nguồn giao diện (review giao diện 24/12): form và control bộ môn lấy màu qua token
+    /// (ThemeHelper.Fore/Muted/Ok/Warn/Danger, GlassTokens), không viết thẳng Color.Tên hay SystemColors,
+    /// vì màu hệ thống/tên màu có thể ra chữ đen trên nền tối (từng gặp 1,27:1).
+    /// </summary>
+    public class UiSourceRulesTests
+    {
+        // Được phép: trong suốt, rỗng, trắng/đen tuyệt đối (thường cho chữ trên nền màu đã đo).
+        private static readonly Regex NamedColor = new Regex(@"\bColor\.(?!FromArgb|FromName|FromKnownColor|Transparent|Empty|White\b|Black\b)[A-Z][A-Za-z]+\b");
+        private static readonly Regex SystemColor = new Regex(@"\bSystemColors\.");
+
+        private static string? UiRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Directory.Build.props"))) dir = dir.Parent;
+            return dir == null ? null : Path.Combine(dir.FullName, "src", "YFaster.UI");
+        }
+
+        [Fact]
+        public void FormsAndControls_UseTokens_NotNamedOrSystemColors()
+        {
+            var root = UiRoot();
+            Assert.False(root == null || !Directory.Exists(root), "Không tìm thấy src/YFaster.UI từ " + AppContext.BaseDirectory);
+
+            var offenders = new[] { "Forms", "Controls" }
+                .SelectMany(d => Directory.EnumerateFiles(Path.Combine(root!, d), "*.cs", SearchOption.AllDirectories))
+                // Khung xem trước bản vẽ mô phỏng màu AutoCAD/ACI, không phải màu giao diện.
+                .Where(f => !f.EndsWith("Preview.cs", StringComparison.OrdinalIgnoreCase))
+                .SelectMany(f => File.ReadAllLines(f).Select((line, i) => new { f, line, n = i + 1 }))
+                .Where(x => !x.line.TrimStart().StartsWith("//", StringComparison.Ordinal)
+                            && (NamedColor.IsMatch(x.line) || SystemColor.IsMatch(x.line)))
+                .Select(x => Path.GetFileName(x.f) + ":" + x.n + "  " + x.line.Trim())
+                .ToList();
+
+            Assert.True(offenders.Count == 0, "Dùng ThemeHelper.Fore/Muted/Ok/Warn/Danger hoặc GlassTokens thay cho:\n" + string.Join("\n", offenders));
+        }
+    }
+}

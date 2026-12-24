@@ -52,7 +52,7 @@ namespace YFaster.UI.Controls
     /// Mỗi tab có khung xem trước hoặc hình minh họa và chú thích cho từng ô nhập.
     /// Dựng bằng mã (không Designer) để host trong PaletteSet của AutoCAD.
     /// </summary>
-    public sealed class SanNenPanel : UserControl
+    public sealed class SanNenPanel : Design.GlassHost
     {
         private readonly ISanNenPanelHost _host;
         private readonly CultureInfo _cu = CultureInfo.CurrentCulture;
@@ -79,7 +79,7 @@ namespace YFaster.UI.Controls
         private readonly NumericUpDown _angle = new NumericUpDown { Minimum = -360, Maximum = 360, DecimalPlaces = 2, Increment = 5, Width = 80, Enabled = false };
         private readonly NumericUpDown _merge = new NumericUpDown { Minimum = 0, Maximum = 99, DecimalPlaces = 1, Value = 33.3m, Width = 70 };
         private readonly SitePreview _gridPreview = new SitePreview { Dock = DockStyle.Fill };
-        private readonly Label _gridCount = new Label { AutoSize = true, ForeColor = Color.DimGray };
+        private readonly Label _gridCount = new Label { AutoSize = true, Tag = "muted", ForeColor = ThemeHelper.Muted };
 
         // Tính toán
         private readonly CheckedListBox _calcLots = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
@@ -104,7 +104,7 @@ namespace YFaster.UI.Controls
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             Dock = DockStyle.Fill;
-            Font = new Font("Segoe UI", 9f);
+            Font = Design.GlassRenderer.CreateFont(Design.GlassTokens.FontSize);
             _method.Items.AddRange(new object[] { "Tam giác", "Đa giác", "Ô vuông" });
             _method.SelectedIndex = 0;
             var tabs = new TabControl { Dock = DockStyle.Fill };
@@ -119,6 +119,8 @@ namespace YFaster.UI.Controls
             Tabs = tabs;
             Controls.Add(tabs);
             Controls.Add(_status);
+            // Đồng bộ giao diện chung (Glass): palette không có form YFaster phía sau nên tự áp theme.
+            ThemeHelper.Apply(this);
         }
 
         /// <summary>Các tab (để chụp ảnh tài liệu, chọn tab từ ngoài).</summary>
@@ -433,7 +435,7 @@ namespace YFaster.UI.Controls
         {
             var l = new Label
             {
-                Text = text, Dock = DockStyle.Top, AutoSize = false, Height = 46, ForeColor = Color.DimGray,
+                Text = text, Dock = DockStyle.Top, AutoSize = false, Height = 46, Tag = "muted", ForeColor = ThemeHelper.Muted,
                 Padding = new Padding(4, 2, 4, 2),
             };
             l.SizeChanged += (s, e) =>

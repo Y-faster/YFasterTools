@@ -30,7 +30,7 @@ namespace YFaster.UI.Controls
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
             BackColor = Color.FromArgb(0x21, 0x26, 0x2E);
-            ForeColor = Color.Gainsboro;
+            ForeColor = ThemeHelper.Fore;
             MinimumSize = new Size(200, 160);
         }
 
@@ -262,7 +262,7 @@ namespace YFaster.UI.Controls
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
             BackColor = Color.FromArgb(0x21, 0x26, 0x2E);
-            ForeColor = Color.Gainsboro;
+            ForeColor = ThemeHelper.Fore;
             MinimumSize = new Size(300, 340);
         }
 

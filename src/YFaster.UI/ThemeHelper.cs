@@ -21,8 +21,20 @@ namespace YFaster.UI
         /// <summary>Theme hiện tại; mặc định tối như AutoCAD.</summary>
         public static bool IsDark { get; set; } = true;
 
-        /// <summary>Màu nhấn (xanh AutoCAD) dùng cho nút chính, dòng được chọn, icon.</summary>
-        public static Color Accent { get; } = Color.FromArgb(0x1E, 0x88, 0xE5);
+        /// <summary>Màu nhấn: cam đất KCAD khi Glass, xanh AutoCAD khi kiểu cũ. Dùng cho nút chính, icon.</summary>
+        public static Color Accent => Style == UiStyle.Glass ? Design.GlassTokens.Accent : Color.FromArgb(0x1E, 0x88, 0xE5);
+
+        // Màu theo nghĩa: form bộ môn dùng các màu này, KHÔNG viết Color.<Tên> hay SystemColors (test SourceRulesTests chặn).
+        /// <summary>Chữ chính.</summary>
+        public static Color Fore => Style == UiStyle.Glass ? Design.GlassTokens.Fore : Current.Fore;
+        /// <summary>Chữ phụ, chú thích.</summary>
+        public static Color Muted => Style == UiStyle.Glass ? Design.GlassTokens.Muted : Current.Muted;
+        /// <summary>Trạng thái đạt.</summary>
+        public static Color Ok => Style == UiStyle.Glass ? Design.GlassTokens.Ok : (IsDark ? Color.FromArgb(0x4A, 0xDE, 0x80) : Color.FromArgb(0x15, 0x80, 0x3D));
+        /// <summary>Trạng thái cảnh báo, làm một phần.</summary>
+        public static Color Warn => Style == UiStyle.Glass ? Design.GlassTokens.Warn : (IsDark ? Color.FromArgb(0xFB, 0xBF, 0x24) : Color.FromArgb(0xA1, 0x62, 0x07));
+        /// <summary>Trạng thái lỗi.</summary>
+        public static Color Danger => Style == UiStyle.Glass ? Design.GlassTokens.Danger : (IsDark ? Color.FromArgb(0xF8, 0x71, 0x71) : Color.FromArgb(0xB9, 0x1C, 0x1C));
 
         // Bảng màu tối: nền form #3B4453, nền ô/ô nhập #2B313B, chữ #F0F0F0.
         private static readonly Palette Dark = new Palette(
@@ -241,8 +253,10 @@ namespace YFaster.UI
         /// <summary>
         /// Thanh tiêu đề tối (Windows 10 1809+ / Windows 11). Bỏ qua lặng lẽ trên hệ điều hành không hỗ trợ.
         /// </summary>
-        internal static void ApplyTitleBar(Form form)
+        /// <summary>Đặt thanh tiêu đề tối/màu Glass. Trả false khi Windows không nhận màu viền (Windows 10) để form tự vẽ viền.</summary>
+        internal static bool ApplyTitleBar(Form form)
         {
+            bool border = Style != UiStyle.Glass;
             try
             {
                 int on = (IsDark || Style == UiStyle.Glass) ? 1 : 0;
@@ -257,12 +271,13 @@ namespace YFaster.UI
                     DwmSetWindowAttribute(form.Handle, 33, ref round, sizeof(int));
                     int caption = ToColorRef(Design.GlassTokens.BackdropTop); // DWMWA_CAPTION_COLOR = 35
                     DwmSetWindowAttribute(form.Handle, 35, ref caption, sizeof(int));
-                    int border = ToColorRef(Design.GlassTokens.WindowBorder); // DWMWA_BORDER_COLOR = 34
-                    DwmSetWindowAttribute(form.Handle, 34, ref border, sizeof(int));
+                    int borderColor = ToColorRef(Design.GlassTokens.WindowBorder); // DWMWA_BORDER_COLOR = 34
+                    border = DwmSetWindowAttribute(form.Handle, 34, ref borderColor, sizeof(int)) == 0;
                 }
             }
             catch (DllNotFoundException) { }
             catch (EntryPointNotFoundException) { }
+            return border;
         }
 
         /// <summary>COLORREF của Win32: 0x00BBGGRR.</summary>

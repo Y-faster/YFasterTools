@@ -45,6 +45,7 @@ namespace YFaster.UI.Design
                     break; // tự vẽ theo token
                 case DataGridView dgv:
                     ApplyGrid(dgv);
+                    SelectionBar.Attach(dgv);
                     break;
                 case LinkLabel link:
                     SetTransparent(link);
@@ -72,17 +73,20 @@ namespace YFaster.UI.Design
                 case TextBoxBase tb:
                     tb.BackColor = GlassTokens.InputBack;
                     tb.ForeColor = GlassTokens.Fore;
-                    if (tb.BorderStyle == BorderStyle.Fixed3D) tb.BorderStyle = BorderStyle.FixedSingle;
+                    // Viền gốc của TextBox không đổi màu được: bỏ viền, khung do InputFrames vẽ trên control cha.
+                    if (tb.BorderStyle != BorderStyle.None && !(tb.Parent is UpDownBase)) { tb.BorderStyle = BorderStyle.None; InputFrames.Attach(tb); }
                     break;
                 case UpDownBase ud:
                     ud.BackColor = GlassTokens.InputBack;
                     ud.ForeColor = GlassTokens.Fore;
-                    ud.BorderStyle = BorderStyle.FixedSingle;
+                    ud.BorderStyle = BorderStyle.None;
+                    InputFrames.Attach(ud);
                     break;
                 case ComboBox cb:
                     cb.BackColor = GlassTokens.InputBack;
                     cb.ForeColor = GlassTokens.Fore;
                     cb.FlatStyle = FlatStyle.Flat;
+                    InputFrames.Attach(cb);
                     break;
                 case ListBox lb:
                     lb.BackColor = GlassTokens.InputBack;
@@ -111,7 +115,12 @@ namespace YFaster.UI.Design
                     break;
                 default:
                     // Panel, TableLayoutPanel, FlowLayoutPanel, GroupBox, UserControl (palette), TabPage...
-                    if (isRoot && c is UserControl)
+                    if (c is TabPage)
+                    {
+                        // TabPage trong suốt sẽ lộ màu hệ thống (sáng) của TabControl gốc: dùng nền đặc tối.
+                        c.BackColor = GlassTokens.Plate;
+                    }
+                    else if (isRoot && c is UserControl)
                     {
                         // Palette: không có form phía sau, nên UserControl gốc phải tự có nền (GlassHost vẽ backdrop).
                         c.BackColor = GlassTokens.BackdropTop;
@@ -224,6 +233,89 @@ namespace YFaster.UI.Design
             public override Color ButtonPressedGradientEnd => GlassTokens.GridSelection;
             public override Color SeparatorDark => GlassTokens.GridLine;
             public override Color SeparatorLight => GlassTokens.BackdropTop;
+        }
+
+        /// <summary>
+        /// Khung ô nhập (review 24/12, lỗi T1): ô nhập #23272D trên thẻ kính chỉ 1,10:1 nên phải có viền ≥ 3:1,
+        /// và viền focus 2 px khi đang gõ. Vẽ trên control cha (trong lề 3 px của ô), không bọc thêm control.
+        /// </summary>
+        internal static class InputFrames
+        {
+            private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Hooked =
+                new System.Runtime.CompilerServices.ConditionalWeakTable<Control, object>();
+
+            public static void Attach(Control input)
+            {
+                if (Hooked.TryGetValue(input, out _)) return;
+                Hooked.Add(input, new object());
+                input.Enter += (s, e) => InvalidateFrame(input);
+                input.Leave += (s, e) => InvalidateFrame(input);
+                input.LocationChanged += (s, e) => input.Parent?.Invalidate();
+                input.SizeChanged += (s, e) => input.Parent?.Invalidate();
+                input.VisibleChanged += (s, e) => input.Parent?.Invalidate();
+                input.EnabledChanged += (s, e) => InvalidateFrame(input);
+                input.ParentChanged += (s, e) => HookParent(input.Parent);
+                HookParent(input.Parent);
+            }
+
+            private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Parents =
+                new System.Runtime.CompilerServices.ConditionalWeakTable<Control, object>();
+
+            private static void HookParent(Control? parent)
+            {
+                if (parent == null || Parents.TryGetValue(parent, out _)) return;
+                Parents.Add(parent, new object());
+                parent.Paint += PaintFrames;
+            }
+
+            private static void InvalidateFrame(Control input)
+            {
+                if (input.Parent == null) return;
+                var r = input.Bounds;
+                r.Inflate(4, 4);
+                input.Parent.Invalidate(r);
+            }
+
+            private static void PaintFrames(object? sender, PaintEventArgs e)
+            {
+                if (!(sender is Control parent)) return;
+                var g = e.Graphics;
+                var old = g.SmoothingMode;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                foreach (Control c in parent.Controls)
+                {
+                    if (!c.Visible || !Hooked.TryGetValue(c, out _)) continue;
+                    bool focus = c.ContainsFocus;
+                    var r = new RectangleF(c.Left - 3.5F, c.Top - 3.5F, c.Width + 6F, c.Height + 6F);
+                    using (var path = GlassRenderer.RoundRect(r, GlassRenderer.Scale(g, GlassTokens.RadiusInput)))
+                    {
+                        using (var br = new SolidBrush(c.Enabled ? GlassTokens.InputBack : GlassTokens.Plate)) g.FillPath(br, path);
+                        var color = !c.Enabled ? GlassTokens.Disabled : focus ? GlassTokens.FocusRing : GlassTokens.InputBorder;
+                        using (var pen = new Pen(color, focus ? 2F : 1F)) g.DrawPath(pen, path);
+                    }
+                }
+                g.SmoothingMode = old;
+            }
+        }
+
+        /// <summary>Vạch nhấn 3 px bên trái dòng đang chọn của bảng (nền chọn tối chỉ 1,33:1 so với dòng thường).</summary>
+        internal static class SelectionBar
+        {
+            private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView, object> Hooked =
+                new System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView, object>();
+
+            public static void Attach(DataGridView dgv)
+            {
+                if (Hooked.TryGetValue(dgv, out _)) return;
+                Hooked.Add(dgv, new object());
+                dgv.RowPostPaint += (s, e) =>
+                {
+                    if (!dgv.Rows[e.RowIndex].Selected) return;
+                    int w = GlassRenderer.Scale(e.Graphics, 3);
+                    using (var br = new SolidBrush(GlassTokens.SelectionBar))
+                        e.Graphics.FillRectangle(br, e.RowBounds.Left, e.RowBounds.Top, w, e.RowBounds.Height);
+                };
+            }
         }
     }
 }

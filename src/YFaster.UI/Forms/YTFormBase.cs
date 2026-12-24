@@ -45,16 +45,31 @@ namespace YFaster.UI.Forms
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            if (!InDesigner) ThemeHelper.ApplyTitleBar(this);
+            if (!InDesigner) _dwmBorder = ThemeHelper.ApplyTitleBar(this);
         }
+
+        private Bitmap? _backdrop;
+        // Windows 10 không nhận màu viền DWM: form #111316 cạnh vùng vẽ chỉ 1,18:1, nên tự vẽ viền 1 px.
+        private bool _dwmBorder = true;
 
         /// <summary>Kiểu Glass: vẽ nền phía sau kính (gradient + vầng sáng); control con trong suốt sẽ thấy nền này.</summary>
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             if (!InDesigner && ThemeHelper.Style == UiStyle.Glass)
-                Design.GlassRenderer.PaintBackdrop(e.Graphics, ClientRectangle);
+            {
+                Design.GlassRenderer.PaintBackdrop(e.Graphics, ClientRectangle, ref _backdrop);
+                if (!_dwmBorder && FormBorderStyle != FormBorderStyle.None)
+                    using (var pen = new Pen(Design.GlassTokens.WindowBorder))
+                        e.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+            }
             else
                 base.OnPaintBackground(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { _backdrop?.Dispose(); _backdrop = null; }
+            base.Dispose(disposing);
         }
 
         protected override void OnLoad(EventArgs e)

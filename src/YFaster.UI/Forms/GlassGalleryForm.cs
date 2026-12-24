@@ -151,7 +151,7 @@ namespace YFaster.UI.Forms
             grid.Controls.Add(Combo("YT_Ten_Coc"), 1, 5);
 
             grid.Controls.Add(Caption("Cọc chi tiết cách (m)"), 0, 6);
-            var spacing = new NumericUpDown { Value = 20, Minimum = 1, Maximum = 1000, Dock = DockStyle.Fill, Margin = new Padding(0, 3, 6, 3) };
+            var spacing = new NumericUpDown { Value = 20, Minimum = 1, Maximum = 1000, Dock = DockStyle.Fill, Margin = new Padding(4, 4, 8, 4) };
             grid.Controls.Add(spacing, 0, 7);
             var chk = new CheckBox { Text = "Xóa cọc YFaster cũ", Checked = true, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(6, 3, 0, 3) };
             grid.Controls.Add(chk, 1, 7);
@@ -178,7 +178,7 @@ namespace YFaster.UI.Forms
 
         private static ComboBox Combo(string item)
         {
-            var cb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Margin = new Padding(0, 3, 6, 3) };
+            var cb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Margin = new Padding(4, 4, 8, 4) };
             cb.Items.Add(item);
             cb.SelectedIndex = 0;
             return cb;

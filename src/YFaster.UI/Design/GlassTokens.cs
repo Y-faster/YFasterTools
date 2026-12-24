@@ -51,6 +51,15 @@ namespace YFaster.UI.Design
         public static readonly Color Accent = Color.FromArgb(0xB9, 0x52, 0x1A);
         /// <summary>Chữ cam: liên kết, viền focus (6,8:1 trên ô nhập).</summary>
         public static readonly Color AccentText = Color.FromArgb(0xF2, 0x9A, 0x5E);
+        /// <summary>Nút chính khi rê chuột / nhấn: TỐI dần để chữ trắng luôn ≥ 4,5:1 (4,9 → 5,7 → 6,9; review 24/12).</summary>
+        public static readonly Color AccentHover = Color.FromArgb(0xA8, 0x4A, 0x17);
+        public static readonly Color AccentPressed = Color.FromArgb(0x94, 0x41, 0x1A);
+        /// <summary>Viền focus bàn phím (ô nhập, nút phụ): 2 px, 7,5:1 trên kính.</summary>
+        public static readonly Color FocusRing = Color.FromArgb(0xF2, 0x9A, 0x5E);
+        /// <summary>Vạch trái 3 px đánh dấu dòng đang chọn trong bảng (nền chọn tối chỉ 1,3:1 nên cần vạch).</summary>
+        public static readonly Color SelectionBar = Color.FromArgb(0xE0, 0x77, 0x3A);
+        /// <summary>Bo góc khung ô nhập vẽ quanh TextBox/ComboBox gốc.</summary>
+        public const int RadiusInput = 4;
         public static readonly Color AccentTop = Color.FromArgb(0xC4, 0x5C, 0x22);
         public static readonly Color AccentBottom = Color.FromArgb(0xB9, 0x52, 0x1A);
         public static readonly Color AccentFore = Color.White;
@@ -81,7 +90,9 @@ namespace YFaster.UI.Design
 
         // ---- Chữ ----
         /// <summary>Plus Jakarta Sans (font KCAD) nếu máy đã cài, không thì Segoe UI Variable (Windows 11) rồi Segoe UI.</summary>
-        public static readonly string[] FontFamilies = { "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI" };
+        // Không tự dò "Plus Jakarta Sans": máy có cài và máy không cài sẽ ra hai giao diện khác nhau (review 24/12).
+        // Muốn dùng font KCAD thì phải nhúng font vào bundle rồi nạp bằng PrivateFontCollection.
+        public static readonly string[] FontFamilies = { "Segoe UI Variable Text", "Segoe UI" };
         public const float FontSize = 9F;
         public const float TitleSize = 10.5F;
         public const float CaptionSize = 8F;

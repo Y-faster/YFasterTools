@@ -56,7 +56,7 @@ namespace YFaster.UI.Forms
 
         protected void SetStatus(string text, bool error)
         {
-            StatusLabel.ForeColor = error ? Color.IndianRed : SystemColors.ControlText;
+            StatusLabel.ForeColor = error ? ThemeHelper.Danger : ThemeHelper.Fore;
             StatusLabel.Text = text ?? string.Empty;
         }
 

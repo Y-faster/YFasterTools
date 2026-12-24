@@ -212,7 +212,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
                 using (var ib = new SolidBrush(ThemeHelper.IsDark ? Color.FromArgb(0x2B, 0x31, 0x3B) : Color.White))
                     g.FillEllipse(ib, cx - pipeR * 0.8f, pipeCy - pipeR * 0.8f, 1.6f * pipeR, 1.6f * pipeR);
 
-                using (var f = new Font("Segoe UI", 8f))
+                using (var f = Design.GlassRenderer.CreateFont(Design.GlassTokens.CaptionSize))
                 using (var fb = new SolidBrush(fore))
                 using (var mb = new SolidBrush(muted))
                 using (var dim = new Pen(fore, 1))
