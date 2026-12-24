@@ -119,9 +119,9 @@ namespace YFaster.Civil3D.CapDien
                 }
                 list.Add(it);
             }
-            // Cột chép ra mang handle của cột gốc. Cột gốc đã bị xóa thì một bản sao thay chỗ nó.
+            // Cột chép ra mang handle của cột gốc. Cột gốc đã bị xóa thì chỉ block nằm đúng chỗ cũ (cắt, dán tại chỗ) được thay nó.
             var originals = new HashSet<string>(list.Where(i => i.Tag.Self == i.Ref!.Handle.ToString()).Select(i => i.Tag.Self));
-            foreach (var i in list.Where(i => !i.Carried && i.Tag.Self != i.Ref!.Handle.ToString())) i.Copy = !originals.Add(i.Tag.Self);
+            foreach (var i in list.Where(i => !i.Carried && i.Tag.Self != i.Ref!.Handle.ToString())) i.Copy = i.Moved || !originals.Add(i.Tag.Self);
             return list;
         }
 
@@ -190,7 +190,7 @@ namespace YFaster.Civil3D.CapDien
                     }
                 }
                 res.KeptMoved += here.Count(i => i.Moved);
-                int skip = PolePlanner.SkipOccupied(plan, here.Select(i => (i.Row.Station, i.Row.Offset, i.Row.Side, i.Moved || i.Tag.Placed)), input.Spacing);
+                int skip = PolePlanner.SkipOccupied(plan, here.Select(i => (i.Row.Station, i.Row.Offset, i.Row.Side, (i.Moved && !i.Tag.Manual) || i.Tag.Placed)), input.Spacing);
                 if (skip > 0) res.Notes.Add("Tuyến " + al.Name + ": bỏ " + skip + " vị trí mới vì đã có cột được giữ (cột dời tay, cột thêm tay hoặc cột cũ).");
 
                 foreach (var s in plan.Spots) items.Add(NewItem(al, s.Station, s.Offset, s.Side, At(al, s.Station, s.Offset), input, false));
@@ -301,7 +301,8 @@ namespace YFaster.Civil3D.CapDien
                     i.Tag.Station = sta;
                     i.Tag.Offset = off;
                     i.Tag.Side = SideOf(off);
-                    i.Tag.Manual = i.Tag.Placed = true; // vị trí do người dùng chọn: rải lại không xóa
+                    i.Tag.Placed = !i.Copy && (i.Tag.Placed || !i.Tag.Manual); // chỉ cột vốn thuộc hàng chuẩn mới thay vị trí chuẩn
+                    i.Tag.Manual = true; // vị trí do người dùng chọn: rải lại không xóa
                     if (i.Copy) { i.Copy = false; i.Row.Name = string.Empty; } // cột riêng, đặt tên mới
                     Settle(i, new Core.Geometry.Pt2(pos.X, pos.Y), res);
                     i.Row.Status = PoleStatus.CapNhat;
@@ -400,7 +401,8 @@ namespace YFaster.Civil3D.CapDien
                     continue;
                 }
                 var old = CdXData.ReadPole(i.Ref)!;
-                if (!i.Relocate && old.PoleName == i.Tag.PoleName && old.AlignmentName == i.Tag.AlignmentName && old.AlignmentHandle == i.Tag.AlignmentHandle) continue;
+                if (!i.Relocate && old.PoleName == i.Tag.PoleName && old.AlignmentName == i.Tag.AlignmentName && old.AlignmentHandle == i.Tag.AlignmentHandle
+                    && old.Self == i.Ref.Handle.ToString()) continue;
                 var br = Unlocked(ctx, i.Ref);
                 if (i.Relocate)
                 {

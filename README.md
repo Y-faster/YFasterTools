@@ -68,7 +68,7 @@ YFaster.sln
 | `YT_CN_THONGKE` | YT Civil 3D / Cấp nước | Thống kê Pressure Network: ống theo DN và vật liệu, phụ kiện, van, trụ cứu hỏa, đồng hồ, khối lượng hào; Excel 4 sheet |
 | `YT_CD_COT` | YT Civil 3D / Cấp điện | Rải cột đèn, cột điện theo Alignment (một bên, đối xứng, so le, dải phân cách), ngắt tại nút giao, đánh số, cập nhật khi tuyến đổi, bảng tọa độ Excel |
 | `YT_CD_CAP` | YT Civil 3D / Cấp điện | Chiều dài cáp từ polyline có dự phòng và đoạn lên xuống cột, tủ; tổng hợp theo loại, tiết diện, ống luồn, hào. Chạy được trên AutoCAD |
-| `YT_CD_GANCAP` | Gọi từ `YT_CD_CAP` | Gán hoặc xóa loại cáp riêng cho các đường được chọn |
+| `YT_CD_GANCAP` | YT Civil 3D / Cấp điện | Gán hoặc xóa loại cáp riêng cho các đường được chọn |
 | `YT_CD_THONGKE` | YT Civil 3D / Cấp điện | Thống kê cột, đèn, tủ, móng, tiếp địa, công suất theo khai báo block, kèm bảng cáp. Chạy được trên AutoCAD |
 | `YT_TONGDAI` | YT CAD / Thống kê | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Xuất Excel |
 | `YT_DEMBLOCK` | YT CAD / Thống kê | Đếm block theo tên, layer và thuộc tính, xuất Excel |

@@ -1,6 +1,6 @@
 # Checklist nghiệm thu Cấp điện đợt 1 (Civil 3D 2026)
 
-Lệnh: `YT_CD_COT` (rải cột theo tuyến), `YT_CD_CAP` (chiều dài cáp), `YT_CD_GANCAP` (gán loại cáp, gọi từ hộp thoại của `YT_CD_CAP`), `YT_CD_THONGKE` (thống kê thiết bị).
+Lệnh: `YT_CD_COT` (rải cột theo tuyến), `YT_CD_CAP` (chiều dài cáp), `YT_CD_GANCAP` (gán loại cáp, dùng chung hộp thoại với `YT_CD_CAP`), `YT_CD_THONGKE` (thống kê thiết bị).
 Đặc tả: `docs/specs/GD3-5-lenh-P1-dac-ta.md`.
 
 **Chưa thử trên phần mềm thật:** phần tính toán có test tự động; phần đọc, ghi bản vẽ mới chỉ biên dịch với Civil 3D 2026 và chưa chạy trên bản vẽ nào.
@@ -24,7 +24,8 @@ Lệnh: `YT_CD_COT` (rải cột theo tuyến), `YT_CD_CAP` (chiều dài cáp),
 | 7 | **Thêm cột...**, chọn điểm ở góc nút, rồi **Rải cột** lại | Cột thêm tay còn nguyên, số thứ tự theo lý trình | | |
 | 8 | Dời một cột 3 m → **Cập nhật theo tuyến** lần lượt với 3 lựa chọn **Cột đã dời tay** (`U` giữa các lần) | Giữ nguyên: có trong danh sách để quyết định. Nhận vị trí mới: lý trình, cách tim ghi theo chỗ mới. Đưa về tuyến: về chỗ cũ | | |
 | 9 | Sau khi **Nhận vị trí mới**, **Rải cột** lại hai lần | Cột đã nhận còn nguyên, không có cột mới sát bên, không trùng tên | | |
-| 10 | Copy một cột sang chỗ khác → **Rải cột** lại | Bản sao được giữ, có ghi chú, không bị đánh số, không làm thiếu cột trên hàng | | |
+| 10 | Copy một cột sang chỗ khác → **Rải cột** lại **hai lần** | Bản sao được giữ, có ghi chú, không bị đánh số, không làm thiếu cột trên hàng | | |
+| 10a | Copy một cột → **Cập nhật** với **Nhận vị trí mới** → **Rải cột** lại | Bản sao thành cột riêng, có tên mới; cột chuẩn bên cạnh vẫn còn | | |
 | 11 | Dời hoặc sửa đỉnh Alignment → **Cập nhật theo tuyến** | Cột về đúng lý trình và cách tim; chữ thuộc tính đi theo cột | | |
 | 12 | Rải thêm hàng thứ hai cùng bên, cách tim khác, bỏ chọn **Xóa cột cũ** | Cả hai hàng còn đủ | | |
 | 13 | Khóa layer của cột rồi rải lại | Báo tên layer bị khóa, không ghi gì vào bản vẽ | | |
