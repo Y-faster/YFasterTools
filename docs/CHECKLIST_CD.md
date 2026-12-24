@@ -16,7 +16,7 @@ Lệnh: `YT_CD_COT` (rải cột theo tuyến), `YT_CD_CAP` (chiều dài cáp),
 | # | Bước | Kết quả mong đợi | Đạt/Không | Ghi chú |
 |---|---|---|---|---|
 | 1 | Mở tab **YT Civil 3D**, panel **Cấp điện** → rải cột. Bấm **Xem trước** | Hộp thoại không khóa bản vẽ. Có bảng cột, bản vẽ không đổi | | |
-| 1a | Bấm **Chọn tuyến trên mặt bằng**, quét vài tuyến lẫn đối tượng khác, Enter; thử lại rồi nhấn Esc | Các tuyến vừa chọn được tích thêm, đối tượng khác bị bỏ qua, có dòng báo số tuyến. Esc thì danh sách không đổi | | |
+| 1a | Bấm **Chọn tuyến trên mặt bằng**, quét vài tuyến lẫn đối tượng khác, Enter; thử lại rồi nhấn Esc | Các tuyến tim vừa chọn được tích thêm; tuyến mép đường, bó vỉa và đối tượng khác bị bỏ qua, có dòng báo số tuyến. Esc thì danh sách không đổi | | |
 | 2 | Tuyến thẳng, bên trái, cách tim 8 m, bước 30 m → **Rải cột**, rồi `U` một lần | Cột nằm bên trái theo chiều lý trình tăng, tên dạng N1-T01. Bảng ghi chiều dài đoạn lẻ cuối. Một lần `U` xóa hết cột vừa rải | | |
 | 3 | Hai bên đối xứng, hai bên so le, dải phân cách; sau đó Chia đều | Trái T01, T02; phải P01, P02 đánh số riêng; giữa dùng G. Chia đều thì không còn đoạn lẻ, bước không vượt số nhập | | |
 | 4 | Tuyến có đường cong: đo khoảng cách hai cột liền nhau dọc hàng cột; nhập thêm bước riêng trong cong | Khớp cột khoảng cách trong bảng | | |
@@ -59,6 +59,8 @@ Lệnh: `YT_CD_COT` (rải cột theo tuyến), `YT_CD_CAP` (chiều dài cáp),
 ## Đã thử bản trước (lần build 51537658076)?
 
 Bản mới gộp giao diện chung và sửa thêm phần rải lại cột. Chỉ cần thử lại các bước **1, 8, 9, 10, 10a, 10b, 10c, 12, 14, 15, 16, 23, 24, 24a**. Kết quả các bước còn lại vẫn dùng được, vì phần tính toán không đổi.
+
+Đã thử bước 1–4 của bản 51547066805 thì với bản mới chỉ cần thêm **1a, 5**, rồi làm tiếp từ bước **6**.
 
 ## Giới hạn cần biết
 

@@ -52,10 +52,17 @@ namespace YFaster.Civil3D.CapDien
             var form = new CdPoleForm(data.Routes, data.Blocks, _last ?? new PoleLayoutInput());
             var host = new CdHost(doc, form);
             form.DevicesRequested += () => { if (host.EnsureActive()) CdCommands.OpenDevices(); };
+            bool picking = false;
             form.PickRoutesRequested += () =>
             {
                 form.SetStatus("Chọn các tuyến trên mặt bằng, nhấn Enter để kết thúc.");
-                host.InCommandContext(() => CdHost.RunSafe(ed, "YT_CD_COT", () => PickRoutes(doc)), names => Picked(doc, form, names));
+                if (picking) return; // bấm lại khi bản vẽ đang chờ chọn
+                picking = true;
+                host.InCommandContext(() => CdHost.RunSafe(ed, "YT_CD_COT", () => PickRoutes(doc)), r =>
+                {
+                    picking = false;
+                    Picked(doc, form, r);
+                });
             };
             form.RunRequested += (input, preview) =>
             {
@@ -75,26 +82,37 @@ namespace YFaster.Civil3D.CapDien
             CdHost.Track(ref _form, form);
         }
 
-        private static void Picked(Document doc, CdPoleForm form, List<string>? names)
+        private static void Picked(Document doc, CdPoleForm form, RoutePick? pick)
         {
-            if (names == null || form.IsDisposed) { form.SetStatus("Chưa chọn được tuyến nào."); return; }
+            if (pick == null || form.IsDisposed) { form.SetStatus("Chưa chọn được tuyến nào."); return; }
             // Đọc lại danh sách: tuyến có thể vừa được tạo sau khi mở hộp thoại
-            var now = names.Count == 0 ? null : CdHost.RunSafe(doc.Editor, "YT_CD_COT", () => CdCommands.ReadOnly(doc, Read));
+            var now = pick.Names.Count == 0 ? null : CdHost.RunSafe(doc.Editor, "YT_CD_COT", () => CdCommands.ReadOnly(doc, Read));
             if (now != null) form.SetRoutes(now.Routes);
-            int n = form.CheckRoutes(names);
-            form.SetStatus(n == 0 ? "Không có tuyến (Alignment) dùng được trong các đối tượng đã chọn." : "Đã tích " + n + " tuyến chọn trên mặt bằng.");
+            int n = form.CheckRoutes(pick.Names);
+            form.SetStatus((n == 0 ? "Không có tuyến tim (Centerline, Rail) nào trong các đối tượng đã chọn." : "Đã tích " + n + " tuyến chọn trên mặt bằng.")
+                           + (pick.Skipped > 0 ? " Bỏ qua " + pick.Skipped + " tuyến mép đường, bó vỉa hoặc loại khác; tích tay trong bảng nếu cần." : string.Empty));
             form.Activate();
         }
 
-        /// <summary>Tên các Alignment người dùng chọn; null khi hủy.</summary>
-        private static List<string>? PickRoutes(Document doc)
+        private sealed class RoutePick
+        {
+            public List<string> Names = new List<string>();
+            /// <summary>Số Alignment không phải tim tuyến (mép đường, bó vỉa, tuyến ống...).</summary>
+            public int Skipped;
+        }
+
+        /// <summary>Các tuyến tim người dùng chọn; null khi hủy. Quét vùng thường dính cả tuyến mép đường nên chỉ lấy tuyến tim.</summary>
+        private static RoutePick? PickRoutes(Document doc)
         {
             Autodesk.AutoCAD.Internal.Utils.SetFocusToDwgView();
             var r = doc.Editor.GetSelection(new PromptSelectionOptions { MessageForAdding = "\nChọn các tuyến (Alignment), Enter để xong: " });
             if (r.Status != PromptStatus.OK || r.Value == null) return null;
             using (var tr = doc.TransactionManager.StartOpenCloseTransaction())
-                return r.Value.GetObjectIds().Select(id => tr.GetObject(id, OpenMode.ForRead)).OfType<CivilDb.Alignment>()
-                    .Select(a => a.Name).Distinct(System.StringComparer.OrdinalIgnoreCase).ToList();
+            {
+                var als = r.Value.GetObjectIds().Select(id => tr.GetObject(id, OpenMode.ForRead)).OfType<CivilDb.Alignment>().ToList();
+                var names = als.Where(CdRouteLocator.IsRoute).Select(a => a.Name).ToList();
+                return new RoutePick { Names = names, Skipped = als.Count - names.Count };
+            }
         }
 
         private static void Done(Document doc, CdPoleForm form, PoleLayoutResult? res, bool preview, PoleAction action)

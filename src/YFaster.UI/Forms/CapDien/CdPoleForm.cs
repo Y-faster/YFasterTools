@@ -179,6 +179,7 @@ namespace YFaster.UI.Forms.CapDien
         public void SetRoutes(IReadOnlyList<PoleRoute> routes, IReadOnlyList<PoleTarget>? selected = null)
         {
             if (IsDisposed) return;
+            _routes.EndEdit();
             var keep = new Dictionary<string, (bool On, string From, string To)>(StringComparer.OrdinalIgnoreCase);
             if (selected == null)
                 foreach (DataGridViewRow r in _routes.Rows)
