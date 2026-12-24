@@ -8,7 +8,7 @@ Mọi lệnh dưới đây chạy trong **PowerShell 7 mở bằng "Run as admin
 
 ## 1. Vì sao cần
 
-- Autodesk không phát hành NuGet cho API Civil 3D (`AeccDbMgd.dll`, `AecBaseMgd.dll`), và giấy phép không cho
+- Autodesk không phát hành NuGet cho API Civil 3D (`AeccDbMgd.dll`, `AeccPressurePipesMgd.dll`, `AecBaseMgd.dll`), và giấy phép không cho
   đưa các DLL này lên repo public hay máy GitHub. Máy GitHub-hosted vì vậy chỉ build được `YFaster.Civil3D` **rỗng**.
 - Máy Yan có sẵn Civil 3D, nên chỉ ở đó mới biết code Civil 3D có biên dịch được với API thật của 2024 và 2025/2026 hay không.
 - Kết quả: mỗi lần push, có ngay một bundle đầy đủ để cài thử, không phải build tay.
@@ -120,7 +120,7 @@ Get-Service 'actions.runner.*' | Format-Table Name, Status, StartType
 ### 3.4. (Tùy chọn) Chỉ định thư mục DLL Civil 3D
 
 Không cần nếu Civil 3D cài ở thư mục mặc định. Nếu cài chỗ khác, đặt biến môi trường trỏ tới thư mục chứa
-`AeccDbMgd.dll` (ví dụ `D:\Autodesk\AutoCAD 2025\C3D`; `AecBaseMgd.dll` được tìm ở cùng thư mục hoặc `..\ACA\`).
+`AeccDbMgd.dll` (ví dụ `D:\Autodesk\AutoCAD 2025\C3D`; `AeccPressurePipesMgd.dll` phải ở cùng thư mục; `AecBaseMgd.dll` được tìm ở cùng thư mục hoặc `..\ACA\`).
 Cách đơn giản nhất là ghi vào file `.env` của runner rồi khởi động lại dịch vụ:
 
 ```powershell

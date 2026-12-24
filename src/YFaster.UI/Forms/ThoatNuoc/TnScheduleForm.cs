@@ -154,7 +154,7 @@ namespace YFaster.UI.Forms.ThoatNuoc
         }
 
         /// <summary>Hình minh họa mặt cắt hào: B = D ngoài + 2b, đệm, mái m.</summary>
-        private sealed class TrenchPreview : Control
+        internal sealed class TrenchPreview : Control
         {
             private double _b, _bed, _m;
             private bool _on = true;

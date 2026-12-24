@@ -260,26 +260,8 @@ namespace YFaster.Core.ThoatNuoc
 
             // Tích phân hình thang A(H) = B·H + m·H² theo các điểm lấy mẫu
             var pts = ground.Where(g => g.Distance >= -1e-6 && g.Distance <= L + 1e-6).ToList();
-            if (pts.Count < 2 || pts.Any(g => !g.Z.HasValue))
-            {
-                missing = true;
-            }
-            else
-            {
-                double vol = 0;
-                double? prevS = null, prevA = null;
-                foreach (var g in pts)
-                {
-                    double bottom = TnPipeMath.Lerp(bottomStart, bottomEnd, g.Distance, L);
-                    double h = g.Z!.Value - bottom;
-                    if (h < 0) { negative = true; h = 0; }
-                    double a = (B * h) + (t.SideSlope * h * h);
-                    if (prevS.HasValue) vol += (g.Distance - prevS.Value) * (a + prevA!.Value) / 2;
-                    prevS = g.Distance;
-                    prevA = a;
-                }
-                row.CutVolume = vol;
-            }
+            row.CutVolume = TrenchMath.CutVolume(pts, d => TnPipeMath.Lerp(bottomStart, bottomEnd, d, L), B, t.SideSlope, out negative);
+            missing = !row.CutVolume.HasValue;
 
             row.BeddingVolume = B * t.BeddingThickness * L;
             bool circular = string.IsNullOrEmpty(p.Shape) || p.Shape.IndexOf("circ", StringComparison.OrdinalIgnoreCase) >= 0;
