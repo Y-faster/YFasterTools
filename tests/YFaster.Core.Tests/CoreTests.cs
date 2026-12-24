@@ -86,6 +86,7 @@ namespace YFaster.Core.Tests
         [InlineData("YT_ABOUT")]
         [InlineData("YT_RIBBON")]
         [InlineData("YT_DANHMUC")]
+        [InlineData("YT_GIAODIEN")]
         [InlineData("YT_DIENTICH")]
         [InlineData("YT_KS_NHAPDIEM")]
         [InlineData("YT_KS_SOATDIEM")]

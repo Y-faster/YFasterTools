@@ -170,7 +170,7 @@ namespace YFaster.UI.Cad
                     it.SubItems.Add(s.Name);
                     it.SubItems.Add(PaperMatcher.Describe(s.Media) + (s.Rotate ? ", xoay 90°" : string.Empty));
                     it.SubItems.Add(s.Note);
-                    if (!s.MediaMatched) it.ForeColor = System.Drawing.Color.DarkOrange;
+                    if (!s.MediaMatched) it.ForeColor = ThemeHelper.Warn;
                     lvSheets.Items.Add(it);
                 }
             }

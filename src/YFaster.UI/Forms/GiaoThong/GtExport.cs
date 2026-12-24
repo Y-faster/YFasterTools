@@ -1,20 +1,21 @@
 using System;
-using System.Diagnostics;
 using System.Drawing;
-using System.IO;
 using System.Windows.Forms;
 using YFaster.Core.Export;
+using YFaster.UI.Controls;
+using YFaster.UI.Design;
 
 namespace YFaster.UI.Forms
 {
     /// <summary>
-    /// Cửa sổ tiến trình nhỏ cho việc dài chạy trên luồng AutoCAD (đọc bản vẽ, ghi Excel). Gọi <see cref="Step"/> giữa các bước:
+    /// Cửa sổ tiến trình nhỏ cho việc dài chạy trên luồng AutoCAD (đọc bản vẽ, rải cọc). Gọi <see cref="Step"/> giữa các bước:
     /// cửa sổ tự vẽ lại ngay, không cần vòng lặp thông điệp. Dispose để đóng.
+    /// Ghi tệp Excel thì dùng <see cref="ExcelExport"/> (chạy nền, có Hủy).
     /// </summary>
     public sealed class GtProgressDialog : YTFormBase
     {
-        private readonly Label _lbl = new Label { AutoSize = false, Location = new Point(12, 12), Size = new Size(396, 36) };
-        private readonly ProgressBar _bar = new ProgressBar { Location = new Point(12, 52), Size = new Size(396, 20), Minimum = 0, Maximum = 100 };
+        private readonly Label _lbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 0, 8) };
+        private readonly GlassProgressBar _bar = new GlassProgressBar { Dock = DockStyle.Fill, Height = 8, Margin = Padding.Empty };
 
         private GtProgressDialog(string title)
         {
@@ -22,10 +23,21 @@ namespace YFaster.UI.Forms
             FormBorderStyle = FormBorderStyle.FixedToolWindow;
             ControlBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(420, 86);
-            Controls.Add(_lbl);
-            Controls.Add(_bar);
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Padding = new Padding(12);
             KeyPreview = false;
+
+            var card = new GlassPanel { Strong = true, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(16, 14, 16, 16) };
+            var table = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, MinimumSize = new Size(380, 0) };
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            _lbl.MaximumSize = new Size(480, 0);
+            table.Controls.Add(_lbl, 0, 0);
+            table.Controls.Add(_bar, 0, 1);
+            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute, 8));
+            card.Controls.Add(table);
+            Controls.Add(card);
         }
 
         /// <summary>Hiện cửa sổ tiến trình (không modal) trên <paramref name="owner"/>.</summary>
@@ -38,20 +50,13 @@ namespace YFaster.UI.Forms
             return d;
         }
 
-        /// <summary>Cập nhật dòng chữ và phần trăm (0..100; âm = chạy liên tục không rõ phần trăm).</summary>
+        /// <summary>Cập nhật dòng chữ và phần trăm (0..100; âm = chưa rõ phần trăm).</summary>
         public void Step(string text, int percent)
         {
             if (IsDisposed) return;
             _lbl.Text = text ?? string.Empty;
-            if (percent < 0)
-            {
-                _bar.Style = ProgressBarStyle.Marquee;
-            }
-            else
-            {
-                _bar.Style = ProgressBarStyle.Continuous;
-                _bar.Value = Math.Max(0, Math.Min(100, percent));
-            }
+            _bar.Indeterminate = percent < 0;
+            if (percent >= 0) _bar.Value = Math.Max(0, Math.Min(100, percent));
             Refresh();
         }
 
@@ -63,53 +68,15 @@ namespace YFaster.UI.Forms
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData) => keyData == Keys.Escape || base.ProcessCmdKey(ref msg, keyData);
     }
 
-    /// <summary>
-    /// Xuất Excel của nhóm Giao thông (quy tắc Yan 17/12/2026): thanh tiến trình, thông báo hoàn thành, hỏi mở tệp.
-    /// Tạm riêng cho GT; khi ExportRunner chung (giao diện chung) vào main thì chuyển sang dùng nó.
-    /// </summary>
+    /// <summary>Tên cũ của nhóm Giao thông, giữ để không phải sửa nơi gọi; chuyển hết sang <see cref="ExcelExport"/>.</summary>
     public static class GtExcelExport
     {
-        /// <summary>
-        /// Tạo workbook (<paramref name="build"/>) và ghi ra <paramref name="path"/> với thanh tiến trình; xong thì báo và hỏi mở tệp.
-        /// Lỗi ghi tệp (tệp đang mở trong Excel...) báo bằng hộp thoại, trả false.
-        /// </summary>
+        /// <summary>Xem <see cref="ExcelExport.SaveWithProgress"/>. Trả true khi đã bắt đầu ghi (ghi xong sẽ báo và hỏi mở tệp).</summary>
         public static bool SaveWithProgress(IWin32Window? owner, string path, Func<XlsxWorkbook> build, string? summary = null, string title = "Xuất Excel")
-        {
-            if (build == null) throw new ArgumentNullException(nameof(build));
-            try
-            {
-                using (var p = GtProgressDialog.Start(title, owner))
-                {
-                    p.Step("Đang tạo bảng...", 30);
-                    var wb = build();
-                    p.Step("Đang ghi tệp " + Path.GetFileName(path) + "...", 70);
-                    wb.Save(path);
-                    p.Step("Xong.", 100);
-                }
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException
-                                       || ex is ArgumentException || ex is NotSupportedException)
-            {
-                MessageBox.Show(owner, "Không ghi được tệp (đường dẫn sai hoặc tệp đang mở trong Excel?):\n" + ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-            AskOpen(owner, path, summary, title);
-            return true;
-        }
+            => ExcelExport.SaveWithProgress(owner, path, build, summary, title);
 
-        /// <summary>Thông báo đã xuất xong và hỏi có mở tệp ngay không.</summary>
+        /// <summary>Thông báo đã xuất xong và hỏi có mở tệp ngay không (cùng hộp thoại với ExportRunner).</summary>
         public static void AskOpen(IWin32Window? owner, string path, string? summary = null, string title = "Xuất Excel")
-        {
-            string msg = "Đã xuất xong" + (string.IsNullOrWhiteSpace(summary) ? "." : ": " + summary) + "\n" + path + "\n\nMở tệp ngay?";
-            if (MessageBox.Show(owner, msg, title, MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
-            try
-            {
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is FileNotFoundException)
-            {
-                MessageBox.Show(owner, "Không mở được tệp: " + ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
+            => new ExportDoneForm(title, path, summary ?? string.Empty, TimeSpan.Zero).Show(owner);
     }
 }

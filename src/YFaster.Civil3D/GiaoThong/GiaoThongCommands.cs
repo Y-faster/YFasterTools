@@ -433,7 +433,7 @@ namespace YFaster.Civil3D.GiaoThong
                     string summary = res.Alignments.Count + " tuyến, " + res.StakeCount + " cọc";
                     if (!GtExcelExport.SaveWithProgress(Owner, path, () => StakeTable.ToWorkbook(res.Alignments), summary, "Xuất bảng tọa độ cọc"))
                         return null;
-                    return "Đã xuất " + summary + ": " + path;
+                    return "Đang ghi " + summary + " ra " + path + " (xong sẽ hỏi mở tệp).";
                 }, done);
             }
 
