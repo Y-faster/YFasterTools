@@ -297,6 +297,17 @@ namespace YFaster.UI.Controls
 
         private string N(double v) => v.ToString("F" + _decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 
+        /// <summary>Chiều cao cần để vẽ hết hình minh họa và chú giải (điểm cuối ≈ y 340 đơn vị 96 dpi, nhân theo DPI màn hình).</summary>
+        public int ContentHeight
+        {
+            get
+            {
+                float k = 1f;
+                try { using (var g = CreateGraphics()) k = Math.Max(1f, g.DpiY / 96f); } catch (Exception) { /* chưa có handle */ }
+                return (int)Math.Ceiling(350 * k);
+            }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;

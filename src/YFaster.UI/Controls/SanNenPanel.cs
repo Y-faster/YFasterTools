@@ -319,7 +319,7 @@ namespace YFaster.UI.Controls
                 ("Cân bằng…", "YT_SN_CANBANG: tìm cốt san phẳng hoặc độ nâng mặt TK để đất đào dùng lại vừa đủ đắp (hệ số do bạn nhập).", () => _host.SendCommand("YT_SN_CANBANG\n")),
                 ("Tô màu ô…", "YT_SN_TOMAU: hatch ô theo chiều cao đào đắp (đào đỏ, đắp xanh, đậm dần) kèm chú giải.", () => _host.SendCommand("YT_SN_TOMAU\n")),
                 ("Biên mặt TK…", "YT_SN_BIENMAT: vẽ biên ngoài mặt thiết kế thành polyline, có thể tạo lô theo biên này.", () => _host.SendCommand("YT_SN_BIENMAT\n")));
-            // Thẻ dài hơn palette: hình minh họa (Dock Fill) giữ tối thiểu 230 px, phần thiếu thì thẻ cuộn.
+            // Thẻ dài hơn palette: hình minh họa (Dock Fill) luôn đủ cao để hiện hết chú giải, phần thiếu thì thẻ cuộn.
             bool sizing = false;
             page.Layout += (s, e) =>
             {
@@ -327,7 +327,7 @@ namespace YFaster.UI.Controls
                 sizing = true;
                 try
                 {
-                    int need = bar.Height + bar2.Height + opts.Height + _calcLots.Height + 230;
+                    int need = page.Padding.Vertical + bar.Height + bar2.Height + opts.Height + _calcLots.Height + _legend.ContentHeight;
                     if (page.AutoScrollMinSize.Height != need) page.AutoScrollMinSize = new Size(0, need);
                 }
                 finally { sizing = false; }
