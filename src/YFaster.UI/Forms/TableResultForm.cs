@@ -55,7 +55,7 @@ namespace YFaster.UI.Forms
             if (_tabs == null)
             {
                 var parent = resultGrid.Parent as TableLayoutPanel;
-                _tabs = new TabControl { Dock = DockStyle.Fill, Margin = resultGrid.Margin };
+                _tabs = new YFaster.UI.Controls.GlassTabControl { Dock = DockStyle.Fill, Margin = resultGrid.Margin };
                 var first = new TabPage(string.IsNullOrWhiteSpace(firstTabTitle) ? "Bảng 1" : firstTabTitle);
                 if (parent != null)
                 {

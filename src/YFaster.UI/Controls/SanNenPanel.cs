@@ -67,7 +67,12 @@ namespace YFaster.UI.Controls
         private readonly Timer _previewTimer = new Timer { Interval = 250 };
 
         // Lô đất
-        private readonly ListView _lots = new ListView { View = View.Details, FullRowSelect = true, HideSelection = false, Dock = DockStyle.Fill, MultiSelect = false };
+        private readonly DataGridView _lots = new DataGridView
+        {
+            Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
+            RowHeadersVisible = false, MultiSelect = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+        };
         private readonly SitePreview _lotPreview = new SitePreview { Dock = DockStyle.Fill, ShowGrid = false };
 
         // Lưới
@@ -98,7 +103,7 @@ namespace YFaster.UI.Controls
             AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
         };
 
-        private readonly Label _status = new Label { Dock = DockStyle.Bottom, Height = 34, AutoEllipsis = true, Padding = new Padding(4, 2, 4, 2) };
+        private readonly Label _status = new Label { Dock = DockStyle.Bottom, Height = 30, AutoEllipsis = true, Padding = new Padding(8, 6, 8, 2), Tag = "muted" };
 
         public SanNenPanel(ISanNenPanelHost host)
         {
@@ -107,18 +112,20 @@ namespace YFaster.UI.Controls
             Font = Design.GlassRenderer.CreateFont(Design.GlassTokens.FontSize);
             _method.Items.AddRange(new object[] { "Tam giác", "Đa giác", "Ô vuông" });
             _method.SelectedIndex = 0;
-            var tabs = new TabControl { Dock = DockStyle.Fill };
+            var tabs = new GlassTabControl { Dock = DockStyle.Fill };
             _previewTimer.Tick += (s, e) => { _previewTimer.Stop(); Safe(UpdateGridPreview); };
             tabs.TabPages.Add(LotsTab());
             tabs.TabPages.Add(_gridPage = GridTab());
             tabs.TabPages.Add(CalcTab());
             tabs.TabPages.Add(DisplayTab());
             tabs.TabPages.Add(TableTab());
-            foreach (TabPage tp in tabs.TabPages) tp.AutoScroll = true;
+            foreach (TabPage tp in tabs.TabPages) { tp.AutoScroll = true; tp.Padding = new Padding(8, 0, 8, 4); }
             tabs.SelectedIndexChanged += (s, e) => { if (tabs.SelectedTab == _gridPage) SchedulePreview(); };
             Tabs = tabs;
             Controls.Add(tabs);
             Controls.Add(_status);
+            // Thanh trạng thái: đường phân cách mảnh phía trên (như FooterBar).
+            _status.Paint += (s, e) => { using (var pen = new Pen(Design.GlassTokens.FooterBorder)) e.Graphics.DrawLine(pen, 0, 0, _status.Width, 0); };
             // Đồng bộ giao diện chung (Glass): palette không có form YFaster phía sau nên tự áp theme.
             ThemeHelper.Apply(this);
         }
@@ -164,13 +171,21 @@ namespace YFaster.UI.Controls
         private TabPage LotsTab()
         {
             var page = new TabPage("Lô đất");
-            _lots.Columns.Add("Lô", 70);
-            _lots.Columns.Add("Mặt TK", 90);
-            _lots.Columns.Add("V đắp (m³)", 80, HorizontalAlignment.Right);
-            _lots.Columns.Add("V đào (m³)", 80, HorizontalAlignment.Right);
-            _lots.Columns.Add("Trạng thái", 80);
-            _lots.SelectedIndexChanged += (s, e) => _lotPreview.SelectedLot = _lots.SelectedItems.Count > 0 ? _lots.SelectedItems[0].Text : null;
-            _lots.DoubleClick += (s, e) => { var n = SelectedLot(); if (n != null) _host.ZoomLot(n); };
+            void Col(string name, float weight, bool right)
+            {
+                int i = _lots.Columns.Add(name, name);
+                var col = _lots.Columns[i];
+                col.FillWeight = weight;
+                col.SortMode = DataGridViewColumnSortMode.NotSortable;
+                if (right) col.DefaultCellStyle.Alignment = col.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight;
+            }
+            Col("Lô", 70, false);
+            Col("Mặt TK", 90, false);
+            Col("V đắp (m³)", 80, true);
+            Col("V đào (m³)", 80, true);
+            Col("Trạng thái", 80, false);
+            _lots.SelectionChanged += (s, e) => _lotPreview.SelectedLot = LotNameAtSelection();
+            _lots.CellDoubleClick += (s, e) => { if (e.RowIndex < 0) return; var n = SelectedLot(); if (n != null) _host.ZoomLot(n); };
             _tip.SetToolTip(_lots, "Danh sách lô lưu trong bản vẽ. Nhấp đúp để phóng tới lô.\nMặt TK: \"Chung\" = mặt thiết kế chung (tab Lưới); tên mặt = mặt riêng; \"Cốt\" = cốt san phẳng.");
 
             var bar = Buttons(
@@ -296,7 +311,7 @@ namespace YFaster.UI.Controls
                 ("Bỏ chọn", "Bỏ tích mọi lô.", () => CheckAll(false)));
             _calcLots.Dock = DockStyle.Top;
             _calcLots.Height = 90;
-            var bar2 = Buttons(
+            var bar2 = Buttons(false,
                 ("Đường phân cách", "YT_SN_PHANCACH: vẽ đường h = 0 (ranh giới đào và đắp) trong các lô, layer YT_SN_PHANCACH (màu tím).", () => _host.SendCommand("YT_SN_PHANCACH\n")),
                 ("Gộp ô…", "YT_SN_GOPO: chọn block ô lẻ rồi block ô kề cạnh trên bản vẽ; tool lưu ghép tay và tính lại lô.", () => _host.SendCommand("YT_SN_GOPO\n")),
                 ("Xóa kết quả…", "YT_SN_XOALO: xóa lưới, block ô, block nút, viền ô ghép, đường phân cách hoặc nhãn ranh của lô (lô vẫn giữ).", () => _host.SendCommand("YT_SN_XOALO\n")),
@@ -304,6 +319,19 @@ namespace YFaster.UI.Controls
                 ("Cân bằng…", "YT_SN_CANBANG: tìm cốt san phẳng hoặc độ nâng mặt TK để đất đào dùng lại vừa đủ đắp (hệ số do bạn nhập).", () => _host.SendCommand("YT_SN_CANBANG\n")),
                 ("Tô màu ô…", "YT_SN_TOMAU: hatch ô theo chiều cao đào đắp (đào đỏ, đắp xanh, đậm dần) kèm chú giải.", () => _host.SendCommand("YT_SN_TOMAU\n")),
                 ("Biên mặt TK…", "YT_SN_BIENMAT: vẽ biên ngoài mặt thiết kế thành polyline, có thể tạo lô theo biên này.", () => _host.SendCommand("YT_SN_BIENMAT\n")));
+            // Thẻ dài hơn palette: hình minh họa (Dock Fill) giữ tối thiểu 230 px, phần thiếu thì thẻ cuộn.
+            bool sizing = false;
+            page.Layout += (s, e) =>
+            {
+                if (sizing) return;
+                sizing = true;
+                try
+                {
+                    int need = bar.Height + bar2.Height + opts.Height + _calcLots.Height + 230;
+                    if (page.AutoScrollMinSize.Height != need) page.AutoScrollMinSize = new Size(0, need);
+                }
+                finally { sizing = false; }
+            };
             page.Controls.Add(_legend);
             page.Controls.Add(_calcLots);
             page.Controls.Add(opts);
@@ -337,8 +365,8 @@ namespace YFaster.UI.Controls
                 if (swatch)
                 {
                     var cell = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), Anchor = AnchorStyles.Left };
-                    var sw = new Panel { Width = 40, Height = 18, BackColor = AciColor((int)c.Value), BorderStyle = BorderStyle.FixedSingle, Cursor = Cursors.Hand, Margin = new Padding(3, 5, 3, 3) };
-                    var pick = new Button { Text = "Chọn màu…", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+                    var sw = new Panel { Width = 40, Height = 18, BackColor = AciColor((int)c.Value), BorderStyle = BorderStyle.FixedSingle, Cursor = Cursors.Hand, Margin = new Padding(4, 7, 4, 4), Tag = "swatch" };
+                    var pick = new GlassButton { Text = "Chọn màu…", Margin = new Padding(4, 2, 4, 2) };
                     c.ValueChanged += (s, e) => sw.BackColor = AciColor((int)c.Value);
                     void Pick()
                     {
@@ -417,12 +445,21 @@ namespace YFaster.UI.Controls
 
         // ---------------- Tiện ích dựng giao diện ----------------
 
-        private FlowLayoutPanel Buttons(params (string Text, string Tip, Action Click)[] items)
+        private FlowLayoutPanel Buttons(params (string Text, string Tip, Action Click)[] items) => Buttons(true, items);
+
+        /// <summary>Hàng nút; <paramref name="primaryFirst"/>: nút đầu là thao tác chính của thẻ (nút cam).</summary>
+        private FlowLayoutPanel Buttons(bool primaryFirst, params (string Text, string Tip, Action Click)[] items)
         {
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(2) };
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 8, 0, 4) };
+            bool first = true;
             foreach (var (text, tip, click) in items)
             {
-                var b = new Button { Text = text, AutoSize = true, MinimumSize = new Size(64, 26) };
+                var b = new GlassButton
+                {
+                    Text = text, MinimumSize = new Size(64, Design.GlassTokens.ButtonHeight), Margin = new Padding(0, 0, 8, 4),
+                    Kind = first && primaryFirst ? GlassButtonKind.Primary : GlassButtonKind.Secondary,
+                };
+                first = false;
                 b.Click += (s, e) => Safe(click);
                 _tip.SetToolTip(b, tip);
                 bar.Controls.Add(b);
@@ -493,20 +530,18 @@ namespace YFaster.UI.Controls
         {
             var checkedNames = new HashSet<string>(_calcLots.CheckedItems.Cast<object>().Select(o => o.ToString() ?? string.Empty), StringComparer.OrdinalIgnoreCase);
             bool first = _calcLots.Items.Count == 0;
-            _lots.Items.Clear();
+            _lots.Rows.Clear();
             _calcLots.Items.Clear();
             if (_site == null) return;
             foreach (var l in _site.Lots)
             {
                 string design = l.DesignElevation.HasValue ? "Cốt " + l.DesignElevation.Value.ToString("0.00", _cu)
                     : string.IsNullOrWhiteSpace(l.DesignSurfaceName) ? "Chung" : l.DesignSurfaceName!;
-                _lots.Items.Add(new ListViewItem(new[]
-                {
+                _lots.Rows.Add(
                     l.Name, design,
                     l.LastResult == null ? string.Empty : l.LastResult.Fill.ToString("N2", _cu),
                     l.LastResult == null ? string.Empty : l.LastResult.Cut.ToString("N2", _cu),
-                    l.LastResult == null ? "Chưa tính" : "Đã tính",
-                }));
+                    l.LastResult == null ? "Chưa tính" : "Đã tính");
                 _calcLots.Items.Add(l.Name, first || checkedNames.Contains(l.Name));
             }
             _method.SelectedIndex = _site.Method == GridVolumeMethod.DaGiac ? 1 : _site.Method == GridVolumeMethod.OVuong ? 2 : 0;
@@ -606,10 +641,14 @@ namespace YFaster.UI.Controls
             RefreshSite();
         }
 
+        private string? LotNameAtSelection()
+            => _lots.SelectedRows.Count > 0 ? _lots.SelectedRows[0].Cells[0].Value as string : null;
+
         private string? SelectedLot()
         {
-            if (_lots.SelectedItems.Count == 0) { SetStatus("Chọn một lô trong danh sách."); return null; }
-            return _lots.SelectedItems[0].Text;
+            var name = LotNameAtSelection();
+            if (name == null) SetStatus("Chọn một lô trong danh sách.");
+            return name;
         }
 
         private void DeleteSelected()

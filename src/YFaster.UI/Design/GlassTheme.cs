@@ -42,6 +42,7 @@ namespace YFaster.UI.Design
         private static void ApplyOne(Control c, bool isRoot)
         {
             string tag = c.Tag as string ?? string.Empty;
+            if (tag == "swatch") return; // ô màu mẫu (ACI): giữ nguyên màu dữ liệu
 
             switch (c)
             {
@@ -99,19 +100,21 @@ namespace YFaster.UI.Design
                     tb.BackColor = GlassTokens.InputBack;
                     tb.ForeColor = GlassTokens.Fore;
                     // Viền gốc của TextBox không đổi màu được: bỏ viền, khung do InputFrames vẽ trên control cha.
-                    if (tb.BorderStyle != BorderStyle.None && !(tb.Parent is UpDownBase)) { tb.BorderStyle = BorderStyle.None; InputFrames.Attach(tb); }
+                    if (tb.BorderStyle != BorderStyle.None && !(tb.Parent is UpDownBase)) { tb.BorderStyle = BorderStyle.None; InputFrames.Attach(tb); EnsureFrameMargin(tb); }
                     break;
                 case UpDownBase ud:
                     ud.BackColor = GlassTokens.InputBack;
                     ud.ForeColor = GlassTokens.Fore;
                     ud.BorderStyle = BorderStyle.None;
                     InputFrames.Attach(ud);
+                    EnsureFrameMargin(ud);
                     break;
                 case ComboBox cb:
                     cb.BackColor = GlassTokens.InputBack;
                     cb.ForeColor = GlassTokens.Fore;
                     cb.FlatStyle = FlatStyle.Flat;
                     InputFrames.Attach(cb);
+                    EnsureFrameMargin(cb);
                     break;
                 case ListBox lb:
                     lb.BackColor = GlassTokens.InputBack;
@@ -161,6 +164,13 @@ namespace YFaster.UI.Design
             }
 
             foreach (Control child in c.Controls) ApplyOne(child, isRoot: false);
+        }
+
+        /// <summary>Khung ô nhập vẽ lấn ra ngoài 4 px: lề tối thiểu 4 để hai khung kề nhau không chạm.</summary>
+        private static void EnsureFrameMargin(Control c)
+        {
+            var m = c.Margin;
+            c.Margin = new Padding(Math.Max(4, m.Left), Math.Max(4, m.Top), Math.Max(4, m.Right), Math.Max(4, m.Bottom));
         }
 
         /// <summary>Đặt nền trong suốt; control không hỗ trợ thì dùng màu nền kính đặc.</summary>
