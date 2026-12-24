@@ -61,7 +61,15 @@ namespace YFaster.AutoCAD.CadTools
                     || (kr.Status == Autodesk.AutoCAD.EditorInput.PromptStatus.OK && kr.StringResult == "Co"))
                 {
                     if (!TextTemplateCommands.BuildTemplate(doc, settings)) return;
-                    read = ServiceRunner.Run(new TitleBlockReadService(), new TitleBlockReadInput { NameFilter = settings.TitleBlockNames, TextTemplates = settings.TextTemplates });
+                    try
+                    {
+                        read = ServiceRunner.Run(new TitleBlockReadService(), new TitleBlockReadInput { NameFilter = settings.TitleBlockNames, TextTemplates = settings.TextTemplates });
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Log.Error("YT_KHUNGTEN: không đọc được khung tên", ex);
+                        return;
+                    }
                 }
             }
 
@@ -82,18 +90,9 @@ namespace YFaster.AutoCAD.CadTools
             {
                 // Ghi từ form (modal): ServiceRunner tự khóa document. Mọi lần bấm Ghi đều nằm trong lệnh YT_KHUNGTEN
                 // nên một lần U sau khi đóng form hoàn tác toàn bộ các lần ghi của phiên này.
-                var textTags = read.Sheets.ToDictionary(x => x.Handle,
-                    x => new HashSet<string>(x.TextFields ?? new List<string>(), StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
                 form.ApplyChanges = changes =>
                 {
-                    bool IsText(AttributeChange c) => textTags.TryGetValue(c.Handle ?? string.Empty, out var t) && t.Contains(c.Tag ?? string.Empty);
-                    var attChanges = changes.Where(c => !IsText(c)).ToList();
-                    var txtChanges = changes.Where(IsText).ToList();
-                    var total = new TitleBlockWriteResult();
-                    if (attChanges.Count > 0)
-                        Merge(total, ServiceRunner.RunDetailed(new TitleBlockWriteService(), new TitleBlockWriteInput { Changes = attChanges }).Result);
-                    if (txtChanges.Count > 0)
-                        Merge(total, ServiceRunner.RunDetailed(new TitleBlockTextWriteService(), new TitleBlockWriteInput { Changes = txtChanges }).Result);
+                    var total = ServiceRunner.RunDetailed(new TitleBlockWriteService(), new TitleBlockWriteInput { Changes = changes }).Result;
                     ed.Regen();
                     string msg = "Đã ghi " + total.Updated + " ô/thuộc tính trên " + total.Sheets + " khung tên.";
                     if (total.Skipped.Count > 0) msg += " Bỏ qua " + total.Skipped.Count + ": " + string.Join("; ", total.Skipped.Take(5));
@@ -102,14 +101,6 @@ namespace YFaster.AutoCAD.CadTools
                 };
                 AcApp.ShowModalDialog(form);
             }
-        }
-
-        private static void Merge(TitleBlockWriteResult total, TitleBlockWriteResult part)
-        {
-            total.Updated += part.Updated;
-            total.Sheets += part.Sheets; // khung có cả thuộc tính và ô chữ có thể đếm 2 lần: chỉ dùng để báo
-            total.Skipped.AddRange(part.Skipped);
-            total.SkippedChanges.AddRange(part.SkippedChanges);
         }
     }
 
@@ -127,7 +118,8 @@ namespace YFaster.AutoCAD.CadTools
             if (templates != null && templates.Count > 0)
             {
                 var byHandle = sheets.ToDictionary(x => x.Handle, StringComparer.OrdinalIgnoreCase);
-                foreach (var f in TextFieldReader.Find(ctx.Transaction, ctx.Database, templates, input.IncludeModel, input.IncludeLayouts))
+                var warnings = new List<string>();
+                foreach (var f in TextFieldReader.Find(ctx.Transaction, ctx.Database, templates, input.IncludeModel, input.IncludeLayouts, warnings))
                 {
                     var ts = TextFieldReader.ToSheet(ctx.Transaction, f);
                     if (byHandle.TryGetValue(ts.Handle, out var existing))
@@ -146,6 +138,7 @@ namespace YFaster.AutoCAD.CadTools
                         byHandle[ts.Handle] = ts;
                     }
                 }
+                foreach (var w in warnings) context.Warn(w);
                 sheets = TitleBlockTable.OrderSheets(sheets, SheetOrder.Rows);
             }
             return new TitleBlockReadResult
@@ -276,6 +269,7 @@ namespace YFaster.AutoCAD.CadTools
             var db = ctx.Database;
             var result = new TitleBlockWriteResult();
             var touched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var cells = new TextCellWriter(tr, db, CadSettings.Load().TextTemplates, context, result, touched);
 
             foreach (var byHandle in (input.Changes ?? new List<AttributeChange>()).GroupBy(c => c.Handle ?? string.Empty, StringComparer.OrdinalIgnoreCase))
             {
@@ -305,6 +299,8 @@ namespace YFaster.AutoCAD.CadTools
                 {
                     if (!refs.TryGetValue(c.Tag ?? string.Empty, out var aid))
                     {
+                        // Không phải thuộc tính: có thể là ô chữ gõ đè lên khung (mẫu YT_KHUNGTEN_MAU)
+                        if (cells.TryWrite(c)) continue;
                         Skip(result, c, "không có thẻ (hoặc thẻ hằng)");
                         continue;
                     }
@@ -315,7 +311,22 @@ namespace YFaster.AutoCAD.CadTools
                         continue;
                     }
                     string value = c.Value ?? string.Empty;
-                    if (string.Equals(CadBlockReader.AttributeText(ar), value, StringComparison.Ordinal)) continue;
+                    if (MTextContents.SameText(CadBlockReader.AttributeText(ar), value)) continue;
+                    if (ar.HasFields)
+                    {
+                        Skip(result, c, "thuộc tính là field, sửa ở nguồn của field");
+                        continue;
+                    }
+                    string? contents = null;
+                    if (ar.IsMTextAttribute)
+                    {
+                        using (var mt = ar.MTextAttribute) contents = MTextContents.ReplaceText(mt.Contents, value);
+                        if (contents == null)
+                        {
+                            Skip(result, c, "chữ có nhiều định dạng, cần sửa tay");
+                            continue;
+                        }
+                    }
                     if (context.DryRun) { result.Updated++; touched.Add(c.Handle!); continue; }
 
                     ar.UpgradeOpen();
@@ -323,7 +334,7 @@ namespace YFaster.AutoCAD.CadTools
                     {
                         using (var mt = ar.MTextAttribute)
                         {
-                            mt.Contents = EscapeMText(value);
+                            mt.Contents = contents;
                             ar.MTextAttribute = mt;
                         }
                         ar.UpdateMTextAttribute();
@@ -341,18 +352,13 @@ namespace YFaster.AutoCAD.CadTools
             return result;
         }
 
-        private static void Skip(TitleBlockWriteResult result, AttributeChange c, string reason)
+        internal static void Skip(TitleBlockWriteResult result, AttributeChange c, string reason)
         {
             result.Skipped.Add(c.Handle + ":" + c.Tag + " " + reason);
             result.SkippedChanges.Add(c);
         }
 
-        /// <summary>Chữ thường → nội dung MText: thoát \ { } để không bị hiểu là mã định dạng, xuống dòng → \P.</summary>
-        internal static string EscapeMText(string value) =>
-            value.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}")
-                 .Replace("\r\n", "\\P").Replace("\n", "\\P");
-
-        private static bool IsOnLockedLayer(Transaction tr, Entity ent)
+        internal static bool IsOnLockedLayer(Transaction tr, Entity ent)
         {
             var ltr = (LayerTableRecord)tr.GetObject(ent.LayerId, OpenMode.ForRead);
             return ltr.IsLocked;

@@ -109,7 +109,7 @@ namespace YFaster.AutoCAD.CadTools
                     }
                 }
             }
-            MediaCache[device ?? string.Empty] = list;
+            if (list.Count > 0) MediaCache[device ?? string.Empty] = list;
             return list;
         }
 
@@ -185,7 +185,7 @@ namespace YFaster.AutoCAD.CadTools
             var frames = new List<(BlockReference Br, string Name, DrawingSpace Space)>();
             if (input.FrameHandles != null && input.FrameHandles.Count > 0)
             {
-                foreach (var h in input.FrameHandles)
+                foreach (var h in input.FrameHandles.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var id = Infrastructure.DrawingHelpers.FromHandle(db, h, "khung tên");
                     if (!(tr.GetObject(id, OpenMode.ForRead) is BlockReference br) || !spaceByBtr.TryGetValue(br.OwnerId, out var sp))
@@ -216,9 +216,10 @@ namespace YFaster.AutoCAD.CadTools
 
             // Ô chữ của khung XREF (mẫu YT_KHUNGTEN_MAU) dùng được trong mẫu tên tệp {TT:TEN_O}
             var cells = new Dictionary<string, Dictionary<string, TextCandidate>>(StringComparer.OrdinalIgnoreCase);
+            var cellWarnings = new List<string>();
             try
             {
-                foreach (var f in TextFieldReader.Find(tr, db, CadSettings.Load().TextTemplates))
+                foreach (var f in TextFieldReader.Find(tr, db, CadSettings.Load().TextTemplates, warnings: cellWarnings))
                     cells[f.Frame.Handle.ToString()] = f.Cells;
             }
             catch (Exception) { /* không có mẫu ô chữ: bỏ qua */ }
@@ -257,6 +258,8 @@ namespace YFaster.AutoCAD.CadTools
                     job.Note = "Kích thước khung " + Math.Round(w, 2) + " × " + Math.Round(h, 2) + " không khớp khổ nào, in vừa khổ mặc định.";
                 }
                 if (skewed) job.Note = (job.Note + " Khung xoay lệch, vùng in là khung bao ngoài.").Trim();
+                string? cellWarning = cellWarnings.FirstOrDefault(x => x.StartsWith("Khung \"" + f.Name + "\":", StringComparison.OrdinalIgnoreCase));
+                if (cellWarning != null && !cells.ContainsKey(job.Key)) job.Note = (job.Note + " " + cellWarning).Trim();
                 jobs.Add(job);
                 jobSpace[job] = f.Space;
             }

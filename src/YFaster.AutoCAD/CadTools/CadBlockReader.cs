@@ -155,7 +155,8 @@ namespace YFaster.AutoCAD.CadTools
 
         /// <summary>
         /// Viền khung giấy: hình chữ nhật (polyline kín 4 đỉnh, cạnh song song trục) lớn nhất trong định nghĩa block/XREF
-        /// (xét cả block lồng 2 cấp), hệ tọa độ định nghĩa. Null nếu không có hình nào chiếm ít nhất 1/4 khung bao.
+        /// (xét cả block lồng 2 cấp), hệ tọa độ định nghĩa. Null nếu không có hình nào chiếm
+        /// 95 % khung bao, hoặc 25 % và đúng tỉ lệ khổ giấy ISO.
         /// Dùng để bỏ phần thò ra ngoài khung (ghi chú, logo, đường cắt giấy) khi in theo khung.
         /// </summary>
         public static Extents3d? FrameRectangle(Transaction tr, BlockTableRecord def, Extents3d? all)
@@ -166,7 +167,12 @@ namespace YFaster.AutoCAD.CadTools
             if (best == null || all == null) return best;
             var a = all.Value;
             double allArea = (a.MaxPoint.X - a.MinPoint.X) * (a.MaxPoint.Y - a.MinPoint.Y);
-            return bestArea >= 0.25 * allArea ? best : null;
+            if (bestArea >= 0.95 * allArea) return best;
+            // Hình chiếm ít hơn chỉ nhận khi có tỉ lệ khổ giấy ISO (1:√2): tránh lấy nhầm vùng bản vẽ rồi cắt mất cột khung tên
+            var r = best.Value;
+            double w = r.MaxPoint.X - r.MinPoint.X, h = r.MaxPoint.Y - r.MinPoint.Y;
+            double ratio = Math.Max(w, h) / Math.Min(w, h) / Math.Sqrt(2);
+            return bestArea >= 0.25 * allArea && Math.Abs(ratio - 1) < 0.02 ? best : null;
         }
 
         private static void FindRectangles(Transaction tr, BlockTableRecord def, Matrix3d m, int depth, ref Extents3d? best, ref double bestArea)

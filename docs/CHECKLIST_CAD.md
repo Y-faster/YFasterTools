@@ -46,6 +46,10 @@ Chuẩn bị (dùng bản sao, không dùng bản vẽ đang phát hành):
 | 30 | Xóa chữ số tờ ở một khung, chạy lại `YT_KHUNGTEN`, nhập số tờ cho khung đó, ghi | Chữ mới được tạo đúng ô, cùng kiểu với khung khác | | |
 | 31 | `YT_KHUNGTEN_MAU` chọn lại khung → Them, thêm 1 ô | Mẫu có thêm cột mới, các cột cũ giữ nguyên | | |
 | 32 | `YT_IN_PDF` nguồn "Theo khung tên", **Chọn khung mẫu...** chọn khung XREF, mẫu tên `{TT:SO_HIEU}`, bỏ gộp | Mỗi khung (kể cả nhiều khung trên 1 layout) ra 1 trang đúng khổ; tên tệp lấy theo chữ ô SO_HIEU | | |
+| 33 | Trên bản sao: khung có MTEXT đổi font/màu cho cả chữ, sửa bằng `YT_KHUNGTEN` rồi Ghi; thử thêm MTEXT chỉ tô màu một phần chữ | Chữ thứ nhất đổi nội dung, giữ font và màu. Chữ thứ hai bị bỏ qua kèm lý do "nhiều định dạng", không đổi gì | | |
+| 34 | Kéo chữ số hiệu của một khung lệch hẳn khỏi vị trí mẫu, chạy `YT_KHUNGTEN`, điền ô trống đó rồi Ghi | Không sinh chữ chồng lên chữ cũ; ô bị bỏ qua kèm lý do, hoặc chữ mới nằm chỗ trống không đè | | |
+| 35 | Số tờ là field: sửa và Ghi | Bị bỏ qua kèm lý do "chữ là field" | | |
+| 36 | `YT_CAIDAT` → **Mặc định** → **Lưu**, chạy lại `YT_KHUNGTEN` | Mẫu ô chữ vẫn còn | | |
 | **Cài đặt** | | | | |
 | 24 | `YT_CAIDAT`: đổi khổ mặc định A1, nét in, mẫu tên tệp, tên block khung → **Lưu**; gọi lại `YT_IN_PDF` | Giá trị mới được dùng; **Mặc định** đưa về như cũ | | |
 | 25 | `YT_DANHMUC` | `catalog.json` có 5 lệnh mới kèm schema đầu vào/đầu ra | | |

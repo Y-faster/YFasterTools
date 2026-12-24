@@ -65,7 +65,17 @@ namespace YFaster.AutoCAD.CadTools
                     return false;
                 }
                 template = new TextFrameTemplate { FrameName = name };
+                if (CadBlockReader.TryFrameGeometry(tr, frame, out _, out double fw, out double fh, out _))
+                {
+                    template.FrameWidth = fw;
+                    template.FrameHeight = fh;
+                }
                 var old = settings.FindTextTemplate(name);
+                if (old != null && !TextFieldMatcher.SameFrameSize(old, fw, fh))
+                {
+                    ed.WriteMessage("\n[YFaster] Mẫu đã lưu của khung \"" + name + "\" có kích thước khác, sẽ lập mẫu mới thay thế.");
+                    old = null;
+                }
                 if (old != null && old.Fields.Count > 0)
                 {
                     var kw = new PromptKeywordOptions("\nKhung \"" + name + "\" đã có mẫu " + old.Fields.Count + " ô ("
@@ -84,11 +94,19 @@ namespace YFaster.AutoCAD.CadTools
                     pto.AddAllowedClass(typeof(MText), false);
                     var ptr = ed.GetEntity(pto);
                     if (ptr.Status == PromptStatus.None) break;
+                    if (ptr.Status == PromptStatus.Error) continue; // bấm trượt: chọn lại, không mất các ô đã chọn
                     if (ptr.Status != PromptStatus.OK) return false;
                     var ent = (Entity)tr.GetObject(ptr.ObjectId, OpenMode.ForRead);
                     if (ent.OwnerId != frameOwner)
                     {
                         ed.WriteMessage("\n[YFaster] Chữ phải nằm cùng layout với khung đã chọn.");
+                        continue;
+                    }
+                    var field = TextFieldReader.MakeField(frame, ent, string.Empty);
+                    var same = TextFieldMatcher.FindSameCell(template, field);
+                    if (same != null)
+                    {
+                        ed.WriteMessage("\n[YFaster] Chữ này đã thuộc cột " + same.Name + ", chọn chữ khác.");
                         continue;
                     }
                     TextFieldReader.TryText(ent, out _, out _, out _, out string sample);
@@ -98,7 +116,8 @@ namespace YFaster.AutoCAD.CadTools
                     if (psr.Status == PromptStatus.Cancel) return false;
                     string fieldName = string.IsNullOrWhiteSpace(psr.StringResult) ? suggest
                         : TextFieldMatcher.NormalizeName(psr.StringResult, template.Fields.Select(f => f.Name), template.Fields.Count + 1);
-                    template.Fields.Add(TextFieldReader.MakeField(frame, ent, fieldName));
+                    field.Name = fieldName;
+                    template.Fields.Add(field);
                     ed.WriteMessage("\n  + " + fieldName + " = \"" + Short(sample) + "\"");
                 }
                 tr.Abort();
@@ -110,7 +129,13 @@ namespace YFaster.AutoCAD.CadTools
                 return false;
             }
             settings.SetTextTemplate(template);
-            try { settings.Save(CadSettings.DefaultPath); }
+            try
+            {
+                // Nạp lại tệp trước khi lưu để không ghi đè cài đặt/mẫu vừa lưu ở cửa sổ AutoCAD khác
+                var disk = CadSettings.Load(CadSettings.DefaultPath, out _);
+                disk.SetTextTemplate(template);
+                disk.Save(CadSettings.DefaultPath);
+            }
             catch (System.Exception ex)
             {
                 Log.Error("Không lưu được mẫu ô chữ", ex);
@@ -129,116 +154,193 @@ namespace YFaster.AutoCAD.CadTools
     }
 
     /// <summary>
-    /// Ghi các ô chữ của khung tên theo mẫu (YT_KHUNGTEN). Changes: Handle = handle khung, Tag = tên ô.
-    /// Ô chưa có chữ: chép chữ cùng ô từ một khung khác cùng tên (giữ kiểu chữ, cao, layer, căn lề) rồi đặt vào ô.
+    /// Ghi ô chữ của khung tên theo mẫu, dùng trong <see cref="TitleBlockWriteService"/> (cùng một giao dịch với thuộc tính).
+    /// Ô chưa có chữ: chép chữ cùng ô từ một khung khác cùng tên (giữ kiểu chữ, cao, layer, căn lề) rồi đặt vào ô,
+    /// trừ khi chỗ đó đã có chữ khác.
     /// </summary>
-    public sealed class TitleBlockTextWriteService : CommandService<TitleBlockWriteInput, TitleBlockWriteResult>
+    internal sealed class TextCellWriter
     {
-        public override string CommandName => "YT_KHUNGTEN";
-        public override CommandAccess Access => CommandAccess.Write;
+        private readonly Transaction _tr;
+        private readonly Database _db;
+        private readonly IList<TextFrameTemplate> _templates;
+        private readonly ServiceContext _context;
+        private readonly TitleBlockWriteResult _result;
+        private readonly HashSet<string> _touched;
+        private List<TextFrame>? _frames;
+        private readonly Dictionary<ObjectId, List<Extents3d>> _textBoxes = new Dictionary<ObjectId, List<Extents3d>>();
 
-        protected override TitleBlockWriteResult Execute(TitleBlockWriteInput input, ServiceContext context)
+        public TextCellWriter(Transaction tr, Database db, IList<TextFrameTemplate> templates, ServiceContext context,
+                              TitleBlockWriteResult result, HashSet<string> touched)
         {
-            var ctx = context as AcadServiceContext ?? throw new ServiceException(CommandName + " cần chạy trong AutoCAD.");
-            var tr = ctx.Transaction;
-            var db = ctx.Database;
-            var result = new TitleBlockWriteResult();
-            var touched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var templates = CadSettings.Load().TextTemplates;
-            var frames = TextFieldReader.Find(tr, db, templates);
-            var byHandle = frames.ToDictionary(f => f.Frame.Handle.ToString(), StringComparer.OrdinalIgnoreCase);
+            _tr = tr;
+            _db = db;
+            _templates = templates;
+            _context = context;
+            _result = result;
+            _touched = touched;
+        }
 
-            foreach (var c in input.Changes ?? new List<AttributeChange>())
+        /// <summary>False nếu thay đổi không thuộc ô chữ nào; true nếu đã ghi, đã bỏ qua kèm lý do, hoặc không cần ghi.</summary>
+        public bool TryWrite(AttributeChange c)
+        {
+            if (_frames == null) _frames = TextFieldReader.Find(_tr, _db, _templates);
+            string tag = c.Tag ?? string.Empty;
+            var frame = _frames.FirstOrDefault(f => string.Equals(f.Frame.Handle.ToString(), c.Handle, StringComparison.OrdinalIgnoreCase));
+            var field = frame?.Template.Fields.FirstOrDefault(f => string.Equals(f.Name, tag, StringComparison.OrdinalIgnoreCase));
+            if (frame == null || field == null) return false;
+
+            string value = MTextContents.NormalizeNewLines(c.Value);
+            string? error;
+            try
             {
-                if (!byHandle.TryGetValue(c.Handle ?? string.Empty, out var frame))
+                if (frame.Cells.TryGetValue(tag, out var cell))
                 {
-                    Skip(result, c, "không thấy khung có mẫu ô chữ");
-                    continue;
-                }
-                if (!frame.Template.Fields.Any(f => string.Equals(f.Name, c.Tag, StringComparison.OrdinalIgnoreCase)))
-                {
-                    Skip(result, c, "không có ô này trong mẫu");
-                    continue;
-                }
-                string value = c.Value ?? string.Empty;
-
-                if (frame.Cells.TryGetValue(c.Tag ?? string.Empty, out var cell))
-                {
-                    if (string.Equals(cell.Text, value, StringComparison.Ordinal)) continue;
-                    var ent = (Entity)tr.GetObject(DrawingHelpers.FromHandle(db, cell.Handle, "chữ"), OpenMode.ForRead);
-                    if (IsOnLockedLayer(tr, ent))
-                    {
-                        Skip(result, c, "chữ nằm trên layer khóa");
-                        continue;
-                    }
-                    if (context.DryRun) { result.Updated++; touched.Add(c.Handle!); continue; }
-                    ent.UpgradeOpen();
-                    SetText(ent, value, db);
+                    if (MTextContents.SameText(cell.Text, value)) return true;
+                    error = Update(cell, value);
                 }
                 else
                 {
-                    if (value.Length == 0) continue;
-                    var donor = frames.FirstOrDefault(f => f != frame
-                        && string.Equals(f.FrameName, frame.FrameName, StringComparison.OrdinalIgnoreCase)
-                        && f.Cells.ContainsKey(c.Tag ?? string.Empty));
-                    if (donor == null)
-                    {
-                        Skip(result, c, "ô trống và không có khung nào khác có chữ ở ô này để chép kiểu");
-                        continue;
-                    }
-                    if (context.DryRun) { result.Updated++; touched.Add(c.Handle!); continue; }
-                    var src = (Entity)tr.GetObject(DrawingHelpers.FromHandle(db, donor.Cells[c.Tag!].Handle, "chữ"), OpenMode.ForRead);
-                    var copy = (Entity)src.Clone();
-                    copy.TransformBy(frame.Frame.BlockTransform * donor.Frame.BlockTransform.Inverse());
-                    var owner = (BlockTableRecord)tr.GetObject(frame.Frame.OwnerId, OpenMode.ForWrite);
-                    owner.AppendEntity(copy);
-                    tr.AddNewlyCreatedDBObject(copy, true);
-                    SetText(copy, value, db);
-                    // Chữ mới cũng là ô của khung này, tránh tạo lại khi cùng ô xuất hiện lần nữa
-                    TextFieldReader.TryText(copy, out var a, out _, out _, out _);
-                    var p = a.TransformBy(frame.Frame.BlockTransform.Inverse());
-                    frame.Cells[c.Tag!] = new TextCandidate(copy.Handle.ToString(), p.X, p.Y, value);
+                    if (value.Length == 0) return true;
+                    error = Create(frame, field, value);
                 }
-                result.Updated++;
-                touched.Add(c.Handle!);
             }
-            result.Sheets = touched.Count;
-            return result;
+            catch (Autodesk.AutoCAD.Runtime.Exception ex)
+            {
+                error = "AutoCAD báo lỗi " + ex.ErrorStatus;
+            }
+
+            if (error != null) TitleBlockWriteService.Skip(_result, c, error);
+            else
+            {
+                _result.Updated++;
+                _touched.Add(c.Handle!);
+            }
+            return true;
         }
 
-        private static void SetText(Entity ent, string value, Database db)
+        private string? Update(TextCandidate cell, string value)
+        {
+            var ent = (Entity)_tr.GetObject(DrawingHelpers.FromHandle(_db, cell.Handle, "chữ"), OpenMode.ForRead);
+            string? error = Check(ent, value);
+            if (error != null || _context.DryRun) return error;
+            ent.UpgradeOpen();
+            SetText(ent, value);
+            return null;
+        }
+
+        private string? Create(TextFrame frame, TextFieldDef field, string value)
+        {
+            // Khung đầu tiên có chữ chép được ở ô này (bỏ qua chữ là field, nhiều định dạng, trên layer khóa)
+            TextFrame? donor = null;
+            Entity? src = null;
+            foreach (var f in _frames!)
+            {
+                if (f == frame || !string.Equals(f.FrameName, frame.FrameName, StringComparison.OrdinalIgnoreCase)
+                    || !f.Cells.TryGetValue(field.Name, out var cell)) continue;
+                var ent = (Entity)_tr.GetObject(DrawingHelpers.FromHandle(_db, cell.Handle, "chữ"), OpenMode.ForRead);
+                if (Check(ent, value) != null) continue;
+                donor = f;
+                src = ent;
+                break;
+            }
+            if (donor == null || src == null) return "ô trống và không có khung nào khác có chữ chép kiểu được ở ô này";
+
+            // Vùng của ô đang có chữ khác (lệch vị trí nên không ghép được): không tạo chữ chồng lên
+            var owner = frame.Frame.OwnerId;
+            double pad = 0.1 * field.Height;
+            var corners = new[]
+            {
+                new Point3d(field.MinX + pad, field.MinY + pad, 0), new Point3d(field.MaxX - pad, field.MaxY - pad, 0),
+                new Point3d(field.MinX + pad, field.MaxY - pad, 0), new Point3d(field.MaxX - pad, field.MinY + pad, 0),
+            }.Select(p => p.TransformBy(frame.Frame.BlockTransform)).ToList();
+            var cellBox = new Extents3d(
+                new Point3d(corners.Min(p => p.X), corners.Min(p => p.Y), 0), new Point3d(corners.Max(p => p.X), corners.Max(p => p.Y), 0));
+            const string occupied = "ô đang có chữ khác nằm lệch vị trí mẫu, cần chỉnh tay";
+            if (Overlaps(owner, cellBox)) return occupied;
+            if (_context.DryRun) return null;
+
+            var copy = (Entity)src.Clone();
+            bool added = false;
+            try
+            {
+                copy.TransformBy(frame.Frame.BlockTransform * donor.Frame.BlockTransform.Inverse());
+                var btr = (BlockTableRecord)_tr.GetObject(owner, OpenMode.ForWrite);
+                btr.AppendEntity(copy);
+                _tr.AddNewlyCreatedDBObject(copy, true);
+                added = true;
+                SetText(copy, value);
+                var box = copy.GeometricExtents;
+                if (Overlaps(owner, box))
+                {
+                    copy.Erase();
+                    return occupied;
+                }
+                _textBoxes[owner].Add(box);
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception)
+            {
+                if (added) copy.Erase();
+                else copy.Dispose();
+                throw;
+            }
+
+            // Chữ mới cũng là ô của khung này, tránh tạo lại khi cùng ô xuất hiện lần nữa
+            TextFieldReader.TryText(copy, out var a, out _, out _, out _, false);
+            var q = a.TransformBy(frame.Frame.BlockTransform.Inverse());
+            frame.Cells[field.Name] = new TextCandidate(copy.Handle.ToString(), q.X, q.Y, value);
+            return null;
+        }
+
+        /// <summary>Lý do không ghi được chữ này, null nếu ghi được.</summary>
+        private string? Check(Entity ent, string value)
+        {
+            if (TitleBlockWriteService.IsOnLockedLayer(_tr, ent)) return "chữ nằm trên layer khóa";
+            bool hasField = ent is MText mf ? mf.HasFields : ent is DBText tf && tf.HasFields;
+            if (hasField) return "chữ là field, sửa ở nguồn của field";
+            if (ent is MText m && MTextContents.ReplaceText(m.Contents, value) == null) return "chữ có nhiều định dạng, cần sửa tay";
+            return null;
+        }
+
+        private bool Overlaps(ObjectId owner, Extents3d box)
+        {
+            if (!_textBoxes.TryGetValue(owner, out var boxes))
+            {
+                boxes = new List<Extents3d>();
+                foreach (ObjectId id in (BlockTableRecord)_tr.GetObject(owner, OpenMode.ForRead))
+                {
+                    string dxf = id.ObjectClass.DxfName;
+                    if (dxf != "TEXT" && dxf != "MTEXT") continue;
+                    var ent = (Entity)_tr.GetObject(id, OpenMode.ForRead);
+                    if (TextFieldReader.TryText(ent, out _, out var ext, out _, out string text) && ext != null && text.Trim().Length > 0)
+                        boxes.Add(ext.Value);
+                }
+                _textBoxes[owner] = boxes;
+            }
+            return boxes.Any(b => b.MinPoint.X < box.MaxPoint.X && b.MaxPoint.X > box.MinPoint.X
+                                  && b.MinPoint.Y < box.MaxPoint.Y && b.MaxPoint.Y > box.MinPoint.Y);
+        }
+
+        private void SetText(Entity ent, string value)
         {
             switch (ent)
             {
                 case MText m:
-                    m.Contents = TitleBlockWriteService.EscapeMText(value);
+                    m.Contents = MTextContents.ReplaceText(m.Contents, value)!; // đã kiểm tra khác null trong Check
                     break;
                 case DBText t:
-                    t.TextString = value.Replace("\r\n", " ").Replace("\n", " ");
+                    t.TextString = value.Replace("\n", " ");
                     if (!(t.HorizontalMode == TextHorizontalMode.TextLeft && t.VerticalMode == TextVerticalMode.TextBase))
                     {
                         var wdb = HostApplicationServices.WorkingDatabase;
                         try
                         {
-                            HostApplicationServices.WorkingDatabase = db;
-                            t.AdjustAlignment(db);
+                            HostApplicationServices.WorkingDatabase = _db;
+                            t.AdjustAlignment(_db);
                         }
                         finally { HostApplicationServices.WorkingDatabase = wdb; }
                     }
                     break;
             }
-        }
-
-        private static void Skip(TitleBlockWriteResult result, AttributeChange c, string reason)
-        {
-            result.Skipped.Add(c.Handle + ":" + c.Tag + " " + reason);
-            result.SkippedChanges.Add(c);
-        }
-
-        private static bool IsOnLockedLayer(Transaction tr, Entity ent)
-        {
-            var ltr = (LayerTableRecord)tr.GetObject(ent.LayerId, OpenMode.ForRead);
-            return ltr.IsLocked;
         }
     }
 }

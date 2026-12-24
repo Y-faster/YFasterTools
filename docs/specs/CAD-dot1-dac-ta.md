@@ -102,3 +102,11 @@ handle), `PaperMatcher` (khớp khổ ISO cả 2 chiều, đơn vị m, không k
   (in cửa sổ = khung, vừa khổ). Ô chữ của khung dùng được trong mẫu tên tệp `{TT:TEN_O}`.
 - **Máy in mạng chậm**: danh sách máy in chỉ hỏi khi mở ô máy in; khổ giấy hỏi đúng máy in PDF, đệm trong phiên;
   đổi máy in trước `RefreshLists` để không chạm máy in của layout.
+
+## Bổ sung 24/12/2026 (sau review độc lập)
+
+- Ghi MTEXT giữ mã định dạng bọc ngoài; chữ có định dạng thay đổi giữa chừng, chữ là field hoặc trên layer khóa thì bỏ qua và báo.
+- Vùng dò ô chữ: nới ngang 1,5 và đứng 0,5 lần chiều cao chữ; mỗi chữ chỉ thuộc một ô của một khung.
+- Ô trống chỉ được chép chữ mới khi vị trí đó chưa có chữ khác. Thuộc tính và ô chữ ghi trong cùng một giao dịch.
+- Mẫu lưu kèm kích thước khung; khung cùng tên khác kích thước (quá 2 %) thì không áp mẫu và cảnh báo.
+- Giới hạn: ô có 2 TEXT xếp 2 dòng chỉ đọc/ghi dòng gần điểm neo mẫu nhất; khai báo mỗi dòng thành một cột riêng.

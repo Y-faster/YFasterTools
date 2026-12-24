@@ -136,7 +136,7 @@ namespace YFaster.Core.Cad
             !_rows[row].Current.ContainsKey(tag) || _rows[row].Locked.Contains(tag);
 
         public bool IsChanged(int row, string tag) =>
-            _rows[row].Current.TryGetValue(tag, out var v) && !string.Equals(v, Original(row, tag), StringComparison.Ordinal);
+            _rows[row].Current.TryGetValue(tag, out var v) && !MTextContents.SameText(v, Original(row, tag));
 
         /// <summary>Đặt giá trị. Trả false nếu ô chỉ đọc (không đổi gì).</summary>
         public bool Set(int row, string tag, string? value)
@@ -290,7 +290,7 @@ namespace YFaster.Core.Cad
                     string value = tc.Key < row.Count ? (row[tc.Key] ?? string.Empty) : string.Empty;
                     string? cur = Get(r, tc.Value);
                     if (cur == null) continue; // khung này không có thẻ: bỏ qua lặng lẽ
-                    if (string.Equals(cur, value, StringComparison.Ordinal)) { report.Unchanged++; continue; }
+                    if (MTextContents.SameText(cur, value)) { report.Unchanged++; continue; }
                     if (Set(r, tc.Value, value)) report.Updated++;
                     else report.LockedSkipped++;
                 }

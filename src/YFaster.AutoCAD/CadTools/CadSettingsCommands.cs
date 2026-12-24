@@ -31,7 +31,7 @@ namespace YFaster.AutoCAD.CadTools
                 if (AcApp.ShowModalDialog(form) != System.Windows.Forms.DialogResult.OK) return;
                 try
                 {
-                    form.Settings.Save(CadSettings.DefaultPath);
+                    form.Settings.SaveKeepingTemplates(CadSettings.DefaultPath);
                     ed?.WriteMessage("\n[YFaster] Đã lưu cài đặt: " + CadSettings.DefaultPath);
                 }
                 catch (System.Exception ex)

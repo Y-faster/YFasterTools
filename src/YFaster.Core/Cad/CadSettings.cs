@@ -108,7 +108,28 @@ namespace YFaster.Core.Cad
             Normalize();
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(path, JsonDto.Serialize(this, true), new UTF8Encoding(false));
+            string json = JsonDto.Serialize(this, true);
+            // Tệp cũ đang hỏng: giữ một bản .bak trước khi ghi đè, để không mất hẳn mẫu ô chữ
+            Load(path, out var oldError);
+            if (oldError != null && File.Exists(path)) File.Copy(path, path + ".bak", true);
+            string temp = path + ".tmp";
+            File.WriteAllText(temp, json, new UTF8Encoding(false));
+            if (File.Exists(path)) File.Replace(temp, path, null);
+            else File.Move(temp, path);
+        }
+
+        /// <summary>
+        /// Lưu từ form cài đặt/in PDF: mẫu ô chữ không hiện trên các form này nên luôn giữ bản đang có trong tệp
+        /// (kể cả khi bấm "Mặc định", hoặc khi mẫu vừa được lập ở cửa sổ AutoCAD khác).
+        /// </summary>
+        public void SaveKeepingTemplates(string path)
+        {
+            if (File.Exists(path))
+            {
+                var disk = Load(path, out var error);
+                if (error == null) TextTemplates = disk.TextTemplates;
+            }
+            Save(path);
         }
 
         public void Save() => Save(DefaultPath);

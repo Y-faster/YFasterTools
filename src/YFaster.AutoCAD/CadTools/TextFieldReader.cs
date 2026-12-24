@@ -25,7 +25,8 @@ namespace YFaster.AutoCAD.CadTools
     internal static class TextFieldReader
     {
         /// <summary>Điểm neo (điểm chèn hoặc điểm căn lề), khung bao, chiều cao, chữ thô. False nếu không phải TEXT/MTEXT.</summary>
-        public static bool TryText(Entity ent, out Point3d anchor, out Extents3d? extents, out double height, out string text)
+        public static bool TryText(Entity ent, out Point3d anchor, out Extents3d? extents, out double height, out string text,
+                                   bool needExtents = true)
         {
             anchor = Point3d.Origin;
             extents = null;
@@ -50,6 +51,7 @@ namespace YFaster.AutoCAD.CadTools
                 default:
                     return false;
             }
+            if (!needExtents) return true;
             try { extents = ent.GeometricExtents; }
             catch (Autodesk.AutoCAD.Runtime.Exception) { extents = null; }
             return true;
@@ -68,6 +70,12 @@ namespace YFaster.AutoCAD.CadTools
             var s = br.ScaleFactors;
             double k = (Math.Abs(s.X) + Math.Abs(s.Y)) / 2;
             return k > 1e-12 ? k : 1;
+        }
+
+        private static bool IsInvertible(BlockReference br)
+        {
+            var s = br.ScaleFactors;
+            return Math.Abs(s.X) > 1e-12 && Math.Abs(s.Y) > 1e-12 && Math.Abs(s.Z) > 1e-12;
         }
 
         /// <summary>Lập một ô mẫu từ chữ mẫu (đổi về hệ khung).</summary>
@@ -99,10 +107,15 @@ namespace YFaster.AutoCAD.CadTools
 
         /// <summary>Mọi khung có mẫu ô chữ trong bản vẽ, đã ghép chữ vào ô.</summary>
         public static List<TextFrame> Find(Transaction tr, Database db, IList<TextFrameTemplate> templates, bool includeModel = true,
-                                           bool includeLayouts = true)
+                                           bool includeLayouts = true, ICollection<string>? warnings = null)
         {
             var frames = new List<TextFrame>();
             if (templates == null || templates.Count == 0) return frames;
+            var warned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void WarnOnce(string name, string text)
+            {
+                if (warned.Add(name + text)) warnings?.Add("Khung \"" + name + "\": " + text);
+            }
             foreach (var sp in CadBlockReader.Spaces(tr, db, includeModel, includeLayouts))
             {
                 var btr = (BlockTableRecord)tr.GetObject(sp.BlockTableRecordId, OpenMode.ForRead);
@@ -116,26 +129,38 @@ namespace YFaster.AutoCAD.CadTools
                         var br = (BlockReference)tr.GetObject(id, OpenMode.ForRead);
                         string name = FrameName(tr, br);
                         var tpl = templates.FirstOrDefault(t => string.Equals(t.FrameName, name, StringComparison.OrdinalIgnoreCase));
-                        if (tpl != null && tpl.Fields.Count > 0)
-                            inSpace.Add(new TextFrame { Frame = br, FrameName = name, Space = sp, Template = tpl });
+                        if (tpl == null || tpl.Fields.Count == 0) continue;
+                        if (!IsInvertible(br))
+                        {
+                            WarnOnce(name, "tỉ lệ chèn bằng 0, bỏ qua.");
+                            continue;
+                        }
+                        if (tpl.FrameWidth > 0 && CadBlockReader.TryFrameGeometry(tr, br, out _, out double fw, out double fh, out _)
+                            && !TextFieldMatcher.SameFrameSize(tpl, fw, fh))
+                        {
+                            WarnOnce(name, "kích thước khác khung lúc lập mẫu ô chữ nên không áp mẫu. Chạy YT_KHUNGTEN_MAU để lập lại cho bản vẽ này.");
+                            continue;
+                        }
+                        inSpace.Add(new TextFrame { Frame = br, FrameName = name, Space = sp, Template = tpl });
                     }
                     else if (dxf == "TEXT" || dxf == "MTEXT")
                     {
                         var ent = (Entity)tr.GetObject(id, OpenMode.ForRead);
-                        if (TryText(ent, out var anchor, out _, out _, out string text))
+                        if (TryText(ent, out var anchor, out _, out _, out string text, false))
                             texts.Add(new KeyValuePair<string, KeyValuePair<Point3d, string>>(ent.Handle.ToString(), new KeyValuePair<Point3d, string>(anchor, text)));
                     }
                 }
-                foreach (var f in inSpace)
+                var perFrame = inSpace.Select(f =>
                 {
                     var inv = f.Frame.BlockTransform.Inverse();
-                    var cands = texts.Select(t =>
+                    return new KeyValuePair<TextFrameTemplate, IEnumerable<TextCandidate>>(f.Template, texts.Select(t =>
                     {
                         var p = t.Value.Key.TransformBy(inv);
                         return new TextCandidate(t.Key, p.X, p.Y, t.Value.Value);
-                    });
-                    f.Cells = TextFieldMatcher.Match(f.Template, cands);
-                }
+                    }));
+                }).ToList();
+                var cells = TextFieldMatcher.MatchAll(perFrame);
+                for (int i = 0; i < inSpace.Count; i++) inSpace[i].Cells = cells[i];
                 frames.AddRange(inSpace);
             }
             return frames;

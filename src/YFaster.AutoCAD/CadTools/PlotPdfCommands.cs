@@ -61,7 +61,7 @@ namespace YFaster.AutoCAD.CadTools
                 input = form.Result;
 
                 // Nhớ lựa chọn cho lần sau
-                try { form.Settings.Save(); }
+                try { form.Settings.SaveKeepingTemplates(CadSettings.DefaultPath); }
                 catch (System.Exception ex) { Log.Error("Không lưu được cài đặt in PDF", ex); }
                 settings = form.Settings;
             }

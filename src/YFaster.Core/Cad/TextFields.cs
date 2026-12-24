@@ -31,6 +31,9 @@ namespace YFaster.Core.Cad
     {
         [Description("Tên block hoặc XREF khung tên.")]
         public string FrameName { get; set; } = string.Empty;
+        [Description("Kích thước khung lúc lập mẫu, để không áp nhầm cho khung khác bố cục nhưng cùng tên.")]
+        public double FrameWidth { get; set; }
+        public double FrameHeight { get; set; }
         public List<TextFieldDef> Fields { get; set; } = new List<TextFieldDef>();
     }
 
@@ -54,37 +57,66 @@ namespace YFaster.Core.Cad
     /// <summary>Ghép chữ vào ô chữ của mẫu.</summary>
     public static class TextFieldMatcher
     {
-        /// <summary>Hệ số nới khung bao chữ mẫu, tính theo chiều cao chữ.</summary>
-        public const double GrowHeights = 1.5;
+        /// <summary>Độ nới vùng dò theo phương ngang, tính theo chiều cao chữ.</summary>
+        public const double GrowX = 1.5;
+
+        /// <summary>Độ nới theo phương đứng: nhỏ hơn, để ô trống không nhận nhầm chữ của hàng trên/dưới.</summary>
+        public const double GrowY = 0.5;
 
         /// <summary>
-        /// Với mỗi ô: chọn chữ có điểm neo nằm trong khung bao chữ mẫu (nới <see cref="GrowHeights"/> lần chiều cao chữ)
-        /// và gần điểm neo mẫu nhất. Mỗi chữ chỉ thuộc một ô (ô gần hơn được ưu tiên). Ô không có chữ → không có khóa.
+        /// Với mỗi ô: chọn chữ có điểm neo nằm trong khung bao chữ mẫu (đã nới) và gần điểm neo mẫu nhất.
+        /// Mỗi chữ chỉ thuộc một ô. Ô không có chữ → không có khóa.
         /// </summary>
-        public static Dictionary<string, TextCandidate> Match(TextFrameTemplate template, IEnumerable<TextCandidate> candidates)
+        public static Dictionary<string, TextCandidate> Match(TextFrameTemplate template, IEnumerable<TextCandidate> candidates) =>
+            MatchAll(new[] { new KeyValuePair<TextFrameTemplate, IEnumerable<TextCandidate>>(template, candidates) })[0];
+
+        /// <summary>
+        /// Ghép cho mọi khung trong cùng một không gian: mỗi chữ (theo handle) chỉ thuộc một ô của một khung,
+        /// kể cả khi hai khung chồng nhau. Kết quả cùng thứ tự với <paramref name="frames"/>.
+        /// </summary>
+        public static List<Dictionary<string, TextCandidate>> MatchAll(
+            IReadOnlyList<KeyValuePair<TextFrameTemplate, IEnumerable<TextCandidate>>> frames)
         {
-            var cands = candidates.ToList();
-            var pairs = new List<(TextFieldDef Field, TextCandidate Cand, double Dist)>();
-            foreach (var f in template.Fields)
+            var pairs = new List<(int Frame, TextFieldDef Field, TextCandidate Cand, double Dist)>();
+            var result = new List<Dictionary<string, TextCandidate>>();
+            for (int i = 0; i < frames.Count; i++)
             {
-                double g = Math.Max(f.Height, 1e-9) * GrowHeights;
-                foreach (var c in cands)
-                {
-                    if (c.AnchorX < f.MinX - g || c.AnchorX > f.MaxX + g || c.AnchorY < f.MinY - g || c.AnchorY > f.MaxY + g) continue;
-                    double dx = c.AnchorX - f.AnchorX, dy = c.AnchorY - f.AnchorY;
-                    pairs.Add((f, c, Math.Sqrt(dx * dx + dy * dy)));
-                }
+                result.Add(new Dictionary<string, TextCandidate>(StringComparer.OrdinalIgnoreCase));
+                foreach (var c in frames[i].Value)
+                    foreach (var f in frames[i].Key.Fields)
+                    {
+                        double h = Math.Max(f.Height, 1e-9), gx = h * GrowX, gy = h * GrowY;
+                        if (c.AnchorX < f.MinX - gx || c.AnchorX > f.MaxX + gx || c.AnchorY < f.MinY - gy || c.AnchorY > f.MaxY + gy) continue;
+                        double dx = c.AnchorX - f.AnchorX, dy = c.AnchorY - f.AnchorY;
+                        pairs.Add((i, f, c, Math.Sqrt(dx * dx + dy * dy)));
+                    }
             }
 
-            var result = new Dictionary<string, TextCandidate>(StringComparer.OrdinalIgnoreCase);
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in pairs.OrderBy(p => p.Dist))
             {
-                if (result.ContainsKey(p.Field.Name) || used.Contains(p.Cand.Handle)) continue;
-                result[p.Field.Name] = p.Cand;
+                if (result[p.Frame].ContainsKey(p.Field.Name) || used.Contains(p.Cand.Handle)) continue;
+                result[p.Frame][p.Field.Name] = p.Cand;
                 used.Add(p.Cand.Handle);
             }
             return result;
+        }
+
+        /// <summary>Ô đã có trong mẫu trùng vị trí với ô mới (điểm neo cách nhau dưới nửa chiều cao chữ), null nếu không có.</summary>
+        public static TextFieldDef? FindSameCell(TextFrameTemplate template, TextFieldDef field) =>
+            template.Fields.FirstOrDefault(f =>
+                Math.Abs(f.AnchorX - field.AnchorX) < 0.5 * Math.Max(f.Height, field.Height)
+                && Math.Abs(f.AnchorY - field.AnchorY) < 0.5 * Math.Max(f.Height, field.Height));
+
+        /// <summary>
+        /// Kích thước khung trên bản vẽ có khớp khung lúc lập mẫu không (sai lệch tới 2 %, không kể xoay 90°).
+        /// Mẫu cũ chưa lưu kích thước → coi là khớp.
+        /// </summary>
+        public static bool SameFrameSize(TextFrameTemplate template, double width, double height)
+        {
+            if (template.FrameWidth <= 0 || template.FrameHeight <= 0) return true;
+            double a = Math.Max(template.FrameWidth, template.FrameHeight), b = Math.Min(template.FrameWidth, template.FrameHeight);
+            return Math.Abs(Math.Max(width, height) - a) <= 0.02 * a && Math.Abs(Math.Min(width, height) - b) <= 0.02 * b;
         }
 
         /// <summary>Tên cột hợp lệ, không trùng trong mẫu: chữ hoa, khoảng trắng → "_".</summary>

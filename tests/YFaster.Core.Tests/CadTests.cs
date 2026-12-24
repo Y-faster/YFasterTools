@@ -502,5 +502,83 @@ namespace YFaster.Core.Tests
             Assert.Equal(2, t!.Fields.Count);
             Assert.Equal(2.5, t.Fields[1].Height);
         }
+
+        [Fact]
+        public void Match_EmptyCell_DoesNotTakeTextOfNextRow()
+        {
+            var r = TextFieldMatcher.Match(Template(), new[] { new TextCandidate("A", 300, 36, "TỈ LỆ") });
+            Assert.Empty(r);
+        }
+
+        [Fact]
+        public void MatchAll_OverlappingFrames_TextBelongsToOneFrame()
+        {
+            var c = new[] { new TextCandidate("A", 300, 40, "x") };
+            var r = TextFieldMatcher.MatchAll(new[]
+            {
+                new KeyValuePair<TextFrameTemplate, IEnumerable<TextCandidate>>(Template(), c),
+                new KeyValuePair<TextFrameTemplate, IEnumerable<TextCandidate>>(Template(), c),
+            });
+            Assert.Equal(1, r.Sum(d => d.Count));
+        }
+
+        [Fact]
+        public void FindSameCell_And_FrameSize()
+        {
+            var t = Template();
+            Assert.Equal("TEN", TextFieldMatcher.FindSameCell(t, new TextFieldDef { AnchorX = 300.1, AnchorY = 40, Height = 3 })!.Name);
+            Assert.Null(TextFieldMatcher.FindSameCell(t, new TextFieldDef { AnchorX = 300, AnchorY = 34, Height = 3 }));
+            Assert.True(TextFieldMatcher.SameFrameSize(t, 1, 1)); // mẫu cũ chưa có kích thước
+            t.FrameWidth = 420; t.FrameHeight = 297;
+            Assert.True(TextFieldMatcher.SameFrameSize(t, 297, 420));
+            Assert.False(TextFieldMatcher.SameFrameSize(t, 841, 594));
+        }
+
+        [Theory]
+        [InlineData("MẶT BẰNG", "CẮT\nDỌC", "CẮT\\PDỌC")]
+        [InlineData("{\\fArial|b1|i0;\\H1.2x;MẶT\\PBẰNG}", "A{1}", "{\\fArial|b1|i0;\\H1.2x;A\\{1\\}}")]
+        [InlineData("\\pxqc;\\LTÊN\\l", "MỚI", "\\pxqc;\\LMỚI\\l")]
+        [InlineData("", "MỚI", "MỚI")]
+        [InlineData("MẶT {\\C1;BẰNG}", "MỚI", null)]
+        [InlineData("{\\C1;MẶT} BẰNG", "MỚI", null)]
+        [InlineData("TỈ LỆ \\S1/100;", "MỚI", null)]
+        public void MText_ReplaceText_KeepsOuterFormat(string contents, string value, string? expected)
+        {
+            Assert.Equal(expected, MTextContents.ReplaceText(contents, value));
+        }
+
+        [Fact]
+        public void ExcelRoundTrip_NewLineStyle_IsNotAChange()
+        {
+            var sheet = new TitleBlockSheet { Handle = "1A" };
+            sheet.Attributes.Add(new AttributeValue("TEN", "MẶT BẰNG\r\nNÚT GIAO"));
+            var table = new TitleBlockTable(new[] { sheet });
+            var rep = table.Import(new[] { "Handle", "TEN" }, new[] { new[] { "1A", "MẶT BẰNG\nNÚT GIAO" } });
+            Assert.Equal(0, rep.Updated);
+            Assert.Empty(table.Changes());
+        }
+
+        [Fact]
+        public void Settings_SaveKeepingTemplates_And_BackupOfBrokenFile()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "yf_" + System.Guid.NewGuid().ToString("N"));
+            string path = System.IO.Path.Combine(dir, "cad.settings.json");
+            try
+            {
+                var s = new CadSettings();
+                s.SetTextTemplate(Template());
+                s.Save(path);
+                new CadSettings { DefaultPaper = "A1" }.SaveKeepingTemplates(path); // như bấm "Mặc định" rồi Lưu
+                var back = CadSettings.Load(path, out var error);
+                Assert.Null(error);
+                Assert.Equal("A1", back.DefaultPaper);
+                Assert.NotNull(back.FindTextTemplate("KHUNG_A3"));
+
+                System.IO.File.WriteAllText(path, "{hỏng");
+                new CadSettings().Save(path);
+                Assert.Equal("{hỏng", System.IO.File.ReadAllText(path + ".bak"));
+            }
+            finally { System.IO.Directory.Delete(dir, true); }
+        }
     }
 }
