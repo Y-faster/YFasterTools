@@ -185,6 +185,25 @@ namespace YFaster.Core.Tests
             Assert.Null(rows[2].Distance);
         }
 
+        [Theory]
+        [InlineData("1250.5", 1250.5)]
+        [InlineData("Km1+250,5", 1250.5)]
+        [InlineData("0+030", 30)]
+        [InlineData("-Km0+010", -10)]
+        public void DocLyTrinh(string text, double expected)
+        {
+            Assert.True(PoleTable.TryStation(text, out var s));
+            Assert.Equal(expected, s!.Value, 6);
+        }
+
+        [Fact]
+        public void LyTrinhSaiHoacRong()
+        {
+            Assert.True(PoleTable.TryStation(" ", out var s));
+            Assert.Null(s);
+            foreach (string t in new[] { "abc", "Km1+", "1+1250", "+", "1.234,5" }) Assert.False(PoleTable.TryStation(t, out _), t);
+        }
+
         // ---------- cáp ----------
 
         private static CablePath Path(double x0, double x1, string h = "A", string layer = "CAP", double y = 0)

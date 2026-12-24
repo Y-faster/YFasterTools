@@ -29,6 +29,24 @@ namespace YFaster.Core.CapDien
             }
         }
 
+        /// <summary>Đọc lý trình nhập tay: "1250.5", "1+250.5", "Km1+250,5". Rỗng → null; sai → false.</summary>
+        public static bool TryStation(string? text, out double? station)
+        {
+            station = null;
+            string t = (text ?? string.Empty).Trim().Replace(" ", string.Empty).Replace(',', '.');
+            if (t.Length == 0) return true;
+            bool neg = t[0] == '-';
+            if (neg) t = t.Substring(1);
+            if (t.StartsWith("Km", StringComparison.OrdinalIgnoreCase)) t = t.Substring(2);
+            int plus = t.IndexOf('+');
+            double km = 0;
+            if (plus >= 0 && !double.TryParse(t.Substring(0, plus), NumberStyles.None, CultureInfo.InvariantCulture, out km)) return false;
+            if (!double.TryParse(t.Substring(plus + 1), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double m)) return false;
+            if (plus >= 0 && m >= 1000) return false;
+            station = (neg ? -1 : 1) * ((km * 1000) + m);
+            return true;
+        }
+
         public static List<IReadOnlyList<string>> Rows(PoleLayoutResult r, CultureInfo cu)
             => r.Poles.Select(p => (IReadOnlyList<string>)new[]
             {
