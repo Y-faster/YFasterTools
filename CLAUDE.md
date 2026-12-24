@@ -59,11 +59,11 @@ dotnet test tests/YFaster.Core.Tests    # test lõi, chạy được trên Linux
 5. Yan hoặc bộ môn thử theo checklist, sửa lỗi, Yan đồng ý thì merge.
 6. Cập nhật bảng lệnh trong `README.md` và mục Tiến độ bên dưới.
 
-## Tiến độ (22/12/2026)
+## Tiến độ (24/12/2026)
 
-- **Đã vào `main`:** nền tảng, Khảo sát, San nền v2, Giao thông đợt 1, bộ cài đặt.
-- **PR đang chờ thử:** Thoát nước (#6), CAD trình bày và in ấn (#7), giao diện chung (#9).
-- **Lệnh ưu tiên P1 chưa làm:** `YT_SN_CAOTK`, `YT_CN_THONGKE`, `YT_CD_COT`, `YT_CD_CAP`, `YT_CD_THONGKE`.
-- **Còn nợ:** bảng kết quả Khảo sát, San nền, thống kê chiều dài/diện tích chưa theo quy ước không modal và tiến trình Excel; chưa có bản mẫu MCP, template Civil 3D Việt Nam, bản phát hành.
+- **Đã vào `main`:** nền tảng, Khảo sát, San nền v2, Giao thông đợt 1, Thoát nước P1, Cấp nước (`YT_CN_THONGKE`), CAD trình bày và in ấn (#7), bộ cài đặt.
+- **PR đang chờ thử:** giao diện chung (#9).
+- **Lệnh ưu tiên P1 chưa làm:** `YT_CD_COT`, `YT_CD_CAP`, `YT_CD_THONGKE`. `YT_SN_CAOTK` chuyển xuống P2 (Yan chốt 22/12). Đặc tả: `docs/specs/GD3-5-lenh-P1-dac-ta.md`, Yan đã duyệt 22/12.
+- **Còn nợ:** hộp thoại CAD (#7) còn modal, chuyển sang `UiHost` sau khi #9 merge; bảng kết quả Khảo sát, San nền, thống kê chiều dài/diện tích chưa theo quy ước không modal và tiến trình Excel; chưa có bản mẫu MCP, template Civil 3D Việt Nam, bản phát hành.
 
-Thứ tự tiếp theo (**đề xuất, Yan chưa duyệt**): #6 → #9 và áp quy ước giao diện cho lệnh cũ → #7 → phát hành v0.5 → 5 lệnh P1 còn lại → bản mẫu MCP → Giao thông đợt 2 (trắc dọc, trắc ngang, khối lượng).
+Thứ tự tiếp theo (**đề xuất, Yan chưa duyệt**): #9 và áp quy ước giao diện cho lệnh cũ → phát hành v0.5 → 3 lệnh Cấp điện P1 → bản mẫu MCP → Giao thông đợt 2 (trắc dọc, trắc ngang, khối lượng).
