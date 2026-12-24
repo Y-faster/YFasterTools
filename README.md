@@ -67,6 +67,11 @@ YFaster.sln
 | `YT_GT_CONG` | YT Civil 3D / Giao thông | Bảng yếu tố cong: α, R, chuyển tiếp, T, P, K, lý trình TĐ/P/TC/đỉnh, tọa độ đỉnh, Excel |
 | `YT_CN_THONGKE` | YT Civil 3D / Cấp nước | Thống kê Pressure Network: ống theo DN và vật liệu, phụ kiện, van, trụ cứu hỏa, đồng hồ, khối lượng hào; Excel 4 sheet (chưa thử trên Civil 3D) |
 | `YT_TONGDAI` | YT CAD / Thống kê | Thống kê tổng chiều dài Line/Arc/Circle/Polyline/Spline/Ellipse theo layer. Xuất Excel |
+| `YT_DEMBLOCK` | YT CAD / Thống kê | Đếm block theo tên, layer và thuộc tính, xuất Excel |
+| `YT_KHUNGTEN` | YT CAD / In ấn | Sửa khung tên hàng loạt trên bảng hoặc qua Excel: thuộc tính block và chữ TEXT/MTEXT gõ đè lên ô của khung XREF |
+| `YT_KHUNGTEN_MAU` | YT CAD / In ấn | Khai báo vị trí các ô chữ của khung tên XREF, làm một lần cho mỗi loại khung |
+| `YT_IN_PDF` | YT CAD / In ấn | In PDF hàng loạt theo layout hoặc theo khung tên (nhiều khung trên một layout), đặt tên tệp theo mẫu |
+| `YT_CAIDAT` | YT CAD / Hệ thống | Cài đặt in PDF và nhận diện khung tên |
 | `YT_ABOUT` | YT CAD / Hệ thống | Thông tin phiên bản và môi trường |
 | `YT_RIBBON` | YT CAD / Hệ thống | Dựng lại các tab (khi bị mất sau khi đổi workspace) |
 | `YT_DANHMUC` | YT CAD / Hệ thống | Xuất danh mục lệnh (kèm JSON schema đầu vào/đầu ra) ra `%LOCALAPPDATA%\YFaster\catalog.json` |
