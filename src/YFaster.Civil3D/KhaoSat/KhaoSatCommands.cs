@@ -175,8 +175,8 @@ namespace YFaster.Civil3D.KhaoSat
                 r.No.ToString(Cu), r.Name, r.X.ToString("0.000", Cu), r.Y.ToString("0.000", Cu), r.Z.ToString("0.000", Cu), r.Description,
             }).ToList();
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm("Bảng tọa độ điểm", res.Count + " điểm. X hướng Bắc, Y hướng Đông.",
-                                                  CoordinateTable.Headers, rows, string.Empty))
+            var form = new TableResultForm("Bảng tọa độ điểm", res.Count + " điểm. X hướng Bắc, Y hướng Đông.",
+                                                  CoordinateTable.Headers, rows, string.Empty);
             {
                 form.ExcelWorkbookFactory = () =>
                 {
@@ -224,8 +224,8 @@ namespace YFaster.Civil3D.KhaoSat
                     i.RelatedPoint, i.Message,
                 });
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm(title, subtitle, IssueHeaders, rows,
-                       (check.ErrorCount + parseErrors.Count) + " lỗi, " + check.WarningCount + " cảnh báo / " + check.PointCount + " điểm"))
+            var form = new TableResultForm(title, subtitle, IssueHeaders, rows,
+                       (check.ErrorCount + parseErrors.Count) + " lỗi, " + check.WarningCount + " cảnh báo / " + check.PointCount + " điểm");
             {
                 ResultDialogs.Show(form);
             }

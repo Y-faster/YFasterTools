@@ -87,9 +87,8 @@ namespace YFaster.AutoCAD.CadTools
             ed.WriteMessage("\n[YFaster] {0} block, {1} loại ({2}).", res.Total, res.DistinctNames, scope);
             if (res.Total == 0) return;
 
-            HostInfo.ApplyThemeToUi();
-            using (var form = new BlockCountForm(res.Instances, "Phạm vi: " + scope + ". Bản vẽ: " + doc.Name))
-                AcApp.ShowModalDialog(form);
+            // Không modal; lần đếm mới thay cửa sổ kết quả cũ.
+            UiHost.ShowReplacing(new BlockCountForm(res.Instances, "Phạm vi: " + scope + ". Bản vẽ: " + doc.Name));
         }
     }
 

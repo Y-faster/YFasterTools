@@ -66,9 +66,9 @@ namespace YFaster.Civil3D.GiaoThong
                 .ToList();
 
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm(
+            var form = new TableResultForm(
                 "Danh sách tuyến", result.Count + " Alignment trong bản vẽ.",
-                Headers, rows, "Tổng chiều dài: " + total + " m"))
+                Headers, rows, "Tổng chiều dài: " + total + " m");
             {
                 ResultDialogs.Show(form);
             }

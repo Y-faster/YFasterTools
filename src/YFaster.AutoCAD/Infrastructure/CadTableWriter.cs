@@ -112,7 +112,7 @@ namespace YFaster.AutoCAD.Infrastructure
         }
     }
 
-    /// <summary>Hiện form bảng kết quả kèm nút "Chèn bảng vào CAD"; chèn bảng sau khi form đóng.</summary>
+    /// <summary>Hiện form bảng kết quả không modal kèm nút "Chèn bảng vào CAD" (chèn ngay, form vẫn mở).</summary>
     public static class ResultDialogs
     {
         /// <summary>Form bảng kết quả dựng từ <see cref="TableData"/>; nút Chèn bảng vào CAD chèn đúng bảng này.</summary>
@@ -124,22 +124,23 @@ namespace YFaster.AutoCAD.Infrastructure
             return form;
         }
 
-        public static void Show(TableResultForm form, double defaultTextHeight = 2.5)
+        /// <summary>
+        /// Hiện bảng kết quả KHÔNG modal (quy tắc 17/12): bấm "Chèn bảng vào CAD" hỏi điểm chèn trên bản vẽ (ngữ cảnh lệnh),
+        /// form vẫn mở để chèn tiếp hoặc xuất Excel. <paramref name="afterInsert"/> chạy sau mỗi lần chèn thành công (vẫn trong ngữ cảnh lệnh).
+        /// </summary>
+        public static void Show(TableResultForm form, double defaultTextHeight = 2.5, string layer = CadTableWriter.DefaultLayer, Action? afterInsert = null)
         {
             if (form == null) throw new ArgumentNullException(nameof(form));
-            form.AllowCadInsert = true;
-            AcApp.ShowModalDialog(form);
-            var t = form.CadTableToInsert;
-            if (t == null) return;
-            try
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            form.AllowCadInsert = doc != null;
+            if (doc != null)
             {
-                CadTableWriter.PromptAndInsert(t, defaultTextHeight);
+                form.CadInsertRequested += t => UiHost.RunInCommandContext(doc, form, () =>
+                {
+                    if (CadTableWriter.PromptAndInsert(t, defaultTextHeight, layer)) afterInsert?.Invoke();
+                });
             }
-            catch (System.Exception ex)
-            {
-                Log.Error("Chèn bảng vào CAD thất bại", ex);
-                AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage("\n[YFaster] Không chèn được bảng: " + ex.Message);
-            }
+            UiHost.Show(form);
         }
     }
 }
