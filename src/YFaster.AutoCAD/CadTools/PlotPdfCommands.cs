@@ -41,31 +41,46 @@ namespace YFaster.AutoCAD.CadTools
             var settings = CadSettings.Load(CadSettings.DefaultPath, out var settingsError);
             if (settingsError != null) ed.WriteMessage("\n[YFaster] " + settingsError);
 
-            HostInfo.ApplyThemeToUi();
-            PlotPdfInput input;
-            using (var form = new PlotPdfForm(settings, PdfPlotter.CachedDevices(), PdfPlotter.StyleSheets(),
-                                              Path.GetFileNameWithoutExtension(doc.Name), DrawingFolder(doc.Name)))
+            // Không modal (quy tắc 17/12): bấm In PDF thì form đóng, việc in chạy trong ngữ cảnh lệnh của bản vẽ này.
+            UiHost.ShowModeless(() =>
             {
+                var form = new PlotPdfForm(settings, PdfPlotter.CachedDevices(), PdfPlotter.StyleSheets(),
+                                           Path.GetFileNameWithoutExtension(doc.Name), DrawingFolder(doc.Name));
                 form.LoadSheets = (source, filter, order, device, defaultPaper) =>
-                    PlotPdfService.Preview(new PlotPdfInput
-                    {
-                        Source = source,
-                        FrameBlockFilter = filter,
-                        Order = order,
-                        Device = device,
-                        DefaultMedia = defaultPaper,
-                    });
-                form.PickFrameBlockName = owner => PickFrameName(ed, owner);
+                {
+                    UiHost.EnsureActive(doc);
+                    using (doc.LockDocument())
+                        return PlotPdfService.Preview(new PlotPdfInput
+                        {
+                            Source = source,
+                            FrameBlockFilter = filter,
+                            Order = order,
+                            Device = device,
+                            DefaultMedia = defaultPaper,
+                        });
+                };
+                form.PickFrameBlockName = owner =>
+                {
+                    UiHost.EnsureActive(doc);
+                    using (doc.LockDocument())
+                        return PickFrameName(ed, owner);
+                };
                 form.DeviceListProvider = PdfPlotter.Devices;
-                if (AcApp.ShowModalDialog(form) != System.Windows.Forms.DialogResult.OK || form.Result == null) return;
-                input = form.Result;
-
+                return form;
+            }, form =>
+            {
+                if (form.Result == null) return null;
+                var input = form.Result;
+                var chosen = form.Settings;
                 // Nhớ lựa chọn cho lần sau
-                try { form.Settings.SaveKeepingTemplates(CadSettings.DefaultPath); }
+                try { chosen.SaveKeepingTemplates(CadSettings.DefaultPath); }
                 catch (System.Exception ex) { Log.Error("Không lưu được cài đặt in PDF", ex); }
-                settings = form.Settings;
-            }
+                return () => Plot(ed, input, chosen);
+            });
+        }
 
+        private static void Plot(Editor ed, PlotPdfInput input, CadSettings settings)
+        {
             PlotPdfResult res;
             try
             {
@@ -91,10 +106,9 @@ namespace YFaster.AutoCAD.CadTools
                 {
                     s.Name, PaperMatcher.Describe(s.Media), s.Success ? "Đạt" : "Lỗi", s.Success ? s.File : s.Message,
                 }).ToList();
-                using (var f = new TableResultForm("Kết quả in PDF", "Một số tờ in lỗi. Xem cột Ghi chú.",
-                                                   new[] { "Tờ", "Khổ giấy", "Kết quả", "Tệp / Ghi chú" }, rows,
-                                                   "Đạt " + res.Plotted + ", lỗi " + res.Failed))
-                    AcApp.ShowModalDialog(f);
+                UiHost.Show(new TableResultForm("Kết quả in PDF", "Một số tờ in lỗi. Xem cột Ghi chú.",
+                                                new[] { "Tờ", "Khổ giấy", "Kết quả", "Tệp / Ghi chú" }, rows,
+                                                "Đạt " + res.Plotted + ", lỗi " + res.Failed));
             }
 
             if (settings.OpenFolderAfterPlot && res.Files.Count > 0)
@@ -104,7 +118,7 @@ namespace YFaster.AutoCAD.CadTools
             }
         }
 
-        /// <summary>Ẩn form modal, cho người dùng chọn 1 block trên bản vẽ, trả tên hiệu lực.</summary>
+        /// <summary>Ẩn form, cho người dùng chọn 1 block trên bản vẽ, trả tên hiệu lực.</summary>
         private static string? PickFrameName(Editor ed, System.Windows.Forms.IWin32Window owner)
         {
             PromptEntityResult r;

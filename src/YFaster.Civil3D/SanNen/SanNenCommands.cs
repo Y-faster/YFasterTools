@@ -95,10 +95,10 @@ namespace YFaster.Civil3D.SanNen
             }).ToList();
             string method = res.Method == GridVolumeMethod.OVuong ? "phương pháp ô vuông" : res.Method == GridVolumeMethod.TamGiac ? "chia tam giác" : "đa giác (mẫu bảng)";
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm("Khối lượng san nền: " + res.AreaName,
+            var form = new TableResultForm("Khối lượng san nền: " + res.AreaName,
                        res.Cells.Count + " ô, cạnh " + res.CellSize.ToString("0.##", Cu) + " m, " + method + ". h = thiết kế − tự nhiên.",
                        headers, rows,
-                       "Đào " + res.TotalCut.ToString("N2", Cu) + " m³ · Đắp " + res.TotalFill.ToString("N2", Cu) + " m³ · Đắp − đào " + res.Balance.ToString("N2", Cu) + " m³"))
+                       "Đào " + res.TotalCut.ToString("N2", Cu) + " m³ · Đắp " + res.TotalFill.ToString("N2", Cu) + " m³ · Đắp − đào " + res.Balance.ToString("N2", Cu) + " m³");
             {
                 form.ExcelWorkbookFactory = () => GridVolumeCalculator.ToWorkbook(res);
                 ResultDialogs.Show(form);
@@ -151,9 +151,14 @@ namespace YFaster.Civil3D.SanNen
                 i.DownhillAzimuth.ToString("0", Cu), i.CenterX.ToString("0.00", Cu), i.CenterY.ToString("0.00", Cu),
             }).ToList();
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm("Kiểm tra độ dốc san nền", res.Issues.Count + " ô vi phạm / " + res.CellCount + " ô",
-                                                  headers, rows, string.Join(" ", res.Notes)))
+            var form = new TableResultForm("Kiểm tra độ dốc san nền", res.Issues.Count + " ô vi phạm / " + res.CellCount + " ô",
+                                                  headers, rows, string.Join(" ", res.Notes));
             {
+                // Nhấp đúp dòng: phóng tới ô vi phạm (khung gồm cả các ô kề để thấy hướng dốc).
+                double half = input.CellSize * 1.5;
+                ResultDialogs.ZoomOnRow(form.Grid, form, i => i >= 0 && i < res.Issues.Count
+                    ? new[] { res.Issues[i].CenterX - half, res.Issues[i].CenterY - half, res.Issues[i].CenterX + half, res.Issues[i].CenterY + half }
+                    : null);
                 ResultDialogs.Show(form);
             }
         }

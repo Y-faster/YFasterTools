@@ -379,20 +379,17 @@ namespace YFaster.Civil3D.SanNen
         public static void Show(YFaster.Core.Export.TableData t, string subtitle, string footer, Func<YFaster.Core.Export.XlsxWorkbook> excel,
                                 double textHeight, Func<YFaster.Core.Export.TableData>? second)
         {
-            using (var form = ResultDialogs.FromTable(t, subtitle, footer))
+            var form = ResultDialogs.FromTable(t, subtitle, footer);
+            form.ExcelWorkbookFactory = excel;
+            // Không modal: chèn bảng tổng hợp xong thì hỏi chèn thêm bảng thứ hai (vẫn trong ngữ cảnh lệnh), form vẫn mở.
+            ResultDialogs.Show(form, textHeight, SanNenDraw.LayerTable, second == null ? (Action?)null : () =>
             {
-                form.ExcelWorkbookFactory = excel;
-                form.AllowCadInsert = true;
-                AcApp.ShowModalDialog(form);
-                if (form.CadTableToInsert == null) return;
-                if (!CadTableWriter.PromptAndInsert(form.CadTableToInsert, textHeight, SanNenDraw.LayerTable)) return;
-            }
-            if (second == null) return;
-            var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
-            if (ed == null) return;
-            var t2 = second();
-            bool? more = Prompts.YesNo(ed, "Chèn thêm \"" + t2.Title + "\"?", true);
-            if (more == true) CadTableWriter.PromptAndInsert(t2, textHeight, SanNenDraw.LayerTable);
+                var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
+                if (ed == null) return;
+                var t2 = second();
+                bool? more = Prompts.YesNo(ed, "Chèn thêm \"" + t2.Title + "\"?", true);
+                if (more == true) CadTableWriter.PromptAndInsert(t2, textHeight, SanNenDraw.LayerTable);
+            });
         }
     }
 }

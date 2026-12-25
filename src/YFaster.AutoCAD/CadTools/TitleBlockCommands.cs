@@ -85,12 +85,13 @@ namespace YFaster.AutoCAD.CadTools
             }
             ed.WriteMessage("\n[YFaster] {0} khung tên, {1} loại block.", read.Sheets.Count, read.BlockNames.Count);
 
-            HostInfo.ApplyThemeToUi();
-            using (var form = new TitleBlockForm(read.Sheets, System.IO.Path.GetFileNameWithoutExtension(doc.Name), settings.SheetNumberFormat))
+            var form = new TitleBlockForm(read.Sheets, System.IO.Path.GetFileNameWithoutExtension(doc.Name), settings.SheetNumberFormat);
+            // Không modal: mỗi lần bấm Ghi khóa bản vẽ của form và ghi ngay (một lần Ghi = một bước U).
+            // Đang chọn bản vẽ khác thì báo, không ghi nhầm bản vẽ.
+            form.ApplyChanges = changes =>
             {
-                // Ghi từ form (modal): ServiceRunner tự khóa document. Mọi lần bấm Ghi đều nằm trong lệnh YT_KHUNGTEN
-                // nên một lần U sau khi đóng form hoàn tác toàn bộ các lần ghi của phiên này.
-                form.ApplyChanges = changes =>
+                UiHost.EnsureActive(doc);
+                using (doc.LockDocument())
                 {
                     var total = ServiceRunner.RunDetailed(new TitleBlockWriteService(), new TitleBlockWriteInput { Changes = changes }).Result;
                     ed.Regen();
@@ -98,9 +99,9 @@ namespace YFaster.AutoCAD.CadTools
                     if (total.Skipped.Count > 0) msg += " Bỏ qua " + total.Skipped.Count + ": " + string.Join("; ", total.Skipped.Take(5));
                     ed.WriteMessage("\n[YFaster] " + msg);
                     return total;
-                };
-                AcApp.ShowModalDialog(form);
-            }
+                }
+            };
+            UiHost.ShowReplacing(form);
         }
     }
 

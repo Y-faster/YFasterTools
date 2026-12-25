@@ -83,9 +83,9 @@ namespace YFaster.AutoCAD.Commands
             var headers = new[] { "Layer", "Số đối tượng", totalHeader };
             var rows = res.Groups.Select(g => (IReadOnlyList<string>)new[] { g.Layer, g.Count.ToString(CultureInfo.CurrentCulture), F(g.Total) }).ToList();
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm(title,
+            var form = new TableResultForm(title,
                        res.ObjectCount + " đối tượng được tính. Đơn vị theo bản vẽ (INSUNITS).",
-                       headers, rows, "Tổng cộng: " + F(res.Total)))
+                       headers, rows, "Tổng cộng: " + F(res.Total));
             {
                 ResultDialogs.Show(form);
             }

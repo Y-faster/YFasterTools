@@ -746,15 +746,11 @@ namespace YFaster.UI.Controls
             using (var dlg = new SaveFileDialog { Title = "Xuất Excel khối lượng san nền", Filter = "Excel (*.xlsx)|*.xlsx", FileName = "KhoiLuongSanNen.xlsx", OverwritePrompt = true })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                try
-                {
-                    MultiLotCalculator.ToWorkbook(_last).Save(dlg.FileName);
-                    SetStatus("Đã lưu: " + dlg.FileName);
-                }
-                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
-                {
-                    MessageBox.Show(this, "Không lưu được tệp (tệp đang mở trong Excel?): " + ex.Message, "San nền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
+                var last = _last;
+                // Quy ước chung: thanh tiến trình, báo xong, hỏi mở tệp (lỗi ghi tệp do ExportRunner báo).
+                if (Forms.ExcelExport.SaveWithProgress(this, dlg.FileName, () => MultiLotCalculator.ToWorkbook(last),
+                                                       last.Lots.Count + " lô", "Xuất Excel khối lượng san nền"))
+                    SetStatus("Đang ghi " + dlg.FileName + " (xong sẽ hỏi mở tệp).");
             }
         }
 

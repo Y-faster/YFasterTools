@@ -23,10 +23,8 @@ namespace YFaster.AutoCAD.Commands
             Access = CommandAccess.ReadOnly)]
         public void About()
         {
-            HostInfo.ApplyThemeToUi();
             var host = "AutoCAD " + HostInfo.Series + " · Civil 3D: " + (Civil3DLoader.IsLoaded ? "đã nạp" : "không");
-            using (var form = new AboutForm(PluginApp.Version, host))
-                AcApp.ShowModalDialog(form);
+            UiHost.ShowModeless(() => new AboutForm(PluginApp.Version, host));
         }
 
         [CommandMethod("YT_RIBBON")]
