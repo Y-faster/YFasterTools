@@ -111,6 +111,12 @@ namespace YFaster.UI.Forms
             set => btnCad.Visible = value;
         }
 
+        /// <summary>
+        /// Form không modal: bấm "Chèn bảng vào CAD" gọi sự kiện này (form vẫn mở) thay cho đóng form.
+        /// Không có ai đăng ký thì giữ cách cũ: đóng form, đặt <see cref="CadTableToInsert"/>.
+        /// </summary>
+        public event Action<TableData>? CadInsertRequested;
+
         /// <summary>Bảng người dùng yêu cầu chèn vào bản vẽ (null = không yêu cầu).</summary>
         [System.ComponentModel.Browsable(false)]
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -144,7 +150,14 @@ namespace YFaster.UI.Forms
         {
             try
             {
-                CadTableToInsert = CadTableFactory?.Invoke() ?? CurrentTable();
+                var table = CadTableFactory?.Invoke() ?? CurrentTable();
+                var handler = CadInsertRequested;
+                if (handler != null)
+                {
+                    handler(table);
+                    return;
+                }
+                CadTableToInsert = table;
                 DialogResult = DialogResult.OK;
                 Close();
             }

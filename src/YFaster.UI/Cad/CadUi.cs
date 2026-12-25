@@ -44,23 +44,9 @@ namespace YFaster.UI.Cad
                     }
                     else
                     {
-                        var wb = new XlsxWorkbook();
-                        var sh = wb.AddSheet(sheetName);
-                        if (titleLines != null) sh.TitleLines.AddRange(titleLines);
-                        sh.Headers.AddRange(headers);
-                        sh.FreezeRows = sh.TitleLines.Count + 1;
-                        foreach (var r in rows)
-                        {
-                            var vals = new object?[r.Count];
-                            for (int i = 0; i < r.Count; i++)
-                            {
-                                vals[i] = numericColumns != null && numericColumns.Contains(i)
-                                          && double.TryParse(r[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
-                                    ? (object)d : r[i];
-                            }
-                            sh.AddRow(vals);
-                        }
-                        wb.Save(dlg.FileName);
+                        // Quy ước chung: ghi .xlsx ở luồng nền có thanh tiến trình, báo xong và hỏi mở tệp.
+                        return Forms.ExcelExport.SaveWithProgress(owner, dlg.FileName, () => BuildWorkbook(sheetName, headers, rows, numericColumns, titleLines),
+                                                                  rows.Count + " dòng", title) ? dlg.FileName : null;
                     }
                     return dlg.FileName;
                 }
@@ -71,6 +57,28 @@ namespace YFaster.UI.Cad
                     return null;
                 }
             }
+        }
+
+        private static XlsxWorkbook BuildWorkbook(string sheetName, IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<string>> rows,
+                                                  ICollection<int>? numericColumns, IEnumerable<string>? titleLines)
+        {
+            var wb = new XlsxWorkbook();
+            var sh = wb.AddSheet(sheetName);
+            if (titleLines != null) sh.TitleLines.AddRange(titleLines);
+            sh.Headers.AddRange(headers);
+            sh.FreezeRows = sh.TitleLines.Count + 1;
+            foreach (var r in rows)
+            {
+                var vals = new object?[r.Count];
+                for (int i = 0; i < r.Count; i++)
+                {
+                    vals[i] = numericColumns != null && numericColumns.Contains(i)
+                              && double.TryParse(r[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
+                        ? (object)d : r[i];
+                }
+                sh.AddRow(vals);
+            }
+            return wb;
         }
 
         /// <summary>Đọc bảng từ .xlsx (sheet đầu) hoặc .csv (UTF-8, tự nhận dấu phân cách , ; hoặc tab).</summary>

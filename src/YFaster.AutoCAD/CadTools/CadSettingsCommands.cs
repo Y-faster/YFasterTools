@@ -25,20 +25,20 @@ namespace YFaster.AutoCAD.CadTools
             var settings = CadSettings.Load(CadSettings.DefaultPath, out var error);
             if (error != null) ed?.WriteMessage("\n[YFaster] " + error);
 
-            HostInfo.ApplyThemeToUi();
-            using (var form = new CadSettingsForm(settings, CadSettings.DefaultPath))
+            // Không modal: bấm Lưu thì ghi tệp cài đặt ngay lúc form đóng (không đụng bản vẽ).
+            UiHost.ShowModeless(() => new CadSettingsForm(settings, CadSettings.DefaultPath), form =>
             {
-                if (AcApp.ShowModalDialog(form) != System.Windows.Forms.DialogResult.OK) return;
                 try
                 {
                     form.Settings.SaveKeepingTemplates(CadSettings.DefaultPath);
-                    ed?.WriteMessage("\n[YFaster] Đã lưu cài đặt: " + CadSettings.DefaultPath);
+                    AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage("\n[YFaster] Đã lưu cài đặt: " + CadSettings.DefaultPath);
                 }
                 catch (System.Exception ex)
                 {
                     Log.Error("Không lưu được cài đặt", ex);
                 }
-            }
+                return null;
+            });
         }
     }
 }

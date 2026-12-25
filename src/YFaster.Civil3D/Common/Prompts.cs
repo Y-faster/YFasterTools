@@ -95,7 +95,10 @@ namespace YFaster.Civil3D.Common
         /// <summary>Hỏi nguồn điểm: tệp (hộp thoại mở tệp) hoặc COGO point trong bản vẽ (tên Point Group, Enter = tất cả).</summary>
         public static PointSourceInput? PointSource(Editor ed)
         {
-            string? k = Keyword(ed, "Nguồn điểm", "Tep", ("Tep", "Tệp"), ("BanVe", "COGO point"), ("Chu", "Chữ cao độ"));
+            // Từ khóa phải khác nhau ở chữ đầu và tên hiển thị không có dấu cách: "COGO point" và "Chữ cao độ" cùng chữ C
+            // làm AutoCAD trả nhầm "Chu" khi người dùng chọn COGO point (lỗi Yan báo 25/12).
+            string? k = Keyword(ed, "Nguồn điểm (Tep = tệp TXT/CSV, Diem = COGO point trong bản vẽ, Chu = chữ cao độ)", "Tep",
+                                ("Tep", "Tep"), ("Diem", "Diem"), ("Chu", "Chu"));
             if (k == null) return null;
             if (k == "Tep")
             {

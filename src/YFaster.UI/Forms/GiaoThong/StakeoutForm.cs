@@ -123,6 +123,9 @@ namespace YFaster.UI.Forms
             {
                 if (e.RowIndex >= 0 && e.ColumnIndex == 0 && _gridExtra.Columns[0] is DataGridViewComboBoxColumn) _gridExtra.BeginEdit(true);
             };
+            // Nhấp đúp đầu dòng (ô xám bên trái): phóng tới cọc trên bản vẽ
+            _gridExtra.RowHeaderMouseDoubleClick += (s, e) => ZoomExtra(e.RowIndex);
+            _grid.AlignmentActivated += n => ZoomRequested?.Invoke(n, double.NaN);
             var gExtra = Group("Cọc bổ sung, cọc nút giao (xem trước, xóa dòng không cần rồi mới rải)",
                 Inline(_chkCross, _chkCurb, _cboCurbLayer),
                 Inline(Lbl("Chỉ lấy bó vỉa cách tim tuyến ≤"), _numJunctionOffset, Lbl("m")),
@@ -490,6 +493,28 @@ namespace YFaster.UI.Forms
             foreach (var it in items)
                 if (string.Equals(it as string, value, StringComparison.OrdinalIgnoreCase)) return it;
             return null;
+        }
+
+        /// <summary>
+        /// Người dùng muốn xem trên bản vẽ: (tên tuyến, lý trình). Lý trình NaN = cả tuyến.
+        /// Nhấp đúp tên tuyến trong bảng tuyến hoặc đầu dòng bảng cọc bổ sung.
+        /// </summary>
+        public event Action<string, double>? ZoomRequested;
+
+        private void ZoomExtra(int row)
+        {
+            if (row < 0 || row >= _gridExtra.Rows.Count || _gridExtra.Rows[row].IsNewRow) return;
+            var r = _gridExtra.Rows[row];
+            string al = Convert.ToString(r.Cells[0].Value, CultureInfo.CurrentCulture)?.Trim() ?? string.Empty;
+            string sta = Convert.ToString(r.Cells[2].Value, CultureInfo.CurrentCulture)?.Trim() ?? string.Empty;
+            if (al.Length == 0 || al == AnyAlignment)
+            {
+                var t = _grid.CheckedStates();
+                if (t.Count != 1) { SetStatus("Cọc này chưa chọn tuyến: chọn tuyến của cọc (hoặc chỉ đánh dấu một tuyến) rồi nhấp lại.", true); return; }
+                al = t[0].AlignmentName;
+            }
+            if (!StationParser.TryParse(sta, out double v)) { SetStatus("Lý trình không đọc được: " + sta, true); return; }
+            ZoomRequested?.Invoke(al, v);
         }
 
         private sealed class NullHost : IStakeoutHost

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Windows.Forms;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
@@ -112,7 +113,7 @@ namespace YFaster.AutoCAD.Infrastructure
         }
     }
 
-    /// <summary>Hiện form bảng kết quả kèm nút "Chèn bảng vào CAD"; chèn bảng sau khi form đóng.</summary>
+    /// <summary>Hiện form bảng kết quả không modal kèm nút "Chèn bảng vào CAD" (chèn ngay, form vẫn mở).</summary>
     public static class ResultDialogs
     {
         /// <summary>Form bảng kết quả dựng từ <see cref="TableData"/>; nút Chèn bảng vào CAD chèn đúng bảng này.</summary>
@@ -124,22 +125,46 @@ namespace YFaster.AutoCAD.Infrastructure
             return form;
         }
 
-        public static void Show(TableResultForm form, double defaultTextHeight = 2.5)
+        /// <summary>
+        /// Hiện bảng kết quả KHÔNG modal (quy tắc 17/12): bấm "Chèn bảng vào CAD" hỏi điểm chèn trên bản vẽ (ngữ cảnh lệnh),
+        /// form vẫn mở để chèn tiếp hoặc xuất Excel. <paramref name="afterInsert"/> chạy sau mỗi lần chèn thành công (vẫn trong ngữ cảnh lệnh).
+        /// </summary>
+        public static void Show(TableResultForm form, double defaultTextHeight = 2.5, string layer = CadTableWriter.DefaultLayer, Action? afterInsert = null)
         {
             if (form == null) throw new ArgumentNullException(nameof(form));
-            form.AllowCadInsert = true;
-            AcApp.ShowModalDialog(form);
-            var t = form.CadTableToInsert;
-            if (t == null) return;
-            try
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            form.AllowCadInsert = doc != null;
+            if (doc != null)
             {
-                CadTableWriter.PromptAndInsert(t, defaultTextHeight);
+                form.CadInsertRequested += t => UiHost.RunInCommandContext(doc, form, () =>
+                {
+                    if (CadTableWriter.PromptAndInsert(t, defaultTextHeight, layer)) afterInsert?.Invoke();
+                });
             }
-            catch (System.Exception ex)
-            {
-                Log.Error("Chèn bảng vào CAD thất bại", ex);
-                AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage("\n[YFaster] Không chèn được bảng: " + ex.Message);
-            }
+            UiHost.Show(form);
         }
+
+        /// <summary>
+        /// Nhấp đúp (hoặc Enter) một dòng của <paramref name="grid"/> thì phóng màn hình tới khung WCS do <paramref name="window"/> trả về
+        /// (minX, minY, maxX, maxY; null = dòng không có vị trí). Gọi trước <see cref="Show"/>, khi bản vẽ của bảng đang mở.
+        /// </summary>
+        public static void ZoomOnRow(YFaster.UI.Controls.ResultGrid grid, Form owner, Func<int, double[]?> window, double minSize = 30)
+        {
+            if (grid == null || window == null) return;
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            grid.RowActivated += i =>
+            {
+                double[]? w;
+                try { w = window(i); }
+                catch (System.Exception ex) { Log.Error("Không lấy được vị trí dòng " + (i + 1), ex); return; }
+                if (w == null || w.Length < 4) return;
+                UiHost.ZoomWindow(doc, owner, w[0], w[1], w[2], w[3], minSize);
+            };
+        }
+
+        /// <summary>Như <see cref="ZoomOnRow(YFaster.UI.Controls.ResultGrid, Form, Func{int, double[]}, double)"/> cho một điểm (x, y).</summary>
+        public static void ZoomOnRowPoint(YFaster.UI.Controls.ResultGrid grid, Form owner, Func<int, Point2d?> point, double size = 30)
+            => ZoomOnRow(grid, owner, i => point(i) is Point2d p ? new[] { p.X, p.Y, p.X, p.Y } : null, size);
     }
 }

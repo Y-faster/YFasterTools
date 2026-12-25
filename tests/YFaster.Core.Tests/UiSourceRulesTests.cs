@@ -42,5 +42,25 @@ namespace YFaster.Core.Tests
 
             Assert.True(offenders.Count == 0, "Dùng ThemeHelper.Fore/Muted/Ok/Warn/Danger hoặc GlassTokens thay cho:\n" + string.Join("\n", offenders));
         }
+
+        /// <summary>
+        /// Quy tắc Yan 17/12: hộp thoại YFaster không khóa bản vẽ. Mở form bằng UiHost.ShowModeless/Show/ShowReplacing,
+        /// bảng kết quả bằng ResultDialogs.Show; ghi bản vẽ từ nút của form qua UiHost.RunInCommandContext.
+        /// (Hộp thoại chọn tệp/thư mục của Windows vẫn modal: không bị kiểm.)
+        /// </summary>
+        [Fact]
+        public void NoModalYFasterDialogs()
+        {
+            var ui = UiRoot();
+            Assert.False(ui == null, "Không tìm thấy src");
+            var src = Path.GetDirectoryName(ui!)!;
+            var offenders = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+                .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar))
+                .SelectMany(f => File.ReadAllLines(f).Select((line, i) => new { f, line, n = i + 1 }))
+                .Where(x => !x.line.TrimStart().StartsWith("//", StringComparison.Ordinal) && x.line.Contains("ShowModalDialog("))
+                .Select(x => Path.GetFileName(x.f) + ":" + x.n + "  " + x.line.Trim())
+                .ToList();
+            Assert.True(offenders.Count == 0, "Dùng UiHost.ShowModeless (không modal) thay cho:\n" + string.Join("\n", offenders));
+        }
     }
 }

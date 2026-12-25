@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using YFaster.AutoCAD.Infrastructure;
 using YFaster.AutoCAD.Services;
@@ -175,8 +176,8 @@ namespace YFaster.Civil3D.KhaoSat
                 r.No.ToString(Cu), r.Name, r.X.ToString("0.000", Cu), r.Y.ToString("0.000", Cu), r.Z.ToString("0.000", Cu), r.Description,
             }).ToList();
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm("Bảng tọa độ điểm", res.Count + " điểm. X hướng Bắc, Y hướng Đông.",
-                                                  CoordinateTable.Headers, rows, string.Empty))
+            var form = new TableResultForm("Bảng tọa độ điểm", res.Count + " điểm. X hướng Bắc, Y hướng Đông.",
+                                                  CoordinateTable.Headers, rows, string.Empty);
             {
                 form.ExcelWorkbookFactory = () =>
                 {
@@ -184,6 +185,9 @@ namespace YFaster.Civil3D.KhaoSat
                     CoordinateTable.ToSheet(wb, res.Rows, input.Title, input.CoordinateDecimals, input.ElevationDecimals);
                     return wb;
                 };
+                // Nhấp đúp dòng: phóng tới điểm (cột X là Bắc = Y bản vẽ).
+                ResultDialogs.ZoomOnRowPoint(form.Grid, form, i =>
+                    i >= 0 && i < res.Rows.Count ? new Point2d(res.Rows[i].Y, res.Rows[i].X) : (Point2d?)null, 10);
                 ResultDialogs.Show(form);
             }
         }
@@ -224,9 +228,17 @@ namespace YFaster.Civil3D.KhaoSat
                     i.RelatedPoint, i.Message,
                 });
             HostInfo.ApplyThemeToUi();
-            using (var form = new TableResultForm(title, subtitle, IssueHeaders, rows,
-                       (check.ErrorCount + parseErrors.Count) + " lỗi, " + check.WarningCount + " cảnh báo / " + check.PointCount + " điểm"))
+            var form = new TableResultForm(title, subtitle, IssueHeaders, rows,
+                       (check.ErrorCount + parseErrors.Count) + " lỗi, " + check.WarningCount + " cảnh báo / " + check.PointCount + " điểm");
             {
+                // Nhấp đúp dòng: phóng tới điểm (X bản vẽ = Đông, Y bản vẽ = Bắc). Dòng lỗi đọc tệp không có tọa độ.
+                int skip = parseErrors.Count;
+                ResultDialogs.ZoomOnRowPoint(form.Grid, form, i =>
+                {
+                    int k = i - skip;
+                    if (k < 0 || k >= check.Issues.Count) return null;
+                    return new Point2d(check.Issues[k].Easting, check.Issues[k].Northing);
+                }, 10);
                 ResultDialogs.Show(form);
             }
         }
