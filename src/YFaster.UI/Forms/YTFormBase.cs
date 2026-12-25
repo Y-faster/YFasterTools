@@ -123,6 +123,9 @@ namespace YFaster.UI.Forms
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
+        /// <summary>Đã khôi phục bề rộng, chiều cao của lần mở trước (đã phóng theo cỡ chữ, không phóng thêm).</summary>
+        protected bool SizeRestored { get; private set; }
+
         private void RestoreSavedBounds()
         {
             if (!SavedBounds.TryGetValue(BoundsKey, out var r)) return;
@@ -136,6 +139,7 @@ namespace YFaster.UI.Forms
                 int w = Math.Max(r.Width, MinimumSize.Width);
                 int h = Math.Max(r.Height, MinimumSize.Height);
                 Bounds = new Rectangle(r.X, r.Y, w, h);
+                SizeRestored = true;
             }
             else
             {

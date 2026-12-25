@@ -209,7 +209,7 @@ namespace YFaster.UI.Forms.CapNuoc
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            Width = Math.Min(TnFormKit.ScaleToFont(this, Width), Screen.FromControl(this).WorkingArea.Width);
+            if (!SizeRestored) Width = Math.Min(TnFormKit.ScaleToFont(this, Width), Screen.FromControl(this).WorkingArea.Width);
             TnFormKit.FitHeight(this, _root);
         }
     }
