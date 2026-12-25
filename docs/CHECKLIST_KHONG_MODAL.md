@@ -20,6 +20,19 @@ Cách thử chung cho từng mục: mở hộp thoại, **bấm vào bản vẽ*
 | 12 | `YT_GIOITHIEU` (Giới thiệu) | Mở, gọi lại lệnh lần nữa | Chỉ một cửa sổ, lần gọi sau đưa cửa sổ lên trước |
 | 13 | Bất kỳ mục trên khi AutoCAD đang chạy lệnh khác (vd đang LINE) | Bấm Chèn bảng / In PDF | Báo "AutoCAD đang bận lệnh khác…", không lỗi |
 
+**Nhấp đúp để phóng tới đối tượng** (Yan báo 25/12: chưa có ở Khảo sát, San nền, Giao thông). Nhấp đúp một dòng (hoặc chọn dòng rồi Enter); bảng vẫn mở để nhấp dòng khác.
+
+| # | Lệnh | Thao tác | Kết quả mong đợi |
+|---|---|---|---|
+| 14 | `YT_KS_SOATDIEM` (cả nguồn Tep và Diem) | Nhấp đúp dòng lỗi/cảnh báo | Phóng tới điểm đó (khung ~10 m). Dòng "Dòng không đọc được" không có tọa độ nên không phóng |
+| 15 | `YT_KS_BANGTOADO` | Nhấp đúp một dòng | Phóng tới điểm (cột X là Bắc, đã đổi đúng trục bản vẽ) |
+| 16 | `YT_SN_DOCDOC` | Nhấp đúp ô vi phạm | Phóng tới ô đó kèm các ô kề |
+| 17 | `YT_C3D_TUYEN` | Nhấp đúp một tuyến | Phóng vừa cả tuyến |
+| 18 | `YT_GT_CONG` | Nhấp đúp một đỉnh | Phóng tới đường cong (từ TĐ tới TC) |
+| 19 | `YT_GT_COC`, `YT_GT_BANGCOC` | Nhấp đúp **tên tuyến** trong bảng tuyến | Phóng vừa tuyến; ô đánh dấu và ô chọn trắc dọc/nhóm vẫn thao tác như cũ |
+| 20 | `YT_GT_COC` → bảng cọc bổ sung | Nhấp đúp **ô đầu dòng** (ô xám bên trái) của một cọc | Phóng tới lý trình cọc trên tuyến của cọc; cọc "(tuyến đang rải)" khi đánh dấu nhiều tuyến thì báo chọn tuyến |
+| 21 | Mục 14–20 khi đã chuyển sang bản vẽ khác | Nhấp đúp | Báo "Bảng này thuộc bản vẽ …", không phóng nhầm bản vẽ |
+
 Ghi chú:
 - Hộp thoại chọn tệp, chọn thư mục của Windows vẫn modal (chuẩn Windows), không thuộc phạm vi.
 - Form Cấp điện (PR 15) làm riêng trong PR đó.

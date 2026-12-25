@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Windows.Forms;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
@@ -142,5 +143,28 @@ namespace YFaster.AutoCAD.Infrastructure
             }
             UiHost.Show(form);
         }
+
+        /// <summary>
+        /// Nhấp đúp (hoặc Enter) một dòng của <paramref name="grid"/> thì phóng màn hình tới khung WCS do <paramref name="window"/> trả về
+        /// (minX, minY, maxX, maxY; null = dòng không có vị trí). Gọi trước <see cref="Show"/>, khi bản vẽ của bảng đang mở.
+        /// </summary>
+        public static void ZoomOnRow(YFaster.UI.Controls.ResultGrid grid, Form owner, Func<int, double[]?> window, double minSize = 30)
+        {
+            if (grid == null || window == null) return;
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            grid.RowActivated += i =>
+            {
+                double[]? w;
+                try { w = window(i); }
+                catch (System.Exception ex) { Log.Error("Không lấy được vị trí dòng " + (i + 1), ex); return; }
+                if (w == null || w.Length < 4) return;
+                UiHost.ZoomWindow(doc, owner, w[0], w[1], w[2], w[3], minSize);
+            };
+        }
+
+        /// <summary>Như <see cref="ZoomOnRow(YFaster.UI.Controls.ResultGrid, Form, Func{int, double[]}, double)"/> cho một điểm (x, y).</summary>
+        public static void ZoomOnRowPoint(YFaster.UI.Controls.ResultGrid grid, Form owner, Func<int, Point2d?> point, double size = 30)
+            => ZoomOnRow(grid, owner, i => point(i) is Point2d p ? new[] { p.X, p.Y, p.X, p.Y } : null, size);
     }
 }

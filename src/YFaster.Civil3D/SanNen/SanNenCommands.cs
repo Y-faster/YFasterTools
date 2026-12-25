@@ -154,6 +154,11 @@ namespace YFaster.Civil3D.SanNen
             var form = new TableResultForm("Kiểm tra độ dốc san nền", res.Issues.Count + " ô vi phạm / " + res.CellCount + " ô",
                                                   headers, rows, string.Join(" ", res.Notes));
             {
+                // Nhấp đúp dòng: phóng tới ô vi phạm (khung gồm cả các ô kề để thấy hướng dốc).
+                double half = input.CellSize * 1.5;
+                ResultDialogs.ZoomOnRow(form.Grid, form, i => i >= 0 && i < res.Issues.Count
+                    ? new[] { res.Issues[i].CenterX - half, res.Issues[i].CenterY - half, res.Issues[i].CenterX + half, res.Issues[i].CenterY + half }
+                    : null);
                 ResultDialogs.Show(form);
             }
         }

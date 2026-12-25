@@ -70,6 +70,8 @@ namespace YFaster.Civil3D.GiaoThong
                 "Danh sách tuyến", result.Count + " Alignment trong bản vẽ.",
                 Headers, rows, "Tổng chiều dài: " + total + " m");
             {
+                // Nhấp đúp dòng: phóng tới cả tuyến.
+                ResultDialogs.ZoomOnRow(form.Grid, form, i => i >= 0 && i < result.Items.Count ? AlignmentZoom.Extents(doc, result.Items[i].Name) : null);
                 ResultDialogs.Show(form);
             }
         }

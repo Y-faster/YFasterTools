@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 namespace YFaster.AutoCAD.Infrastructure
@@ -165,5 +166,51 @@ namespace YFaster.AutoCAD.Infrastructure
                 return pick(doc.Editor);
             }
         }
+
+        /// <summary>
+        /// Phóng màn hình tới khung (minX, minY)–(maxX, maxY) tọa độ WCS, dùng từ form không modal (nhấp đúp dòng bảng kết quả).
+        /// Khung có thêm lề 10 %, cạnh tối thiểu <paramref name="minSize"/>. Bản vẽ khác đang chọn thì báo và bỏ qua.
+        /// </summary>
+        public static void ZoomWindow(Document doc, IWin32Window? owner, double minX, double minY, double maxX, double maxY, double minSize = 30)
+        {
+            if (doc == null) return;
+            if (AcApp.DocumentManager.MdiActiveDocument != doc)
+            {
+                MessageBox.Show(owner, "Bảng này thuộc bản vẽ " + System.IO.Path.GetFileName(doc.Name) + ". Chuyển về bản vẽ đó rồi nhấp lại.",
+                    "YFaster", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (double.IsNaN(minX) || double.IsNaN(minY) || double.IsNaN(maxX) || double.IsNaN(maxY)) return;
+            try
+            {
+                var ed = doc.Editor;
+                using (doc.LockDocument())
+                using (var view = ed.GetCurrentView())
+                {
+                    var wcsToDcs = (Matrix3d.Rotation(-view.ViewTwist, view.ViewDirection, view.Target)
+                                    * Matrix3d.Displacement(view.Target - Point3d.Origin)
+                                    * Matrix3d.PlaneToWorld(view.ViewDirection)).Inverse();
+                    var a = new Point3d(minX, minY, 0).TransformBy(wcsToDcs);
+                    var b = new Point3d(maxX, maxY, 0).TransformBy(wcsToDcs);
+                    double w = Math.Max(Math.Abs(b.X - a.X) * 1.1, minSize);
+                    double h = Math.Max(Math.Abs(b.Y - a.Y) * 1.1, minSize);
+                    double ratio = view.Width / Math.Max(view.Height, 1e-9);
+                    if (w / h > ratio) h = w / ratio; else w = h * ratio;
+                    view.CenterPoint = new Point2d((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+                    view.Width = w;
+                    view.Height = h;
+                    ed.SetCurrentView(view);
+                }
+                ed.UpdateScreen();
+            }
+            catch (System.Exception ex)
+            {
+                Log.Error("Phóng tới đối tượng thất bại", ex);
+            }
+        }
+
+        /// <summary>Phóng tới điểm (x, y) WCS, khung cao <paramref name="size"/> đơn vị bản vẽ.</summary>
+        public static void ZoomTo(Document doc, IWin32Window? owner, double x, double y, double size = 30)
+            => ZoomWindow(doc, owner, x, y, x, y, size);
     }
 }

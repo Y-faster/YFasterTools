@@ -44,7 +44,17 @@ namespace YFaster.UI.Forms
                 if (e.ColumnIndex == ColCheck) CheckedChanged?.Invoke(this, EventArgs.Empty);
             };
             DataError += (s, e) => e.ThrowException = false; // giá trị combo cũ không còn trong danh sách
+            // Nhấp đúp tên tuyến/tình trạng: phóng tới tuyến trên bản vẽ (ô chọn và combo giữ thao tác cũ)
+            CellDoubleClick += (s, e) =>
+            {
+                if (e.RowIndex < 0 || (e.ColumnIndex != ColName && e.ColumnIndex != ColStatus)) return;
+                string? n = Rows[e.RowIndex].Cells[ColName].Value as string;
+                if (!string.IsNullOrWhiteSpace(n)) AlignmentActivated?.Invoke(n!);
+            };
         }
+
+        /// <summary>Nhấp đúp tên tuyến: tên tuyến cần phóng tới.</summary>
+        public event Action<string>? AlignmentActivated;
 
         /// <summary>Số tuyến được chọn thay đổi.</summary>
         public event EventHandler? CheckedChanged;

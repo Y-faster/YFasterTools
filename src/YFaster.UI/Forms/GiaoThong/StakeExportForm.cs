@@ -53,6 +53,7 @@ namespace YFaster.UI.Forms
             btnPick.Click += (s, e) => Pick();
             btnStaked.Click += (s, e) => CheckStaked();
             btnNone.Click += (s, e) => _grid.CheckAll(false);
+            _grid.AlignmentActivated += n => ZoomRequested?.Invoke(n);
             _grid.CheckedChanged += (s, e) => _lblCount.Text = "Đã chọn " + _grid.CheckedCount + "/" + _choices.Alignments.Count + " tuyến";
 
             var btnBrowse = Btn("Chọn...", 90);
@@ -172,6 +173,9 @@ namespace YFaster.UI.Forms
                 SetStatus(summary ?? "Xuất bảng bị lỗi: xem dòng lệnh.", summary == null);
             });
         }
+
+        /// <summary>Nhấp đúp tên tuyến: tên tuyến cần phóng tới trên bản vẽ.</summary>
+        public event Action<string>? ZoomRequested;
 
         private sealed class NullHost : IStakeExportHost
         {

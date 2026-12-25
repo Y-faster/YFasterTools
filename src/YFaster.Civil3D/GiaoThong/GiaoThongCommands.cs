@@ -105,6 +105,12 @@ namespace YFaster.Civil3D.GiaoThong
                 return;
             }
             host.Owner = form;
+            form.ZoomRequested += (al, sta) =>
+            {
+                var w = double.IsNaN(sta) ? AlignmentZoom.Extents(doc!, al) : AlignmentZoom.AtStation(doc!, al, sta);
+                if (w != null) UiHost.ZoomWindow(doc!, form, w[0], w[1], w[2], w[3]);
+                else if (!double.IsNaN(sta)) ed.WriteMessage("\n[YFaster] Lý trình " + sta.ToString("0.00", Cu) + " nằm ngoài tuyến " + al + ".");
+            };
             form.FormClosed += (s, e) =>
             {
                 if (form.LastInput != null)
@@ -179,6 +185,11 @@ namespace YFaster.Civil3D.GiaoThong
                 return;
             }
             host.Owner = form;
+            form.ZoomRequested += al =>
+            {
+                var w = AlignmentZoom.Extents(doc!, al);
+                if (w != null) UiHost.ZoomWindow(doc!, form, w[0], w[1], w[2], w[3]);
+            };
             form.FormClosed += (s, e) =>
             {
                 if (form.LastInput != null) _lastExport = form.LastInput;
@@ -239,7 +250,18 @@ namespace YFaster.Civil3D.GiaoThong
             {
                 ExcelWorkbookFactory = () => CurveTable.ToWorkbook(res),
             };
-            AcApp.ShowModelessDialog(form);
+            // Nhấp đúp dòng: phóng tới đường cong (khung TĐ–TC trên tuyến; thiếu thì quanh đỉnh).
+            ResultDialogs.ZoomOnRow(form.Grid, form, i =>
+            {
+                if (i < 0 || i >= res.Curves.Count) return null;
+                var c = res.Curves[i];
+                double half = Math.Max(25, (c.StationTC - c.StationTD) / 2);
+                return AlignmentZoom.AtStation(doc!, c.AlignmentName, c.StationMid, half)
+                       ?? (c.PIEasting.HasValue && c.PINorthing.HasValue
+                           ? new[] { c.PIEasting.Value - half, c.PINorthing.Value - half, c.PIEasting.Value + half, c.PINorthing.Value + half }
+                           : null);
+            });
+            UiHost.Show(form);
         }
 
         // ---------- phía AutoCAD của hộp thoại không modal ----------
